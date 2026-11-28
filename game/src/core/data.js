@@ -1037,9 +1037,15 @@ export const MARKET = {
   seasonSwing: 0.3, // in-season fish up to 15% cheaper, out-of-season up to 15% dearer
   dailySwing: 0.12, // the day-to-day wobble (smooth across days: yesterday's board hints at today)
   afterRough: 1.15, // the day after a rough day
-  tiers: [1, 0.8, 0.6, 0.45], // price for each successive `depthKg` of one fish sold the same day
-  depthKg: { aji: 30, isaki: 30, masaba: 60, sawara: 40, shiira: 60, yokowa: 40, madai: 30, akaamadai: 12, shiroamadai: 6, kasago: 10, kijihata: 8, akahata: 8, oomonhata: 10, ara: 15, kue: 10, buri: 80, hiramasa: 60, kanpachi: 50, kensaki: 60, yari: 60 },
+  // 一度に多く揚げたとき（第3期後半・見直し）: the auction price follows the whole
+  // market's landings of the day (the season and daily swing above) and the
+  // quality, not one boat's catch. One boat moves the price only for fish with
+  // a thin market (high-class fish for restaurants): a mild step down per
+  // `depthKg`, at most 15%. Fish landed in bulk (イカ・アジ・サバ・青物) hardly move.
+  tiers: [1, 0.95, 0.9, 0.85],
+  depthKg: { aji: 200, isaki: 120, masaba: 500, sawara: 200, shiira: 300, yokowa: 200, madai: 120, akaamadai: 40, shiroamadai: 20, kasago: 40, kijihata: 30, akahata: 30, oomonhata: 30, ara: 30, kue: 20, buri: 400, hiramasa: 300, kanpachi: 250, kensaki: 300, yari: 300 },
 };
+
 
 // ---- 注文（R02）: requests from the market and the cooks — take them or not. ----
 export const ORDERS = {

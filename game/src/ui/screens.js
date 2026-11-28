@@ -286,7 +286,7 @@ function marketCard(app, today) {
     <h3>注文（今朝の掲示板）</h3>${offerHtml}<h3>受けている注文</h3>${takenHtml}
     <p class="note">注文の魚は、水揚げのとき注文の量まで上乗せの値段で買い取られます（ほかの分は相場どおり）。間に合わなくても罰はありません。同時に${ORDERS.maxActive}件まで。</p>
     <details><summary>昨日の相場（中くらいの大きさ・1kg）</summary><div class="table-wrap"><table class="data market"><tr><th>魚</th><th class="num">値段</th><th class="num">いつもと比べて</th></tr>${rows}</table></div>
-    <p class="note">旬で量の多い魚は安く、少ない魚や時化の翌日は高め。日ごとに少しずつ動きます（今日の値段は水揚げのときに決まる）。同じ魚を一度にたくさん揚げると、1kgあたりの値が下がります。</p></details></div>`;
+    <p class="note">旬で量の多い魚は安く、少ない魚や時化の翌日は高め。日ごとに少しずつ動きます（今日の値段は水揚げのときに決まる）。値段は市場全体の水揚げで決まり、自分の船の量ではほとんど動きません。料理屋向けの高級魚（アマダイ・クエ・ハタ類など）だけ、一度に多く揚げると少し下がります（最大15%）。</p></details></div>`;
 }
 
 /** 図鑑と大物記録（R02）: every fish, caught or not, with what is known of it. */

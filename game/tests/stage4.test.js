@@ -57,13 +57,17 @@ test('the market: in-season fish are cheaper, prices drift smoothly day to day, 
   assert.ok(board.every((r) => r.price > 0 && Number.isFinite(r.vsUsual)));
 });
 
-test('a big landing of one fish lowers its price per kg (the market depth)', () => {
-  assert.equal(depthMultiplier('aji', 20), 1);
-  const d = MARKET.depthKg.aji;
-  assert.ok(depthMultiplier('aji', d * 2) < 1 && depthMultiplier('aji', d * 4) < depthMultiplier('aji', d * 2));
+test('one boat moves the price only a little: bulk fish hardly, high-class fish a little, never more than 15%', () => {
+  // a pro squid boat's big night (about 300 kg) or a day of アジ sells at the full price
+  assert.equal(depthMultiplier('kensaki', 280), 1);
+  assert.equal(depthMultiplier('aji', 150), 1);
+  // a thin market: many シロアマダイ in one landing go a little cheaper
+  const d = MARKET.depthKg.shiroamadai;
+  assert.ok(depthMultiplier('shiroamadai', d * 3) < 1 && depthMultiplier('shiroamadai', d * 3) > 0.85);
+  assert.ok(depthMultiplier('kue', 1000) >= 0.85);
   const p = createProfile({ worldSeed: 77, now: NOW });
-  const small = priceLines({ aji: { s: 0, m: 40, l: 0 } }, p, 10);
-  const big = priceLines({ aji: { s: 0, m: 800, l: 0 } }, p, 10);
+  const small = priceLines({ shiroamadai: { s: 0, m: 5, l: 0 } }, p, 10);
+  const big = priceLines({ shiroamadai: { s: 0, m: 60, l: 0 } }, p, 10);
   assert.ok(!small[0].depth);
   assert.ok(big[0].depth < 1);
   assert.ok(big[0].amount / big[0].kg < small[0].amount / small[0].kg);

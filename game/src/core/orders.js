@@ -30,7 +30,7 @@ export function ordersOffered(worldSeed, day) {
       }
     }
     pool.splice(pool.indexOf(sp), 1);
-    const depth = MARKET.depthKg[sp] || 40;
+    const depth = Math.min(60, MARKET.depthKg[sp] || 40); // an order is a cook's or a dealer's lot, not a market's day
     const kg = Math.max(1, Math.round(depth * (0.12 + 0.25 * r(3, i))));
     const days = ORDERS.days[0] + Math.floor(r(4, i) * (ORDERS.days[1] - ORDERS.days[0] + 1));
     const bonus = Math.round((ORDERS.bonus[0] + (ORDERS.bonus[1] - ORDERS.bonus[0]) * r(5, i)) * 20) / 20;
