@@ -23,7 +23,7 @@ import { calendarOf, dayTimes } from '../core/calendar.js';
 import { schoolCenter, tidePhase } from '../core/world.js';
 import { buildStaticMap, drawChart, drawBriefingChart, chartToWorld, worldToChart, bathyCanvas, CHART_SPANS } from './chart.js';
 import { drawSideView, sideViewHit } from './sideView.js';
-import { markList, editSavedMark, removeSavedMark, MARK_KINDS, MARK_LIMITS } from '../core/marks.js';
+import { markList, editSavedMark, removeSavedMark, removeSavedMarks, sortMarks, MARK_KINDS, MARK_LIMITS, MARK_CATS } from '../core/marks.js';
 import { sideToWorld } from '../core/sideview.js';
 import { drawSonar, sonarTap } from './sonarView.js';
 import { cellsFromBathy } from '../core/bathy.js';
@@ -84,7 +84,7 @@ const app = {
   view: 'helm',
   sounderOpen: true,
   chartBig: false,
-  chartSpanIdx: 0, // zoom of the enlarged chart: CHART_SPANS[i] (0 = the whole sea)
+  chartSpanIdx: 1, // zoom of the enlarged chart: CHART_SPANS[i] (0 = the whole sea; it opens at 6 km round the boat)
   carry: 0,
   seenMsg: 0,
   seenEvent: 0,
@@ -571,7 +571,7 @@ function cmd(name, arg = null) {
       else r = returnToPort(v);
       break;
     case 'mark':
-      addManualMark(v);
+      quickMark(addManualMark(v));
       break;
     case 'throttleUp':
       r = setHelm(v, { throttle: v.boat.throttle + 1 });
@@ -616,8 +616,35 @@ function cmd(name, arg = null) {
 function marksModal(opts = {}) {
   if (!app.profile) return;
   const atSea = app.screen === 'sea' && !!app.voyage;
-  modal(S.marksList(markList(app.profile, atSea ? app.voyage : null), { atSea, kinds: MARK_KINDS, limits: MARK_LIMITS, ...opts }));
+  const mv = app.markView || (app.markView = { sort: 'new', filter: 'all', select: false, picked: [] });
+  const rows = markList(app.profile, atSea ? app.voyage : null);
+  const shown = opts.single ? rows : sortMarks(rows, mv);
+  modal(S.marksList(shown, { atSea, kinds: MARK_KINDS, limits: MARK_LIMITS, cats: MARK_CATS, sort: mv.sort, filter: mv.filter, select: mv.select, picked: mv.picked, ...opts }));
   if (opts.editKey && $('markName')) $('markName').focus();
+}
+
+/** A mark was just made: ask for its name and kind there and then (it can stay unnamed). */
+function quickMark(m) {
+  if (!m) return;
+  app.markSel = `v:${m.id}`;
+  marksModal({ editKey: `v:${m.id}`, single: true });
+}
+
+/** 選んで消す: the picked saved marks (and today's) go at once, after one question. */
+function bulkDeleteMarks() {
+  const mv = app.markView;
+  const v = app.screen === 'sea' ? app.voyage : null;
+  const saved = mv.picked.filter((k) => k.startsWith('s:')).map((k) => k.slice(2));
+  for (const k of mv.picked.filter((x) => x.startsWith('v:'))) removeVoyageMark(v, Number(k.slice(2)));
+  if (saved.length) {
+    const r = removeSavedMarks(app.profile, saved);
+    commit(r.profile, `印を${saved.length}個消した`);
+  }
+  toast(`印を${mv.picked.length}個消しました`);
+  mv.picked = [];
+  mv.select = false;
+  if (app.screen === 'port') show('port');
+  marksModal();
 }
 
 function markAction(act, key) {
@@ -637,13 +664,16 @@ function markAction(act, key) {
     case 'markSave': {
       const name = $('markName') ? $('markName').value : undefined;
       const memo = $('markMemo') ? $('markMemo').value : undefined;
-      if (row.source === 'voyage') editVoyageMark(v, row.id, { name, memo });
+      const cat = $('markCat') ? $('markCat').value : undefined;
+      const single = !document.querySelector('#modal .mk-list');
+      if (row.source === 'voyage') editVoyageMark(v, row.id, { name, memo, cat });
       else {
-        const r = editSavedMark(app.profile, row.id, { name, memo });
+        const r = editSavedMark(app.profile, row.id, { name, memo, cat });
         if (r.ok) commit(r.profile, '印を編集した');
       }
       refreshPort();
-      marksModal();
+      if (single) modal(null);
+      else marksModal();
       toast('印を保存しました');
       break;
     }
@@ -735,6 +765,18 @@ function onChartClick(ev) {
   const c = $('chart');
   const rect = c.getBoundingClientRect();
   const w = chartToWorld(c, v, true, ev.clientX - rect.left, ev.clientY - rect.top, CHART_SPANS[app.chartSpanIdx]);
+  // a tap on one of the player's marks opens it (name, kind, memo); elsewhere it adds a route point
+  const w2 = chartToWorld(c, v, true, ev.clientX - rect.left + 14, ev.clientY - rect.top, CHART_SPANS[app.chartSpanIdx]);
+  const near = Math.abs(w2.x - w.x);
+  const hit = markList(app.profile, v)
+    .map((m) => ({ m, d: Math.hypot(m.x - w.x, m.y - w.y) }))
+    .filter((o) => o.d <= near)
+    .sort((a, b) => a.d - b.d)[0];
+  if (hit) {
+    app.markSel = hit.m.key;
+    marksModal({ editKey: hit.m.key });
+    return;
+  }
   const r = addRoutePoint(v, w);
   const what = isTrolling(v) ? '（曳縄の航路を変更）' : v.method === 'troll' ? '（曳縄の航路。G で移動だけもできる）' : v.method === 'longline' && !lineInWater(v) ? '（縄を張る向き。G で移動だけもできる）' : '（G でこの航路に沿って移動）';
   toast(r.ok ? `経由点${v.plannedRoute.length}を追加${what}` : r.reason);
@@ -933,7 +975,7 @@ $('sounder').addEventListener('click', (ev) => {
   const h = sounderView.hit(v.obs, ev.clientX - r.left, ev.clientY - r.top);
   if (!h) return;
   const echo = h.depth < h.col.bottom - 0.3 ? h.depth : null;
-  addMarkAt(v, h.col.x, h.col.y, 'sounder', { echo, bottom: h.col.bottom });
+  quickMark(addMarkAt(v, h.col.x, h.col.y, 'sounder', { echo, bottom: h.col.bottom }));
   const back = Math.round(Math.hypot(v.boat.x - h.col.x, v.boat.y - h.col.y));
   toast(echo != null ? `魚探の反応（${Math.round(echo)}m）の位置に印・${back}m後ろ` : `魚探のその位置に印・${back}m後ろ`);
 });
@@ -945,7 +987,7 @@ $('sideview').addEventListener('click', (ev) => {
   const h = sideViewHit($('sideview'), v.obs.side, ev.clientX - r.left, ev.clientY - r.top, v.equip.sounder.side.range);
   if (!h) return;
   const p = sideToWorld(h.row, h.offset);
-  addMarkAt(v, p.x, p.y, 'side');
+  quickMark(addMarkAt(v, p.x, p.y, 'side'));
   toast(`${h.offset < 0 ? '左舷' : '右舷'}${Math.round(Math.abs(h.offset))}mの反応に印`);
 });
 // tap the sonar picture: a mark at that echo
@@ -956,10 +998,23 @@ $('sonar').addEventListener('click', (ev) => {
   const hit = sonarTap($('sonar'), v.sonar, ev.clientX - r.left, ev.clientY - r.top);
   if (!hit) return;
   const p = sonarToWorld(v.boat, hit.rel, hit.dist);
-  addMarkAt(v, p.x, p.y, 'sonar');
+  quickMark(addMarkAt(v, p.x, p.y, 'sonar'));
   toast(`ソナーの反応に印（${Math.round(hit.dist)}m先）`);
 });
 document.addEventListener('change', (e) => {
+  // 印の一覧: filter, sort and the picks for 選んで消す
+  if (e.target && (e.target.id === 'markFilter' || e.target.id === 'markSort')) {
+    app.markView = { ...(app.markView || { select: false, picked: [] }), [e.target.id === 'markFilter' ? 'filter' : 'sort']: e.target.value };
+    marksModal();
+    return;
+  }
+  if (e.target && e.target.classList && e.target.classList.contains('mk-pick')) {
+    const mv = app.markView;
+    const k = e.target.dataset.key;
+    mv.picked = e.target.checked ? [...new Set([...mv.picked, k])] : mv.picked.filter((x) => x !== k);
+    marksModal();
+    return;
+  }
   if (e.target && e.target.id === 'hireCrew') {
     app.hireCrew = e.target.checked;
     return;
@@ -1210,7 +1265,18 @@ document.addEventListener('click', (e) => {
       toast(app.chartSpanIdx ? `海図：船のまわり約${(CHART_SPANS[app.chartSpanIdx] / 1000).toFixed(1)}km` : '海図：海域全体');
       break;
     case 'marks':
+      if (app.markView) app.markView.picked = app.markView.select ? app.markView.picked : [];
       marksModal();
+      break;
+    case 'markSelect':
+      app.markView = { ...(app.markView || { sort: 'new', filter: 'all' }), select: !(app.markView && app.markView.select), picked: [] };
+      marksModal();
+      break;
+    case 'markBulkDel':
+      marksModal({ bulkAsk: true });
+      break;
+    case 'markBulkDelYes':
+      bulkDeleteMarks();
       break;
     case 'markEdit':
     case 'markSave':

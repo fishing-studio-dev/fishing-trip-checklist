@@ -7,7 +7,7 @@ import { createWorld, normalizeSchool, schoolCenter, schoolTotal, takeFish, tide
 import { createBoatRuntime, stepBoat, autopilotCommand, routeToPort, clearPath } from './boat.js';
 import { createObservation, pingColumn, pushColumn } from './sounder.js';
 import { sideColumn } from './sideview.js';
-import { MARK_KINDS, MARK_LIMITS, cleanText, newVoyageMark, pushVoyageMark, bearingOf } from './marks.js';
+import { MARK_KINDS, MARK_LIMITS, MARK_CATS, cleanText, newVoyageMark, pushVoyageMark, bearingOf } from './marks.js';
 import { surfaceCues, visibleCues, cueDistance } from './surface.js';
 import { recordDepth } from './bathy.js';
 import { dayTimes } from './calendar.js';
@@ -624,11 +624,12 @@ export function addManualMark(v) {
 }
 
 /** Name / memo for one of today's marks. */
-export function editVoyageMark(v, id, { name, memo }) {
+export function editVoyageMark(v, id, { name, memo, cat }) {
   const m = v.obs.marks.find((x) => x.id === id && x.kind !== 'auto');
   if (!m) return { ok: false, reason: 'その印は見つかりません。' };
   if (name !== undefined) m.name = cleanText(name, MARK_LIMITS.name);
   if (memo !== undefined) m.memo = cleanText(memo, MARK_LIMITS.memo);
+  if (cat !== undefined) m.cat = MARK_CATS[cat] ? cat : 'other';
   return { ok: true };
 }
 

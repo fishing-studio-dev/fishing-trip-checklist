@@ -12,6 +12,9 @@ export const MARK_KINDS = {
   sonar: { label: 'ソナーの反応', short: 'ソナー' },
 };
 export const MARK_LIMITS = { name: 16, memo: 60, saved: 300, voyage: 80, auto: 40 };
+// 印の種類（第3期後半）: what the player says the place is — chosen when the mark is made
+export const MARK_CATS = { ne: '根・漁礁', gyogun: '魚群', bait: 'ベイト', other: 'その他' };
+const catOf = (c) => (MARK_CATS[c] ? c : 'other');
 
 /** Text the player typed, made safe to keep: no control characters, trimmed, length-capped. */
 export function cleanText(s, max) {
@@ -56,10 +59,32 @@ export function newVoyageMark(obs, kind, x, y, t, { echo = null, bottom = null }
 // ---------------------------------------------------------------- saved marks (pure: new profile)
 
 /** Rename / re-memo a saved mark. Returns {ok, profile} with a whole new profile. */
-export function editSavedMark(profile, id, { name, memo }) {
+export function editSavedMark(profile, id, { name, memo, cat }) {
   if (!profile.marks.some((m) => m.id === id)) return { ok: false, reason: 'その印は見つかりません。' };
-  const marks = profile.marks.map((m) => (m.id === id ? { ...m, name: name !== undefined ? cleanText(name, MARK_LIMITS.name) : m.name, memo: memo !== undefined ? cleanText(memo, MARK_LIMITS.memo) : m.memo } : { ...m }));
+  const marks = profile.marks.map((m) =>
+    m.id === id ? { ...m, name: name !== undefined ? cleanText(name, MARK_LIMITS.name) : m.name, memo: memo !== undefined ? cleanText(memo, MARK_LIMITS.memo) : m.memo, cat: cat !== undefined ? catOf(cat) : catOf(m.cat) } : { ...m },
+  );
   return { ok: true, profile: { ...profile, marks } };
+}
+
+/** Delete several saved marks at once. Returns {ok, profile, n}. */
+export function removeSavedMarks(profile, ids) {
+  const set = new Set(ids);
+  const keep = profile.marks.filter((m) => !set.has(m.id)).map((m) => ({ ...m }));
+  return { ok: true, profile: { ...profile, marks: keep }, n: profile.marks.length - keep.length };
+}
+
+/** The list sorted and filtered as the player chose: sort 'new' | 'name' | 'dist' | 'cat'; filter 'all' | 'today' | a category. */
+export function sortMarks(rows, { sort = 'new', filter = 'all' } = {}) {
+  let out = rows.filter((r) => filter === 'all' || (filter === 'today' ? r.source === 'voyage' : catOf(r.cat) === filter));
+  const by = {
+    new: (a, b) => b.day - a.day || b.t - a.t,
+    name: (a, b) => a.title.localeCompare(b.title, 'ja'),
+    dist: (a, b) => (a.dist != null && b.dist != null ? a.dist - b.dist : 0),
+    cat: (a, b) => Object.keys(MARK_CATS).indexOf(catOf(a.cat)) - Object.keys(MARK_CATS).indexOf(catOf(b.cat)) || b.day - a.day || b.t - a.t,
+  }[sort] || ((a, b) => b.day - a.day || b.t - a.t);
+  out = out.slice().sort(by);
+  return out;
 }
 
 /** Delete a saved mark. Returns {ok, profile}. */
@@ -79,6 +104,7 @@ export function keepVoyageMarks(p, marks, day) {
       y: Math.round(m.y),
       name: cleanText(m.name, MARK_LIMITS.name),
       memo: cleanText(m.memo, MARK_LIMITS.memo),
+      cat: catOf(m.cat),
       day,
       t: Math.round(m.t),
       kind: MARK_KINDS[m.kind] ? m.kind : 'manual',
@@ -104,11 +130,11 @@ export function bearingOf(from, to) {
  */
 export function markList(profile, v = null) {
   const rows = [];
-  for (const m of (profile && profile.marks) || []) rows.push({ key: `s:${m.id}`, source: 'saved', ...m, echo: m.echo != null ? m.echo : null, title: markTitle(m) });
+  for (const m of (profile && profile.marks) || []) rows.push({ key: `s:${m.id}`, source: 'saved', ...m, cat: catOf(m.cat), echo: m.echo != null ? m.echo : null, title: markTitle(m) });
   if (v) {
     for (const m of v.obs.marks) {
       if (m.kind === 'auto') continue;
-      rows.push({ key: `v:${m.id}`, source: 'voyage', ...m, id: m.id, day: v.day, depth: m.bottom, echo: m.depth, title: markTitle(m, true) });
+      rows.push({ key: `v:${m.id}`, source: 'voyage', ...m, cat: catOf(m.cat), id: m.id, day: v.day, depth: m.bottom, echo: m.depth, title: markTitle(m, true) });
     }
   }
   if (v) {

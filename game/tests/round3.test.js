@@ -284,3 +284,26 @@ test('タイドグラフ: the tide is highest at high water, the stream runs har
   const range = (cond) => tideHeightAt(cond, cond.highWater) - tideHeightAt(cond, cond.highWater + TIDE_PERIOD / 2);
   assert.ok(range({ ...c, tideAmp: 0.34 }) > range({ ...c, tideAmp: 0.09 }) * 3);
 });
+
+import { sortMarks, removeSavedMarks, editSavedMark, keepVoyageMarks, markList } from '../src/core/marks.js';
+
+test('印: a kind with every mark, sorted and filtered lists, several deleted at once', () => {
+  let p = createProfile({ worldSeed: 77, now: NOW });
+  keepVoyageMarks(p, [
+    { kind: 'manual', x: 100, y: 200, t: 7 * 3600, name: 'b根', memo: '', cat: 'ne' },
+    { kind: 'sonar', x: 300, y: 400, t: 8 * 3600, name: 'aベイト', memo: '', cat: 'bait' },
+    { kind: 'sounder', x: 500, y: 600, t: 9 * 3600, name: '', memo: '', cat: 'nonsense' },
+  ], 3);
+  assert.deepEqual(p.marks.map((m) => m.cat), ['ne', 'bait', 'other']);
+  const rows = markList(p);
+  assert.deepEqual(sortMarks(rows, { filter: 'ne' }).map((r) => r.name), ['b根']);
+  assert.deepEqual(sortMarks(rows, { sort: 'name' }).map((r) => r.name).slice(0, 2), ['aベイト', 'b根']);
+  const e = editSavedMark(p, p.marks[2].id, { cat: 'gyogun' });
+  assert.equal(e.profile.marks[2].cat, 'gyogun');
+  const r = removeSavedMarks(e.profile, [p.marks[0].id, p.marks[1].id]);
+  assert.equal(r.n, 2);
+  assert.equal(r.profile.marks.length, 1);
+  assert.deepEqual(validateProfile(r.profile), []);
+  void p;
+  p = null;
+});

@@ -490,3 +490,4 @@ table.market td.down { color: #7fd3ff; }
 .diff-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin: 8px 0; }
 .diff-grid .card { margin: 0; }
 .tidegraph { width: 100%; max-width: 520px; height: auto; display: block; margin: 4px 0 8px; }
+.mk-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; } .mk-tools select { max-width: 9em; } .mk-pick { width: 20px; height: 20px; margin-right: 6px; vertical-align: middle; }

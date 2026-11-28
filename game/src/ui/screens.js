@@ -752,8 +752,20 @@ const KIND_ICON = { manual: '▲', sounder: '■', side: '◆', sonar: '✚' };
  * and at sea a straight run to it. `editKey` opens the form for one row,
  * `delKey` asks before deleting one.
  */
-export function marksList(rows, { atSea = false, editKey = null, delKey = null, kinds = {}, limits = {} } = {}) {
+export function marksList(rows, { atSea = false, editKey = null, delKey = null, kinds = {}, limits = {}, cats = {}, single = false, sort = 'new', filter = 'all', select = false, picked = [], bulkAsk = false } = {}) {
   const fmtDay = (r) => (r.source === 'voyage' ? '今日' : `${r.day}日目`);
+  const catSel = (r) => `<label>種類 <select id="markCat">${Object.entries(cats).map(([k, l]) => `<option value="${k}" ${r.cat === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+  const form = (r) => `<div class="mk-form"><label>名前 <input type="text" id="markName" maxlength="${limits.name || 16}" value="${esc(r.name)}" placeholder="${esc(r.title)}"></label>
+              ${catSel(r)}
+              <label>メモ <input type="text" id="markMemo" maxlength="${limits.memo || 60}" value="${esc(r.memo)}" placeholder="例：朝、底から5mに反応"></label>
+              <div class="actions"><button type="button" class="btn primary small" data-act="markSave" data-key="${esc(r.key)}">保存</button><button type="button" class="btn small" data-act="${single ? 'closeModal' : 'marks'}">${single ? 'あとで' : 'やめる'}</button></div></div>`;
+  if (single) {
+    // 印を打ったその場で：名前と種類を入れる（空のままでもよい）
+    const r = rows.find((x) => x.key === editKey);
+    if (!r) return '';
+    return `<div class="card marks-card"><h2>印を付けました</h2><p class="note">${esc((kinds[r.kind] || { label: '印' }).label)}・水深${r.depth != null ? `${r.depth}m` : '—'}。名前と種類を入れておくと、あとで探しやすくなります（空のままでも残ります）。</p>${form(r)}</div>`;
+  }
+  const pickedSet = new Set(picked);
   const body = rows.length
     ? rows
         .map((r) => {
@@ -761,23 +773,27 @@ export function marksList(rows, { atSea = false, editKey = null, delKey = null, 
           const depths = [r.depth != null ? `水深${r.depth}m` : '', r.echo != null ? `反応${Math.round(r.echo)}m` : ''].filter(Boolean).join('・');
           const where = atSea && r.dist != null ? `<span class="mk-dist">${r.dist >= 1000 ? `${(r.dist / 1000).toFixed(1)}km` : `${Math.round(r.dist)}m`} ${r.bearing.name}</span>` : '';
           let tail = '';
-          if (editKey === r.key) {
-            tail = `<div class="mk-form"><label>名前 <input type="text" id="markName" maxlength="${limits.name || 16}" value="${esc(r.name)}" placeholder="${esc(r.title)}"></label>
-              <label>メモ <input type="text" id="markMemo" maxlength="${limits.memo || 60}" value="${esc(r.memo)}" placeholder="例：朝、底から5mに反応"></label>
-              <div class="actions"><button type="button" class="btn primary small" data-act="markSave" data-key="${esc(r.key)}">保存</button><button type="button" class="btn small" data-act="marks">やめる</button></div></div>`;
-          } else if (delKey === r.key) {
+          if (editKey === r.key) tail = form(r);
+          else if (delKey === r.key) {
             tail = `<div class="mk-form"><p>「${esc(r.title)}」を消します。元に戻せません。</p><div class="actions"><button type="button" class="btn warn small" data-act="markDelYes" data-key="${esc(r.key)}">消す</button><button type="button" class="btn small" data-act="marks">やめる</button></div></div>`;
           }
+          const pick = select ? `<input type="checkbox" class="mk-pick" data-key="${esc(r.key)}" ${pickedSet.has(r.key) ? 'checked' : ''} aria-label="選ぶ">` : '';
           return `<li class="mk-row${r.source === 'voyage' ? ' today' : ''}" data-key="${esc(r.key)}">
-            <div class="mk-main"><span class="mk-icon" title="${esc(kind)}">${KIND_ICON[r.kind] || '▲'}</span><b>${esc(r.title)}</b> <span class="sub">${esc(kind)}・${fmtDay(r)} ${fmtClock(r.t)}${depths ? `・${depths}` : ''}</span> ${where}</div>
+            <div class="mk-main">${pick}<span class="mk-icon" title="${esc(kind)}">${KIND_ICON[r.kind] || '▲'}</span><b>${esc(r.title)}</b> <span class="tag">${esc(cats[r.cat] || 'その他')}</span> <span class="sub">${esc(kind)}・${fmtDay(r)} ${fmtClock(r.t)}${depths ? `・${depths}` : ''}</span> ${where}</div>
             ${r.memo ? `<div class="mk-memo">${esc(r.memo)}</div>` : ''}
-            <div class="mk-acts">${atSea ? `<button type="button" class="btn small" data-act="markGo" data-key="${esc(r.key)}" title="この印へまっすぐ移動（移動補助）">ここへ</button>` : ''}<button type="button" class="btn small" data-act="markShow" data-key="${esc(r.key)}">海図で見る</button><button type="button" class="btn small" data-act="markEdit" data-key="${esc(r.key)}">名前・メモ</button><button type="button" class="btn small" data-act="markDel" data-key="${esc(r.key)}">消す</button></div>
+            ${select ? '' : `<div class="mk-acts">${atSea ? `<button type="button" class="btn small" data-act="markGo" data-key="${esc(r.key)}" title="この印へまっすぐ移動（移動補助）">ここへ</button>` : ''}<button type="button" class="btn small" data-act="markShow" data-key="${esc(r.key)}">海図で見る</button><button type="button" class="btn small" data-act="markEdit" data-key="${esc(r.key)}">編集</button><button type="button" class="btn small" data-act="markDel" data-key="${esc(r.key)}">消す</button></div>`}
             ${tail}</li>`;
         })
         .join('')
-    : '<li class="note">まだ印がありません。海で M（現在地）、魚探・サイドビュー・ソナーの画面のタップで付けられます。</li>';
+    : '<li class="note">該当する印がありません。海で M（現在地）、魚探・サイドビュー・ソナーの画面のタップで付けられます。</li>';
+  const opt = (v, l, cur) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${esc(l)}</option>`;
+  const tools = `<div class="mk-tools"><label>表示 <select id="markFilter">${opt('all', 'すべて', filter)}${atSea ? opt('today', '今日の印', filter) : ''}${Object.entries(cats).map(([k, l]) => opt(k, l, filter)).join('')}</select></label>
+    <label>並べ方 <select id="markSort">${opt('new', '新しい順', sort)}${opt('name', '名前', sort)}${atSea ? opt('dist', '近い順', sort) : ''}${opt('cat', '種類', sort)}</select></label>
+    ${select ? `<button type="button" class="btn small warn" data-act="markBulkDel" ${pickedSet.size ? '' : 'disabled'}>選んだ印を消す（${pickedSet.size}）</button><button type="button" class="btn small" data-act="markSelect">選ぶのをやめる</button>` : '<button type="button" class="btn small" data-act="markSelect">選んで消す</button>'}</div>
+    ${bulkAsk ? `<div class="mk-form"><p>選んだ${pickedSet.size}個の印を消します。元に戻せません。</p><div class="actions"><button type="button" class="btn warn small" data-act="markBulkDelYes">消す</button><button type="button" class="btn small" data-act="marks">やめる</button></div></div>` : ''}`;
   return `<div class="card marks-card"><h2>自分の印 <span class="tag">${rows.length}</span></h2>
-    <p class="note">印は見たときの位置・時刻・水深の記録です（今そこに魚がいるとは限りません）。帰港すると残り、翌日以降の海図と港の海図にも出ます。${atSea ? '開いている間、海は止まっています。' : ''}</p>
+    <p class="note">印は見たときの位置・時刻・水深の記録です（今そこに魚がいるとは限りません）。帰港すると残り、翌日以降の海図と港の海図にも出ます。海図の印をタップしても編集できます。${atSea ? '開いている間、海は止まっています。' : ''}</p>
+    ${tools}
     <ul class="mk-list">${body}</ul>
     <div class="actions"><button type="button" class="btn" data-act="closeModal">閉じる</button></div></div>`;
 }
