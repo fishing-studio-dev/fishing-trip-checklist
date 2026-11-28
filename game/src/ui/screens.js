@@ -3,7 +3,7 @@ import { EQUIPMENT, BOATS, ECONOMY, METHODS, SPECIES, PEERS, CREW, GUIDES, DIFFI
 import { xpProgress, cycleEstimate, trollCycleEstimate, levelFromXp } from '../core/progress.js';
 import { purchasePreview, boatOffers, planBoatPurchase } from '../core/economy.js';
 import { itemPrice, boatPrice, tradeInOf, extraLinePrice, sellPrice, marketBoard, difficultyOf } from '../core/market.js';
-import { forecastText, fmtClock, fmtClockNight } from '../core/sea.js';
+import { forecastText, fmtClock, fmtClockNight, tideCurve } from '../core/sea.js';
 import { calendarOf, dayTimes } from '../core/calendar.js';
 import { ordersOffered, activeOrders } from '../core/orders.js';
 import { yearSummary } from '../core/review.js';
@@ -39,6 +39,40 @@ const LABEL_CLASS = {
   装備が必要: 'warn',
 };
 const labelHtml = (l) => `<span class="tag ${LABEL_CLASS[l] || ''}">${esc(l)}</span>`;
+
+/**
+ * タイドグラフ（第3期後半）: the tide's height through the trip (line) and the
+ * stream's strength (bars, labelled with where it runs), with high and low water
+ * and, at sea, a marker at the present time.
+ */
+export function tideGraphSvg(cond, t0, t1, now = null) {
+  const pts = tideCurve(cond, t0, t1, 600);
+  const W = 320;
+  const H = 130;
+  const x = (t) => 28 + ((t - t0) / (t1 - t0)) * (W - 40);
+  const hMax = 2.6;
+  const y = (h) => 90 - (h / hMax) * 70;
+  const line = pts.map((p) => `${x(p.t).toFixed(1)},${y(p.h).toFixed(1)}`).join(' ');
+  const bars = pts
+    .filter((_, i) => i % 2 === 0)
+    .map((p) => `<rect x="${(x(p.t) - 3).toFixed(1)}" y="${(118 - p.speed * 60).toFixed(1)}" width="6" height="${(p.speed * 60).toFixed(1)}" fill="#7fd3ff" opacity=".55"/>`)
+    .join('');
+  // high and low water: where the height turns
+  const turns = [];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = pts[i - 1].h;
+    const b = pts[i].h;
+    const c = pts[i + 1].h;
+    if ((b >= a && b > c) || (b <= a && b < c)) turns.push({ ...pts[i], hi: b > a });
+  }
+  const turnLabels = turns.map((p) => `<text x="${x(p.t).toFixed(1)}" y="${(y(p.h) + (p.hi ? -6 : 14)).toFixed(1)}" fill="#e8f3ff" font-size="10" text-anchor="middle">${p.hi ? '満潮' : '干潮'} ${fmtClockNight(p.t)}</text>`).join('');
+  const hours = [];
+  for (let h = Math.ceil(t0 / 7200) * 2; h * 3600 <= t1; h += 2) hours.push(`<text x="${x(h * 3600).toFixed(1)}" y="128" fill="#9fb3c8" font-size="9" text-anchor="middle">${h % 24}時</text>`);
+  const nowMark = now != null && now >= t0 && now <= t1 ? `<line x1="${x(now).toFixed(1)}" y1="12" x2="${x(now).toFixed(1)}" y2="118" stroke="#ffd84d" stroke-width="1.5"/><text x="${x(now).toFixed(1)}" y="10" fill="#ffd84d" font-size="10" text-anchor="middle">今</text>` : '';
+  return `<svg class="tidegraph" viewBox="0 0 ${W} ${H}" role="img" aria-label="タイドグラフ（潮位と潮流）"><rect width="${W}" height="${H}" rx="6" fill="#0d2238"/>
+  <text x="6" y="12" fill="#9fb3c8" font-size="9">潮位</text><text x="6" y="116" fill="#7fd3ff" font-size="9">潮流</text>
+  ${bars}<polyline points="${line}" fill="none" stroke="#ffffff" stroke-width="2"/>${turnLabels}${hours.join('')}${nowMark}</svg>`;
+}
 
 /** 全画面（ユーザー要望）: the label follows the state (main.js keeps it current). */
 export function fullscreenButton() {
@@ -330,7 +364,7 @@ export function portScreen(app) {
   </div>
   <div class="grid">
     ${peersCard(p, today)}
-    <div class="card"><h2>今日の海況（予報）</h2><ul>${forecastText(app.forecast).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+    <div class="card"><h2>今日の海況（予報）</h2>${app.forecast.sun ? tideGraphSvg(app.forecast, app.nightTrip ? app.forecast.sun.night.depart : app.forecast.sun.depart, app.nightTrip ? app.forecast.sun.night.end : app.forecast.sun.end) : ''}<ul>${forecastText(app.forecast).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
       <p class="note">予報には誤差があります（潮汐表の時刻と潮回りは正確）。海の上の実際の風・流れは、出港してから船の流れ方で確かめてください。船は潮と風で流されるので、一本釣りは群れの潮上から流します。</p></div>
     ${marketCard(app, today)}
     ${skillCard(p)}

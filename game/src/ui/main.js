@@ -1150,6 +1150,18 @@ document.addEventListener('click', (e) => {
     case 'fullscreen':
       toggleFullscreen();
       break;
+    case 'tideGraph': {
+      // タイドグラフ: the tide through this trip, with the present time
+      const tv = app.voyage;
+      if (!tv) break;
+      const hours = dayTimes(tv.day);
+      const t0 = tv.night ? hours.night.depart : hours.depart;
+      const t1 = tv.night ? hours.night.end : hours.end;
+      modal(`<div class="card"><h2>タイドグラフ（${tv.day}日目）</h2>${S.tideGraphSvg(tv.world.cond, t0, t1, tv.world.time)}
+        <p class="note">白い線が潮位、青い棒が潮流の速さ。潮流は満潮と干潮の間で速く、満潮・干潮の前後で止まる（潮止まり）。今は ${S.esc(tideLabel(tv))}。</p>
+        <div class="actions"><button type="button" class="btn" data-act="closeModal">閉じる</button></div></div>`);
+      break;
+    }
     case 'guideOk': {
       // this note is understood: do not show it again
       const n = app.guideNote;
@@ -1765,7 +1777,7 @@ function updateHud(now) {
   if (!(narrow && opMode)) html += chip('船首', `<svg class="hdg-arrow" viewBox="0 0 10 10" style="transform:rotate(${hdg}deg)" aria-hidden="true"><path d="M5 0.5 L9 9.5 L5 7 L1 9.5 Z"/></svg>${String(hdg).padStart(3, '0')}° ${compass8(Math.sin(b.heading), Math.cos(b.heading))}`, 'hdg');
   if (!opMode) html += chip('対地', `${(sog * 1.944).toFixed(1)}kt ${sog > 0.05 ? compass8(b.vx, b.vy) : ''}`);
   html += chip('水深', last ? `${last.bottom.toFixed(1)}m` : '--');
-  html += chip('潮', tideLabel(v, narrow));
+  html += `<button type="button" class="chip chip-btn" data-act="tideGraph" title="タイドグラフ（潮位と潮流）"><span class="k">潮</span><b>${tideLabel(v, narrow)}</b></button>`;
   if (!(narrow && opMode)) html += chip('場所', S.esc(areaNameAt(b.x, b.y)));
   if (!opMode) {
     html += chip('漁法', METHODS[v.method].name);

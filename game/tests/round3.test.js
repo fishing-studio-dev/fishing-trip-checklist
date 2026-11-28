@@ -269,3 +269,18 @@ test('落とし込み: the sabiki takes bait in the bait layer, goes down with i
   // one reel: one rod
   assert.equal(run([bait], { reels: ['reel_electric', null], secs: 60 }).lines, 1);
 });
+
+import { tideHeightAt, tideCurve, makeDayConditions } from '../src/core/sea.js';
+
+test('タイドグラフ: the tide is highest at high water, the stream runs hardest half-way, 大潮 has the bigger range', () => {
+  const c = makeDayConditions(77, 10);
+  const hw = c.highWater;
+  assert.ok(tideHeightAt(c, hw) > tideHeightAt(c, hw + TIDE_PERIOD / 4) && tideHeightAt(c, hw + TIDE_PERIOD / 2) < tideHeightAt(c, hw + TIDE_PERIOD / 4));
+  const pts = tideCurve(c, 6 * 3600, 18 * 3600, 600);
+  assert.equal(pts.length, 73);
+  const strongest = pts.reduce((a, p) => (p.speed > a.speed ? p : a));
+  const phase = (((strongest.t - hw) / TIDE_PERIOD) % 0.5 + 0.5) % 0.5;
+  assert.ok(Math.abs(phase - 0.25) < 0.05, 'the stream is strongest between high and low water');
+  const range = (cond) => tideHeightAt(cond, cond.highWater) - tideHeightAt(cond, cond.highWater + TIDE_PERIOD / 2);
+  assert.ok(range({ ...c, tideAmp: 0.34 }) > range({ ...c, tideAmp: 0.09 }) * 3);
+});

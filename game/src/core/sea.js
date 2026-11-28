@@ -381,6 +381,26 @@ export function currentAt(cond, t) {
   };
 }
 
+/**
+ * タイドグラフ: the tide's height above datum (m) at time t. The stream (currentAt)
+ * runs hardest half-way between high and low water; the height peaks at high
+ * water. The range follows the tide of the day (大潮 about 2 m, 長潮 well under 1 m).
+ */
+export function tideHeightAt(cond, t) {
+  const phase = (2 * Math.PI * (t - cond.highWater)) / TIDE_PERIOD;
+  return 1.1 + (cond.tideAmp / 0.34) * 1.0 * Math.cos(phase);
+}
+
+/** Samples for a tide graph from t0 to t1: { t, h (m), speed (m/s), dir } every `step` s. */
+export function tideCurve(cond, t0, t1, step = 600) {
+  const out = [];
+  for (let t = t0; t <= t1 + 1; t += step) {
+    const c = currentAt(cond, t);
+    out.push({ t, h: tideHeightAt(cond, t), speed: Math.hypot(c.x, c.y), dir: compass8(c.x, c.y) });
+  }
+  return out;
+}
+
 /** Wind vector (m/s, the direction it blows toward). Slow variation over the day. */
 export function windAt(cond, t) {
   const v = 1 + 0.2 * noise1(cond.seed * 7 + cond.day, t / 3600);

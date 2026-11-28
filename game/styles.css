@@ -489,3 +489,4 @@ table.market td.down { color: #7fd3ff; }
 .card.zukan dl { font-size: 12px; }
 .diff-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin: 8px 0; }
 .diff-grid .card { margin: 0; }
+.tidegraph { width: 100%; max-width: 520px; height: auto; display: block; margin: 4px 0 8px; }
