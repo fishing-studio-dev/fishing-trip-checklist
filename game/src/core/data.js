@@ -467,6 +467,17 @@ export const SIZE_SEASON = {
 };
 
 
+// ベイトの形（第4期・本作設定）: how a bait school stands in the water — see baitShapeAt.
+// sabiki: how readily the sabiki of 落とし込み hooks the bait; predator: how hard the 青物 under it feed.
+// A column rising from the bottom is the shape that fishes best (the big fish wait at its foot).
+export const BAIT_SHAPES = {
+  column: { sabiki: 1.6, predator: 1.4, label: '底から立ち上がる柱' },
+  pressed: { sabiki: 1.2, predator: 1.2, label: '底に押し付けられた帯' },
+  cloud: { sabiki: 1.0, predator: 1.0, label: '中層の塊' },
+  band: { sabiki: 0.8, predator: 0.6, label: '表層の帯' },
+  scatter: { sabiki: 0.4, predator: 0.5, label: '散ったベイト' },
+};
+
 // ---- Fishing methods ----
 export const METHODS = {
   handline: {

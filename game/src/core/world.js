@@ -1,6 +1,6 @@
 // World state: game time, the day's conditions and fish schools.
 // One shared state feeds the sounder, the catch and the logs (A05).
-import { SPECIES, FEEDING, TIDE_PERIOD, ECHO } from './data.js';
+import { SPECIES, FEEDING, TIDE_PERIOD, ECHO, BAIT_SHAPES } from './data.js';
 import { createRng, rngNext, noise1, hashFloat } from './rng.js';
 import { dayPlan } from './season.js';
 import { depthAt, makeDayConditions, currentAt } from './sea.js';
@@ -169,6 +169,36 @@ export function pelagicDepthAt(school, t, world = null) {
   return Math.max(2.5, 7.5 - 4 * tw.dawn - 1.5 * tw.dusk + school.depthBias + 0.8 * noise1(school.noiseSeed, t / 1500));
 }
 
+/**
+ * How a bait school stands in the water now (第4期): 'column' rising from the bottom
+ * (over a reef while the stream runs), 'pressed' flat on the bottom (a hard stream),
+ * 'cloud' mid water, 'band' a thin layer near the surface (open water in the low light),
+ * 'scatter' loose and thin (open water at night). Null for fish that are not bait.
+ * A pure function of the time and the day's stream; `shapeOverride` pins it in tests.
+ */
+export function baitShapeAt(school, t, world = null) {
+  if (!SPECIES[school.species] || !SPECIES[school.species].bait) return null;
+  if (school.shapeOverride) return school.shapeOverride;
+  if (school.holdTo) {
+    const tp = world ? tidePhase(world.cond, t) : { running: 0, starting: 0, speed: 0 };
+    if (tp.running > 0.5 && tp.speed > 0.25) return 'pressed';
+    if (tp.running > 0.3 || tp.starting > 0.5) return 'column';
+    return 'cloud';
+  }
+  const sun = world ? sunOf(world) : { sunrise: 5.5 * 3600, sunset: 18.5 * 3600 };
+  const s2 = { rise: sun.sunrise, set: sun.sunset };
+  const tw = twilightAt(s2, t);
+  if (Math.max(tw.dawn, tw.dusk) > 0.3) return 'band';
+  if (daylightAt(s2, t) < 0.1) return 'scatter';
+  return 'cloud';
+}
+
+/** The bait school a predator follows (null when it follows none). */
+function baitOf(school, world) {
+  if (!school.follows || !world) return null;
+  return world.schools.find((q) => q.id === school.follows) || null;
+}
+
 /** Full 3D centre: {x, y, z} with z = depth (m, positive down). `world` gives the sun and tide. */
 const BOTTOM_AT = new WeakMap(); // school -> the last {x, y, b}: a school that stays put (根魚 on a reef) asks the seabed once
 export function schoolPose(school, t, world = null) {
@@ -185,7 +215,17 @@ export function schoolPose(school, t, world = null) {
   if (habit === 'pelagic') {
     // bait over a shallow reef face keeps to the upper part of the water (the 青物 are under it)
     const z = Math.min(pelagicDepthAt(school, t, world), Math.max(2, school.holdTo ? bottom * 0.6 : bottom - 3));
-    return { x: c.x, y: c.y, z, bottom };
+    const shape = baitShapeAt(school, t, world);
+    if (!shape || shape === 'cloud') return { x: c.x, y: c.y, z, bottom, shape };
+    if (shape === 'column') {
+      // a column standing on the bottom, up to about half the water (at least 6 m)
+      const zBot = Math.max(2, bottom - 1);
+      const zTop = Math.max(2, zBot - Math.max(6, 0.55 * bottom));
+      return { x: c.x, y: c.y, z: (zTop + zBot) / 2, bottom, shape, zTop, zBot, hs: 0.5 };
+    }
+    if (shape === 'pressed') return { x: c.x, y: c.y, z: Math.max(2, bottom - 2), bottom, shape, sz: 1.5 };
+    if (shape === 'band') return { x: c.x, y: c.y, z, bottom, shape, sz: school.sigmaZ * 0.6, hs: 1.8 };
+    return { x: c.x, y: c.y, z, bottom, shape, sz: school.sigmaZ * 2, hs: 2, dm: 0.5 }; // scatter
   }
   if (habit === 'squid') {
     // イカ（本作設定）: near the bottom by day, rising from about sunset to a third of the depth at night
@@ -198,7 +238,10 @@ export function schoolPose(school, t, world = null) {
   if (habit === 'roam') {
     // 青物（本作設定）: under the bait school they follow, or in mid water around a reef
     let z;
-    if (school.baitDepth) z = pelagicDepthAt({ fixedDepth: null, species: 'iwashi', ...school.baitDepth }, t, world) + (school.below || 4);
+    const bait = baitOf(school, world);
+    const bs = bait ? baitShapeAt(bait, t, world) : null;
+    if (bs === 'column' || bs === 'pressed') z = bottom - 5; // waiting at the foot of the bait
+    else if (school.baitDepth) z = pelagicDepthAt({ fixedDepth: null, species: 'iwashi', ...school.baitDepth }, t, world) + (school.below || 4);
     else z = bottom * ((school.depthFrac || 0.6) + 0.08 * noise1(school.noiseSeed, t / 1200));
     return { x: c.x, y: c.y, z: Math.max(3, Math.min(bottom - 2, z)), bottom };
   }
@@ -248,7 +291,9 @@ export function activityAt(world, school, t) {
   const habit = SPECIES[school.species].habit;
   const stirred = cond.afterRough && (habit === 'bottom' || habit === 'reef' || habit === 'burrow') ? 0.8 : 1;
   const wobble = 1 + 0.15 * noise1(school.noiseSeed + 99, t / 900);
-  return Math.max(0.04, Math.min(2, 0.95 * tide * fast * lit * temp * stirred * mood.k * wobble));
+  // 青物 under bait: how the bait stands matters (a column rising from the bottom brings them on; a thin band does not)
+  const baitK = school.follows ? BAIT_SHAPES[baitShapeAt(baitOf(school, world) || {}, t, world)] : null;
+  return Math.max(0.04, Math.min(2, 0.95 * tide * fast * lit * temp * stirred * mood.k * wobble * (baitK ? baitK.predator : 1)));
 }
 
 /** Density (fish / m^3) of one school at (x, y, z) given its pose p (0 beyond 3 sigma). */
@@ -257,13 +302,22 @@ export function schoolDensity(s, p, x, y, z) {
   if (n <= 0) return 0;
   const dx = x - p.x;
   const dy = y - p.y;
-  const dh2 = (dx * dx + dy * dy) / (s.sigmaH * s.sigmaH);
+  const sh = s.sigmaH * (p.hs || 1);
+  const dh2 = (dx * dx + dy * dy) / (sh * sh);
   if (dh2 > 9) return 0;
-  const sz = s.sigmaZ * (p.zs || 1);
+  if (p.zTop != null) {
+    // a column of bait: even from the foot up to its top, with a soft 1.5 m edge
+    const edge = 1.5;
+    const dz = z < p.zTop ? (p.zTop - z) / edge : z > p.zBot ? (z - p.zBot) / edge : 0;
+    if (dz * dz > 9) return 0;
+    const height = p.zBot - p.zTop + 2 * edge * 1.2533;
+    return (n / (2 * Math.PI * sh * sh * height)) * Math.exp(-0.5 * (dh2 + dz * dz));
+  }
+  const sz = p.sz || s.sigmaZ * (p.zs || 1);
   const pz = s.hug ? Math.max(1, depthAt(x, y) - p.off) : p.z;
   const dz = (z - pz) / sz;
   if (dz * dz > 9) return 0;
-  return (n / (SQRT2PI3 * s.sigmaH * s.sigmaH * sz)) * Math.exp(-0.5 * (dh2 + dz * dz));
+  return ((p.dm || 1) * n / (SQRT2PI3 * sh * sh * sz)) * Math.exp(-0.5 * (dh2 + dz * dz));
 }
 
 /**

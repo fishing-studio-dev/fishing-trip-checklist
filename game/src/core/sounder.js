@@ -77,7 +77,7 @@ export function pingColumn(world, x, y, spec, pingIndex) {
     const e = ECHO[s.species] || { kind: 'school', ts: 1 };
     if (e.kind === 'none') continue;
     const p = poses[i];
-    const reach = 3 * s.sigmaH + bottom * tanA;
+    const reach = 3 * s.sigmaH * (p.hs || 1) + bottom * tanA;
     if (Math.hypot(p.x - x, p.y - y) > reach) continue;
     if (e.kind === 'single') singles.push({ s, p, e });
     else {

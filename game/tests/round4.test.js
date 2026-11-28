@@ -220,3 +220,100 @@ test('棚: with no preference the behaviour is as before, and the preference sur
   assert.deepEqual(back.voyage.tanaPref, v.tanaPref);
   void p;
 });
+
+// ---------------------------------------------------------------------------
+// Stage 3: the bait's shape (柱・押し付けられた帯・中層の塊・表層の帯・散ったベイト)
+import { createWorld, baitShapeAt, schoolPose } from '../src/core/world.js';
+import { pingColumn } from '../src/core/sounder.js';
+import { createProfile, markDeparture } from '../src/core/profile.js';
+import { createVoyage } from '../src/core/voyage.js';
+import { CALM } from './helpers.js';
+import { BAIT_SHAPES } from '../src/core/data.js';
+
+test('ベイトの形: over a reef the stream makes a column or presses it flat, slack water leaves a cloud; in open water the low light gives a band and the night scatters it', () => {
+  const w = createWorld(77, 20, 5 * 3600);
+  const reef = { species: 'iwashi', holdTo: { id: 'kita' } };
+  const open = { species: 'iwashi' };
+  const shapes = (school, cond) => {
+    const set = new Set();
+    for (let t = 4 * 3600; t < 20 * 3600; t += 300) set.add(baitShapeAt(school, t, { ...w, cond }));
+    return set;
+  };
+  const strong = shapes(reef, { ...w.cond, tideAmp: 0.45 });
+  assert.ok(strong.has('column') && strong.has('pressed') && strong.has('cloud'), [...strong].join());
+  const open_ = shapes(open, w.cond);
+  assert.ok(open_.has('band') && open_.has('scatter') && open_.has('cloud'), [...open_].join());
+  assert.equal(baitShapeAt({ species: 'aji' }, 7 * 3600, w), null, 'only bait has a shape');
+  assert.equal(baitShapeAt({ ...open, shapeOverride: 'column' }, 7 * 3600, w), 'column');
+  for (const k of ['column', 'pressed', 'cloud', 'band', 'scatter']) assert.ok(BAIT_SHAPES[k].label);
+});
+
+function baitVoyage(shape, schools) {
+  const p = createProfile({ worldSeed: 77, now: '2026-11-24T00:00:00.000Z' });
+  p.day = 40;
+  const dep = markDeparture(p, '2026-11-24T00:00:00.000Z');
+  const v = createVoyage(dep, { scenario: { conditions: { ...CALM, tideAmp: 0.3 }, schools: schools(shape) }, start: { x: 1500, y: 1500, heading: 0 }, radio: [] });
+  v.world.time = 9 * 3600;
+  return v;
+}
+const bait = (shape) => ({ id: 'B', species: 'iwashi', a: { x: 1500, y: 1500 }, counts: { s: 800, m: 800, l: 200 }, sigmaH: 60, sigmaZ: 3, orbitR: 0, shapeOverride: shape, noiseSeed: 5 });
+
+/** Longest run (m) of strong echo standing up from the bottom in one sounder column. */
+function runFromBottom(v) {
+  const col = pingColumn(v.world, v.boat.x, v.boat.y, v.equip.sounder, 1);
+  let i = Math.floor(col.bottom / col.binSize) - 1;
+  let n = 0;
+  while (i > 0 && col.bins[i] > 60) {
+    n++;
+    i--;
+  }
+  return n * col.binSize;
+}
+function runAnywhere(v) {
+  const col = pingColumn(v.world, v.boat.x, v.boat.y, v.equip.sounder, 1);
+  let best = 0;
+  let cur = 0;
+  for (let i = 3; i < Math.floor(col.bottom / col.binSize) - 2; i++) {
+    cur = col.bins[i] > 60 ? cur + 1 : 0;
+    best = Math.max(best, cur);
+  }
+  return best * col.binSize;
+}
+
+test('ベイトの反応: a column stands up from the bottom for 10 m or more; a surface band is thin and off the bottom; pressed bait lies flat on it', () => {
+  const col = baitVoyage('column', (s) => [bait(s)]);
+  const band = baitVoyage('band', (s) => [bait(s)]);
+  const pressed = baitVoyage('pressed', (s) => [bait(s)]);
+  assert.ok(runFromBottom(col) >= 10, `column ${runFromBottom(col)} m`);
+  assert.equal(runFromBottom(band), 0, 'a band does not reach the bottom');
+  assert.ok(runAnywhere(band) <= 8, `band ${runAnywhere(band)} m`);
+  assert.ok(runAnywhere(col) >= 2 * runAnywhere(band), 'the column is the taller echo');
+  const pr = runFromBottom(pressed);
+  assert.ok(pr > 0 && pr <= 7, `pressed ${pr} m`);
+  // the pose says the same
+  const w = col.world;
+  assert.equal(schoolPose(w.schools[0], w.time, w).shape, 'column');
+});
+
+test('落とし込み: bait standing as a column off the bottom hooks and brings the 青物 on better than a thin surface band', () => {
+  const run = (shape) => {
+    const v = baitVoyage(shape, (s) => [
+      { ...bait(s), counts: { s: 3000, m: 3000, l: 1000 } },
+      { id: 'Y', species: 'buri', a: { x: 1500, y: 1500 }, counts: { s: 8, m: 12, l: 4 }, sigmaH: 60, sigmaZ: 5, orbitR: 0, follows: 'B', baitDepth: { depthBias: 2, noiseSeed: 3 }, below: 4, noiseSeed: 9, activityOverride: null },
+    ]);
+    v.world.cond.waterTemp = 19;
+    assert.ok(setMethod(v, 'otoshikomi').ok);
+    advanceVoyage(v, 3);
+    assert.ok(startOperation(v).ok);
+    advanceVoyage(v, 7200);
+    const st = { ...v.op.stats };
+    stopOperation(v, 'player');
+    while (isOperating(v)) advanceVoyage(v, 1);
+    const c = v.hold.counts.buri;
+    return { baits: st.baits, buri: c.s + c.m + c.l };
+  };
+  const column = run('column');
+  const band = run('band');
+  assert.ok(column.baits > band.baits, `bait taken: column ${column.baits} vs band ${band.baits}`);
+  assert.ok(column.buri >= Math.max(2, band.buri * 1.5), `ブリ: column ${column.buri} vs band ${band.buri}`);
+});

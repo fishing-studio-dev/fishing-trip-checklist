@@ -9,7 +9,7 @@
 //   - Remaining fish: a bite reserves one fish from the school immediately.
 //   - Hold: a bite is only accepted if hold + fish already on hooks fits.
 // => landed <= min(candidates, capacity, school remaining, hold space).
-import { METHODS, skillForLevel, SPECIES } from './data.js';
+import { METHODS, skillForLevel, SPECIES, BAIT_SHAPES } from './data.js';
 import { densityAt, posesAt, takeFish, returnFish, activityAt, schoolDensity, tidePhase } from './world.js';
 import { depthAt, bottomIsRocky } from './sea.js';
 import { readTana, readTanaNear } from './sounder.js';
@@ -337,7 +337,10 @@ export function stepOperation(op, ctx, dt) {
         if (d.total > 0 && d.best != null) {
           const tp = tidePhase(world.cond, t);
           const stream = 1 + Math.min(1, tp.speed / sb.fastStream);
-          line.hooks[0].acc += sb.rateMax * stream * (d.total / (d.total + sb.half)) * dt;
+          // how the bait stands: a column rising from the bottom hooks best, a thin band or scattered bait poorly
+          const shape = poses[d.best] && poses[d.best].shape;
+          const shapeK = shape && BAIT_SHAPES[shape] ? BAIT_SHAPES[shape].sabiki : 1;
+          line.hooks[0].acc += sb.rateMax * stream * shapeK * (d.total / (d.total + sb.half)) * dt;
         }
         if (line.hooks[0].acc >= 1) {
           const bait = takeFish(world, d.best);
