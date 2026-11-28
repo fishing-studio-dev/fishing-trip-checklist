@@ -16,7 +16,41 @@ export const FEATURES = {
   shima: { name: '北の島', x: 1800, y: 14500, r: 550 }, // an island (land inside r)
   shimaSe: { name: '島の瀬', x: 1450, y: 13450, r: 260, h: 40 }, // the reef off the island's south side
   fukaba: { x: -1400, y: 16200, r: 1900, h: -38 }, // 沖の深場: a deep basin (squid, アマダイ)
+  // 第4期: the doubled sea (本作設定・架空の地名)
+  // 七つ曽根: a long ridge after 七里ヶ曽根 (about 9.3 km x 3.7 km, NNE-SSW, top about 43 m)
+  nanatsu: { name: '七つ曽根', x: 2000, y: 27000, len: 4650, wid: 1850, axisDeg: 20, h: 59 },
+  ooshima: { name: '沖の大島', x: -5000, y: 30000, r: 1200 }, // a big island (land inside r)
+  hokutanSe: { name: '北の端の瀬', x: 8000, y: 33500, r: 600, h: 88 },
+  hokutoFuka: { name: '北東の深場', x: 9000, y: 26000, rx: 2000, ry: 5000, h: -60 }, // a long trench
+  nanseiAsase: { name: '南西の浅瀬', x: -7500, y: 3000 },
+  higashiGyosho: { name: '東の漁礁群', x: 9000, y: 5000 },
+  chuoGyosho: { name: '中央の漁礁群', x: 0, y: 11000 },
 };
+
+// 七つ曽根's seven peaks along the ridge axis: [u (m along the axis), v (m across), radius, height]
+export const NANATSU_PEAKS = [
+  [-3900, 200, 300, 12], [-2600, -300, 380, 18], [-1300, 250, 420, 22],
+  [0, -150, 450, 20], [1300, 300, 350, 16], [2600, -250, 320, 14], [3900, 100, 260, 10],
+];
+const NANATSU_AXIS = (FEATURES.nanatsu.axisDeg * Math.PI) / 180;
+
+/** Ridge coordinates at (x, y): u along the axis (NNE), v across it, and the relief (m) of the ridge plus its peaks. */
+export function nanatsuAt(x, y) {
+  const f = FEATURES.nanatsu;
+  const dx = x - f.x;
+  const dy = y - f.y;
+  const u = dx * Math.sin(NANATSU_AXIS) + dy * Math.cos(NANATSU_AXIS);
+  const v = dx * Math.cos(NANATSU_AXIS) - dy * Math.sin(NANATSU_AXIS);
+  let relief = f.h * Math.exp(-Math.pow(u / f.len, 4) - Math.pow(v / f.wid, 2));
+  for (const [pu, pv, pr, ph] of NANATSU_PEAKS) relief += ph * Math.exp(-((u - pu) ** 2 + (v - pv) ** 2) / (pr * pr));
+  return { u, v, relief };
+}
+
+/** Chart x, y of a point on 七つ曽根's axis coordinates (u, v). */
+export function nanatsuXY(u, v) {
+  const f = FEATURES.nanatsu;
+  return { x: f.x + u * Math.sin(NANATSU_AXIS) + v * Math.cos(NANATSU_AXIS), y: f.y + u * Math.cos(NANATSU_AXIS) - v * Math.sin(NANATSU_AXIS) };
+}
 
 // Small bottom structures (本作設定, fictional): where big fish and rockfish
 // hold. They are part of the real seabed (the sounder sees them) but too small
@@ -36,6 +70,57 @@ export const STRUCTURES = [
   { id: 'g2', kind: 'gyosho', x: 1700, y: 1350, r: 16, h: 5 },
   { id: 'g3', kind: 'gyosho', x: 1000, y: 2050, r: 18, h: 6 },
   { id: 'g4', kind: 'gyosho', x: 900, y: 850, r: 14, h: 4 },
+  // 第4期: the doubled sea (appended; the first ids stay as they were)
+  { id: 's4-sw1', kind: 'koboreze', x: -8200, y: 2600, r: 45, h: 10 },
+  { id: 's4-sw2', kind: 'koboreze', x: -7900, y: 3300, r: 38, h: 8 },
+  { id: 's4-sw3', kind: 'koboreze', x: -7400, y: 2400, r: 55, h: 12 },
+  { id: 's4-sw4', kind: 'koboreze', x: -7100, y: 3600, r: 30, h: 7 },
+  { id: 's4-sw5', kind: 'koboreze', x: -6800, y: 2900, r: 42, h: 9 },
+  { id: 's4-sw6', kind: 'koboreze', x: -8400, y: 3700, r: 35, h: 8 },
+  { id: 's4-sw7', kind: 'koboreze', x: -7700, y: 4100, r: 50, h: 11 },
+  { id: 's4-sw8', kind: 'koboreze', x: -6500, y: 3500, r: 33, h: 6 },
+  { id: 's4-sw9', kind: 'koboreze', x: -8000, y: 2100, r: 40, h: 9 },
+  { id: 's4-sw10', kind: 'koboreze', x: -7200, y: 4400, r: 36, h: 7 },
+  { id: 's4-e1', kind: 'gyosho', x: 8405, y: 4500, r: 18, h: 6 },
+  { id: 's4-e2', kind: 'gyosho', x: 8400, y: 5000, r: 18, h: 6 },
+  { id: 's4-e3', kind: 'gyosho', x: 8400, y: 5500, r: 18, h: 6 },
+  { id: 's4-e4', kind: 'gyosho', x: 8800, y: 4500, r: 18, h: 6 },
+  { id: 's4-e5', kind: 'gyosho', x: 8805, y: 5000, r: 18, h: 6 },
+  { id: 's4-e6', kind: 'gyosho', x: 8800, y: 5500, r: 18, h: 6 },
+  { id: 's4-e7', kind: 'gyosho', x: 9200, y: 4500, r: 18, h: 6 },
+  { id: 's4-e8', kind: 'gyosho', x: 9200, y: 5000, r: 18, h: 6 },
+  { id: 's4-e9', kind: 'gyosho', x: 9205, y: 5500, r: 18, h: 6 },
+  { id: 's4-e10', kind: 'gyosho', x: 9605, y: 4500, r: 18, h: 6 },
+  { id: 's4-e11', kind: 'gyosho', x: 9600, y: 5000, r: 18, h: 6 },
+  { id: 's4-e12', kind: 'gyosho', x: 9600, y: 5500, r: 18, h: 6 },
+  { id: 's4-c1', kind: 'gyosho', x: -600, y: 10600, r: 20, h: 7 },
+  { id: 's4-c2', kind: 'gyosho', x: -195, y: 10700, r: 20, h: 7 },
+  { id: 's4-c3', kind: 'gyosho', x: 205, y: 10600, r: 20, h: 7 },
+  { id: 's4-c4', kind: 'gyosho', x: 600, y: 10700, r: 20, h: 7 },
+  { id: 's4-c5', kind: 'gyosho', x: -600, y: 11300, r: 20, h: 7 },
+  { id: 's4-c6', kind: 'gyosho', x: -200, y: 11400, r: 20, h: 7 },
+  { id: 's4-c7', kind: 'gyosho', x: 200, y: 11300, r: 20, h: 7 },
+  { id: 's4-c8', kind: 'gyosho', x: 605, y: 11400, r: 20, h: 7 },
+  { id: 's4-nn1', kind: 'ne', x: -400, y: 23500, r: 50, h: 22 },
+  { id: 's4-nn2', kind: 'ne', x: 4300, y: 24200, r: 55, h: 24 },
+  { id: 's4-nn3', kind: 'ne', x: -800, y: 29000, r: 45, h: 20 },
+  { id: 's4-nn4', kind: 'ne', x: 3600, y: 30400, r: 60, h: 26 },
+  { id: 's4-nn5', kind: 'ne', x: 1200, y: 26000, r: 48, h: 22 },
+  { id: 's4-nn6', kind: 'ne', x: 2900, y: 27800, r: 52, h: 24 },
+  { id: 's4-nk1', kind: 'koboreze', x: 600, y: 24500, r: 25, h: 8 },
+  { id: 's4-nk2', kind: 'koboreze', x: 3300, y: 24600, r: 25, h: 8 },
+  { id: 's4-nk3', kind: 'koboreze', x: 300, y: 27500, r: 25, h: 8 },
+  { id: 's4-nk4', kind: 'koboreze', x: 3700, y: 27200, r: 25, h: 8 },
+  { id: 's4-nk5', kind: 'koboreze', x: 900, y: 29800, r: 25, h: 8 },
+  { id: 's4-nk6', kind: 'koboreze', x: 2600, y: 30200, r: 25, h: 8 },
+  { id: 's4-nk7', kind: 'koboreze', x: -300, y: 26200, r: 25, h: 8 },
+  { id: 's4-nk8', kind: 'koboreze', x: 4100, y: 28600, r: 25, h: 8 },
+  { id: 's4-os1', kind: 'ne', x: -5000, y: 27700, r: 50, h: 24 },
+  { id: 's4-os2', kind: 'ne', x: -2700, y: 30000, r: 50, h: 24 },
+  { id: 's4-os3', kind: 'ne', x: -5000, y: 32300, r: 50, h: 24 },
+  { id: 's4-os4', kind: 'ne', x: -7300, y: 30000, r: 50, h: 24 },
+  { id: 's4-hk1', kind: 'ne', x: 7300, y: 33000, r: 55, h: 25 },
+  { id: 's4-hk2', kind: 'ne', x: 8700, y: 34100, r: 55, h: 25 },
 ];
 export const STRUCTURE_LABEL = { koboreze: 'こぼれ瀬', ne: '大きな根', gyosho: '漁礁' };
 
@@ -56,11 +141,28 @@ function structureRelief(st, x, y) {
   return st.h * Math.pow(1 - u * u, 1.3) * rough;
 }
 
+// A grid of the structures by 500 m cell (the sea now holds some seventy; the
+// sounder asks for the depth many times a step, so only those near a point are tried).
+const GRID_CELL = 500;
+const cellKey = (ix, iy) => (ix + 200) * 1000 + (iy + 200);
+const STRUCTURE_GRID = new Map();
+for (const st of STRUCTURES) {
+  for (let ix = Math.floor((st.x - st.r) / GRID_CELL); ix <= Math.floor((st.x + st.r) / GRID_CELL); ix++) {
+    for (let iy = Math.floor((st.y - st.r) / GRID_CELL); iy <= Math.floor((st.y + st.r) / GRID_CELL); iy++) {
+      const k = cellKey(ix, iy);
+      if (!STRUCTURE_GRID.has(k)) STRUCTURE_GRID.set(k, []);
+      STRUCTURE_GRID.get(k).push(st);
+    }
+  }
+}
+const EMPTY = [];
+const structuresNear = (x, y) => STRUCTURE_GRID.get(cellKey(Math.floor(x / GRID_CELL), Math.floor(y / GRID_CELL))) || EMPTY;
+
 /** The structure at (x, y), if any (the one raising the bottom most). */
 export function structureAt(x, y) {
   let best = null;
   let bestH = 0;
-  for (const st of STRUCTURES) {
+  for (const st of structuresNear(x, y)) {
     const h = structureRelief(st, x, y);
     if (h > bestH) {
       bestH = h;
@@ -85,8 +187,15 @@ function islandDist(x, y) {
   return Math.hypot(x - f.x, y - f.y) - f.r * (1 + 0.12 * Math.sin(3 * a + 0.8) + 0.06 * Math.sin(7 * a));
 }
 
+/** Distance from 沖の大島's shore (negative inside it). */
+function bigIslandDist(x, y) {
+  const f = FEATURES.ooshima;
+  const a = Math.atan2(y - f.y, x - f.x);
+  return Math.hypot(x - f.x, y - f.y) - f.r * (1 + 0.12 * Math.sin(3 * a + 1.9) + 0.06 * Math.sin(7 * a + 0.4));
+}
+
 export function isLand(x, y) {
-  return y < coastY(x) || islandDist(x, y) < 0;
+  return y < coastY(x) || islandDist(x, y) < 0 || bigIslandDist(x, y) < 0;
 }
 
 export function inBounds(x, y) {
@@ -107,7 +216,7 @@ function smoothstep(a, b, v) {
 /** Water depth (m) including the small structures (what the sounder sees). */
 export function depthAt(x, y) {
   let d = baseDepthAt(x, y);
-  for (const st of STRUCTURES) {
+  for (const st of structuresNear(x, y)) {
     if (Math.abs(x - st.x) < st.r && Math.abs(y - st.y) < st.r) d -= structureRelief(st, x, y);
   }
   return Math.max(1.5, d);
@@ -118,14 +227,15 @@ export function baseDepthAt(x, y) {
   const s = y - coastY(x);
   if (s <= 0) return 0;
   // deepening offshore, levelling off at about 100 m far out (玄界灘)
-  let d = 3 + 22 * (1 - Math.exp(-s / 700)) + 0.012 * Math.min(s, 5000) + 32 * (1 - Math.exp(-Math.max(0, s - 5000) / 5000));
+  let d = 3 + 22 * (1 - Math.exp(-s / 700)) + 0.012 * Math.min(s, 5000) + 32 * (1 - Math.exp(-Math.max(0, s - 5000) / 5000)) + 20 * (1 - Math.exp(-Math.max(0, s - 18000) / 8000));
   // 北の瀬: reef rising to ~16 m, with a rough top
   const reef = gauss2(x, y, FEATURES.kitaNoSe);
   d -= FEATURES.kitaNoSe.h * reef * (1 + 0.08 * Math.sin(x / 23) * Math.sin(y / 31));
   // 西の根: rocky patch
   d -= FEATURES.nishiNoNe.h * gauss2(x, y, FEATURES.nishiNoNe);
   // 東の駆け上がり: drop-off east of x≈2450 north of y≈900
-  d += 12 * smoothstep(2380, 2560, x) * smoothstep(800, 1100, y);
+  // (第4期: the step fades out beyond the old sea's north edge instead of running 36 km as a wall)
+  d += 12 * smoothstep(2380, 2560, x) * smoothstep(800, 1100, y) * (1 - smoothstep(18000, 21000, y));
   // 沖の深み
   d -= FEATURES.okiDeep.h * gauss2(x, y, FEATURES.okiDeep);
   // 沖の瀬: far reef with a rough top
@@ -135,8 +245,23 @@ export function baseDepthAt(x, y) {
   d -= FEATURES.higashiSone.h * gauss2(x, y, FEATURES.higashiSone);
   d -= FEATURES.shimaSe.h * gauss2(x, y, FEATURES.shimaSe) * (1 + 0.06 * Math.sin(x / 17) * Math.sin(y / 23));
   d -= FEATURES.fukaba.h * gauss2(x, y, FEATURES.fukaba);
+  // 第4期: 七つ曽根 (ridge and seven peaks), 北の端の瀬, 北東の深場
+  // (the far grounds are skipped in the near sea: their terms are far below a millimetre there)
+  if (y > 10000) {
+    const hf = FEATURES.hokutoFuka;
+    d -= hf.h * Math.exp(-(((x - hf.x) / hf.rx) ** 2) - ((y - hf.y) / hf.ry) ** 2);
+  }
+  if (y > 19000) {
+    const nn = nanatsuAt(x, y);
+    d -= nn.relief * (1 + 0.08 * Math.sin(x / 19) * Math.sin(y / 23));
+    d -= FEATURES.hokutanSe.h * gauss2(x, y, FEATURES.hokutanSe) * (1 + 0.06 * Math.sin(x / 17) * Math.sin(y / 23));
+  }
   const isl = islandDist(x, y);
   if (isl < 2200) d = Math.min(d, 2 + Math.max(0, isl) * 0.045);
+  if (y > 24000) {
+    const bisl = bigIslandDist(x, y);
+    if (bisl < 2500) d = Math.min(d, 2 + Math.max(0, bisl) * 0.04);
+  }
   // fine roughness
   d += 0.5 * Math.sin(x / 37) * Math.sin(y / 53);
   return Math.max(1.5, d);
@@ -144,13 +269,23 @@ export function baseDepthAt(x, y) {
 
 /** Bottom type used for sounder echo thickness (visual cue only). */
 export function bottomIsRocky(x, y) {
-  return gauss2(x, y, FEATURES.kitaNoSe) > 0.25 || gauss2(x, y, FEATURES.nishiNoNe) > 0.3 || gauss2(x, y, FEATURES.okiNoSe) > 0.3 || gauss2(x, y, FEATURES.ooSe) > 0.3 || gauss2(x, y, FEATURES.higashiSone) > 0.3 || gauss2(x, y, FEATURES.shimaSe) > 0.3 || islandDist(x, y) < 250 || !!structureAt(x, y);
+  return gauss2(x, y, FEATURES.kitaNoSe) > 0.25 || gauss2(x, y, FEATURES.nishiNoNe) > 0.3 || gauss2(x, y, FEATURES.okiNoSe) > 0.3 || gauss2(x, y, FEATURES.ooSe) > 0.3 || gauss2(x, y, FEATURES.higashiSone) > 0.3 || gauss2(x, y, FEATURES.shimaSe) > 0.3 || islandDist(x, y) < 250 || (y > 19000 && (bigIslandDist(x, y) < 300 || nanatsuAt(x, y).relief > 25 || gauss2(x, y, FEATURES.hokutanSe) > 0.3)) || !!structureAt(x, y);
 }
 
 export function areaNameAt(x, y) {
   if (isLand(x, y)) return '陸';
   const dPort = Math.hypot(x - PORT.dock.x, y - PORT.dock.y);
   if (dPort < 450) return '港前';
+  // 第4期: the far grounds
+  const nn = nanatsuAt(x, y);
+  if (Math.abs(nn.u) < 5600 && Math.abs(nn.v) < 2600) return '七つ曽根';
+  if (bigIslandDist(x, y) < 2000) return '沖の大島';
+  if (Math.hypot(x - FEATURES.hokutanSe.x, y - FEATURES.hokutanSe.y) < 1200) return '北の端の瀬';
+  const hf = FEATURES.hokutoFuka;
+  if (((x - hf.x) / 2600) ** 2 + ((y - hf.y) / 6000) ** 2 < 1) return '北東の深場';
+  if (Math.hypot(x - FEATURES.nanseiAsase.x, y - FEATURES.nanseiAsase.y) < 2200) return '南西の浅瀬';
+  if (Math.hypot(x - FEATURES.higashiGyosho.x, y - FEATURES.higashiGyosho.y) < 1500) return '東の漁礁群';
+  if (Math.hypot(x - FEATURES.chuoGyosho.x, y - FEATURES.chuoGyosho.y) < 1200) return '中央の漁礁群';
   if (Math.hypot(x - FEATURES.okiNoSe.x, y - FEATURES.okiNoSe.y) < 520) return '沖の瀬';
   if (Math.hypot(x - FEATURES.shimaSe.x, y - FEATURES.shimaSe.y) < 560) return '島の瀬';
   if (islandDist(x, y) < 1300) return '北の島';
@@ -180,6 +315,13 @@ export const CHART_LABELS = [
   { name: '北の島', x: 1800, y: 14500 },
   { name: '島の瀬', x: 1450, y: 13450 },
   { name: '沖の深場', x: -1400, y: 16200 },
+  { name: '七つ曽根', x: 2000, y: 27000 },
+  { name: '沖の大島', x: -5000, y: 30000 },
+  { name: '北の端の瀬', x: 8000, y: 33500 },
+  { name: '北東の深場', x: 9000, y: 26000 },
+  { name: '南西の浅瀬', x: -7500, y: 3000 },
+  { name: '東の漁礁群', x: 9000, y: 5000 },
+  { name: '中央の漁礁群', x: 0, y: 11000 },
 ];
 
 // ---------------------------------------------------------------------------

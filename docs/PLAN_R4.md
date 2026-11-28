@@ -154,11 +154,11 @@ export const NANATSU_PEAKS = [
   - (2600,30200)
   - (−300,26200)
   - (4100,28600)
-- 沖の大島の周り（大きな根4、r 50、h 24）：
-  - (−5000,28300)
-  - (−3300,30000)
-  - (−5000,31700)
-  - (−6700,30000)
+- 沖の大島の周り（大きな根4、r 50、h 24）。島の浅瀬（島から2500m以内は水深が浅くなる）に埋もれないよう、島の中心から2300mに置く（段1で Sonnet が直した）：
+  - (−5000,27700)
+  - (−2700,30000)
+  - (−5000,32300)
+  - (−7300,30000)
 - 北の端の瀬の周り（大きな根2、r 55、h 25）：
   - (7300,33000)
   - (8700,34100)
@@ -167,7 +167,7 @@ export const NANATSU_PEAKS = [
 - 七つ曽根の7つの頂：`nana0`〜`nana6`。
   - 座標は u・v から x・y へ戻す：`x = 2000 + u*sin(a) + v*cos(a)`、`y = 27000 + u*cos(a) − v*sin(a)`。
   - face は r×0.9。
-- `ooshimaS`：沖の大島の南（−5000, 28300）、face 80。
+- `ooshimaS`：沖の大島の南（−5000, 27700）、face 80。
 - `hokutan`：北の端の瀬（8000, 33500）、face 470。
 
 ### 1-3 場所ごとの四季の傾向（`src/core/season.js`）
@@ -209,14 +209,14 @@ export function groundSeason(seed, d, g) {
 | --- | --- | --- | --- | --- |
 | HABITATS（アジ） | nana_n | 七つ曽根 nana2 の頂（hold nana2） | big 0.5, rich 2.0, weight 1.2 | 0.5, 0.6, 1, 0.4 |
 | HABITATS | nana_s | nana5（hold nana5） | big 0.45, rich 1.8 | 0.5, 0.6, 1, 0.4 |
-| HABITATS | ooshima | (−5000, 28300)（hold ooshimaS） | big 0.4, rich 1.5 | 0.6, 0.7, 1, 0.5 |
+| HABITATS | ooshima | (−5000, 27700)（hold ooshimaS） | big 0.4, rich 1.5 | 0.6, 0.7, 1, 0.5 |
 | BLUE_GROUNDS | nana_b1 | nana2（hold nana2） | spread 250, rich 2.0 | 1, 0.6, 1, 1 |
 | BLUE_GROUNDS | nana_b2 | nana4（hold nana4） | spread 250, rich 2.0 | 1, 0.6, 1, 1 |
-| BLUE_GROUNDS | ooshima_b | (−5000, 28300)（hold ooshimaS） | rich 1.6 | 0.9, 0.7, 1, 1 |
+| BLUE_GROUNDS | ooshima_b | (−5000, 27700)（hold ooshimaS） | rich 1.6 | 0.9, 0.7, 1, 1 |
 | BLUE_GROUNDS | hokutan_b | (8000, 33500)（hold hokutan） | rich 2.2 | 0.7, 0.4, 0.8, 1 |
 | ROCK_GROUNDS | nana_rock | 七つ曽根の中心 | sigmaH 400、stock：カサゴ[8,16]・キジハタ[4,10]・オオモンハタ[4,9]・アラ[2,5]・クエ[1,4] | 1, 1, 1, 1 |
 | ROCK_GROUNDS | nansei_rock | (−7500, 3000) | sigmaH 600、カサゴ[14,26]・アカハタ[8,16]・キジハタ[4,10] | 0.8, 1, 0.9, 0.6 |
-| ROCK_GROUNDS | ooshima_rock | (−5000, 28300) | sigmaH 300、カサゴ[10,20]・キジハタ[4,9]・アカハタ[5,12]・クエ[0,3] | 0.9, 1, 1, 0.8 |
+| ROCK_GROUNDS | ooshima_rock | (−5000, 27700) | sigmaH 300、カサゴ[10,20]・キジハタ[4,9]・アカハタ[5,12]・クエ[0,3] | 0.9, 1, 1, 0.8 |
 | ROCK_GROUNDS | chuo_rock | (0, 11000) | sigmaH 500、アラ[2,6]・クエ[1,3]・キジハタ[2,6] | 0.7, 0.6, 1, 1 |
 | ISAKI_GROUNDS | nana_top | nana3（hold nana3） | spread 150, weight 1.3 | 0.9, 1, 0.5, 0.2 |
 | ISAKI_GROUNDS | higashi_gyo | (9000, 5000) | spread 600, weight 1.0 | 0.8, 1, 0.5, 0.2 |
@@ -499,6 +499,14 @@ export const BAIT_SHAPES = {
 4. コミット・プッシュ。返事で、次の作業とそのモデル・思考量を示す（次は人の試遊。直す所が出たら Opus で計画）。
 
 ---
+
+## 段1で実際にやったこと（Sonnet・記録）
+
+- 計画どおり。違いは次の4点。
+  - 沖の大島の南の根・漁礁の位置を、島の中心から2300mに移した（1700mだと島の浅瀬に埋もれて試験が通らなかった）。`ooshimaS` の座標も (−5000, 27700)。
+  - 東・中央の漁礁12＋8基は、中心が「ブロックの上」に来るよう x を5mずつずらした（`gyosho` は3マスに1マスが低い）。
+  - 速さ：場所が増えて試験が約2.7倍遅くなったので、構造物を500mの格子で引く・遠い海の項を近海で飛ばす・動かない群れの水深を覚える、の3つで元の速さに戻した。
+  - `tests/fixtures/round4-baseline.json` に、段1の前の群れ（16日分）を保存し、変わっていないことを試験で確かめる。
 
 ## 未決事項
 

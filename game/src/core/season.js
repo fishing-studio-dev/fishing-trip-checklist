@@ -5,9 +5,13 @@
 // Everything is a pure function of (worldSeed, day) — no stored world state.
 import { SEASON_SCRIPT, SPECIES, MOODS } from './data.js';
 import { hashFloat, hashString } from './rng.js';
-import { makeDayConditions, STRUCTURES, FEATURES, areaNameAt, depthAt } from './sea.js';
+import { makeDayConditions, STRUCTURES, FEATURES, areaNameAt, depthAt, nanatsuXY } from './sea.js';
 import { abundanceOf, bigShareOf } from './almanac.js';
 import { calendarOf } from './calendar.js';
+
+// 七つ曽根's peaks (第4期): the places the grounds below are tied to
+const NP = (i) => nanatsuXY(...[[-3900, 200], [-2600, -300], [-1300, 250], [0, -150], [1300, 300], [2600, -250], [3900, 100]][i]);
+const NPR = [300, 380, 420, 450, 350, 320, 260];
 
 // Places where マアジ schools tend to hold in this fictional sea (game setting).
 export const HABITATS = [
@@ -23,7 +27,26 @@ export const HABITATS = [
   // the wider sea (第3期後半): far reefs, lightly fished — big schools, many large fish
   { id: 'oose', hold: 'oose', area: '西の大瀬', x: -2450, y: 7050, drift: [-2500, 7150], weight: 1.1, big: 0.5, rich: 1.6, far: true },
   { id: 'shimase', hold: 'shimase', area: '島の瀬', x: 1450, y: 13300, drift: [1500, 13400], weight: 1.0, big: 0.45, rich: 1.5, far: true },
+  // 第4期: the far grounds (appended; the earlier ones keep their place in the tables)
+  // `seasons`: a tendency per season (春夏秋冬), not a rule — see groundSeason
+  { id: 'nana_n', hold: 'nana2', area: '七つ曽根', x: NP(2).x, y: NP(2).y, drift: [NP(2).x + 40, NP(2).y + 60], weight: 1.2, big: 0.5, rich: 2.0, far: true, seasons: { spring: 0.5, summer: 0.6, autumn: 1, winter: 0.4 } },
+  { id: 'nana_s', hold: 'nana5', area: '七つ曽根', x: NP(5).x, y: NP(5).y, drift: [NP(5).x - 40, NP(5).y - 60], weight: 1.1, big: 0.45, rich: 1.8, far: true, seasons: { spring: 0.5, summer: 0.6, autumn: 1, winter: 0.4 } },
+  { id: 'ooshima', hold: 'ooshimaS', area: '沖の大島', x: -5000, y: 27700, drift: [-4950, 28250], weight: 1.0, big: 0.4, rich: 1.5, far: true, seasons: { spring: 0.6, summer: 0.7, autumn: 1, winter: 0.5 } },
 ];
+
+/**
+ * A ground's tendency by season (傾向であって決まりではない): the multiplier for
+ * its fish today. 1 for grounds without a tendency. One day in ten the usual
+ * fish are simply not there (0), and one day in ten they come even out of season.
+ */
+export function groundSeason(seed, d, g) {
+  if (!g || !g.seasons) return 1;
+  let k = g.seasons[calendarOf(d).season] ?? 1;
+  const r = hashFloat(seed, keyOf(`gs:${g.id}`), d, 777);
+  if (r < 0.1) k = 0;
+  else if (r < 0.2) k = Math.max(k, 0.9);
+  return k;
+}
 
 // 潮表（本作設定・漁の基本に沿う）: where the tidal stream meets a reef it is
 // pushed up the slope; plankton gathers on that face, the bait (イワシ・アジ)
@@ -42,6 +65,10 @@ export const HOLDS = {
   n1: { id: 'n1', x: ne('n1').x, y: ne('n1').y, face: ne('n1').r + 15 },
   n2: { id: 'n2', x: ne('n2').x, y: ne('n2').y, face: ne('n2').r + 15 },
   n3: { id: 'n3', x: ne('n3').x, y: ne('n3').y, face: ne('n3').r + 15 },
+  // 第4期: 七つ曽根's seven peaks, 沖の大島's south reef, 北の端の瀬
+  ...Object.fromEntries(NPR.map((r, i) => [`nana${i}`, { id: `nana${i}`, area: '七つ曽根', x: Math.round(NP(i).x), y: Math.round(NP(i).y), face: Math.round(r * 0.9) }])),
+  ooshimaS: { id: 'ooshimaS', area: '沖の大島', x: -5000, y: 27700, face: 80 },
+  hokutan: { id: 'hokutan', area: '北の端の瀬', x: FEATURES.hokutanSe.x, y: FEATURES.hokutanSe.y, face: Math.round(FEATURES.hokutanSe.r * 0.8) },
 };
 // the stream's axis (flood toward NE, ebb toward SW: sea.js makeDayConditions)
 const FLOOD = { x: Math.sin((40 * Math.PI) / 180), y: Math.cos((40 * Math.PI) / 180) };
@@ -93,6 +120,10 @@ export const MADAI_GROUNDS = [
   { id: 'okise', hold: 'okise', area: '沖の瀬', x: 1560, y: 3930, spread: 260, weight: 0.9, big: 0.3, far: true },
   // the wider sea: the flats beside 西の大瀬
   { id: 'oose', hold: 'oose', area: '西の大瀬', x: -2300, y: 6800, spread: 320, weight: 0.85, big: 0.35, far: true },
+  // 第4期
+  { id: 'higashi_gyo', area: '東の漁礁群', x: 9000, y: 5000, spread: 700, weight: 0.9, far: true, seasons: { spring: 1, summer: 0.7, autumn: 1, winter: 0.6 } },
+  { id: 'chuo_gyo', area: '中央の漁礁群', x: 0, y: 11000, spread: 600, weight: 0.8, far: true, seasons: { spring: 1, summer: 0.8, autumn: 1, winter: 0.8 } },
+  { id: 'nana_madai', hold: 'nana3', area: '七つ曽根', x: NP(3).x, y: NP(3).y, spread: 1500, weight: 1.0, big: 0.35, far: true, seasons: { spring: 1, summer: 0.6, autumn: 0.9, winter: 0.7 } },
 ];
 
 // 根魚（本作設定）: how many live on each kind of small structure (a range; the
@@ -112,6 +143,11 @@ export const ROCK_GROUNDS = [
   { id: 'sone_rock', area: '東の曽根', x: 5600, y: 9500, sigmaH: 70, stock: { kasago: [4, 10], kijihata: [3, 8], ara: [1, 3], kue: [0, 2] } },
   { id: 'shima_rock', area: '島の瀬', x: 1450, y: 13450, sigmaH: 100, stock: { kasago: [10, 20], kijihata: [4, 9], akahata: [5, 12], oomonhata: [3, 8], kue: [0, 2] } },
   { id: 'okise_rock', area: '沖の瀬', x: 1650, y: 4050, sigmaH: 90, stock: { kasago: [6, 14], kijihata: [4, 9], ara: [0, 2], oomonhata: [3, 7], kue: [0, 2] } },
+  // 第4期
+  { id: 'nana_rock', area: '七つ曽根', x: 2000, y: 27000, sigmaH: 400, stock: { kasago: [8, 16], kijihata: [4, 10], oomonhata: [4, 9], ara: [2, 5], kue: [1, 4] }, seasons: { spring: 1, summer: 1, autumn: 1, winter: 1 } },
+  { id: 'nansei_rock', area: '南西の浅瀬', x: -7500, y: 3000, sigmaH: 600, stock: { kasago: [14, 26], akahata: [8, 16], kijihata: [4, 10] }, seasons: { spring: 0.8, summer: 1, autumn: 0.9, winter: 0.6 } },
+  { id: 'ooshima_rock', area: '沖の大島', x: -5000, y: 27700, sigmaH: 300, stock: { kasago: [10, 20], kijihata: [4, 9], akahata: [5, 12], kue: [0, 3] }, seasons: { spring: 0.9, summer: 1, autumn: 1, winter: 0.8 } },
+  { id: 'chuo_rock', area: '中央の漁礁群', x: 0, y: 11000, sigmaH: 500, stock: { ara: [2, 6], kue: [1, 3], kijihata: [2, 6] }, seasons: { spring: 0.7, summer: 0.6, autumn: 1, winter: 1 } },
 ];
 const REEF_BIG = { kasago: 0.2, kijihata: 0.2, ara: 0.3, akahata: 0.2, oomonhata: 0.25, kue: 0.2 };
 const keyOf = (str) => parseInt(hashString(str), 16); // a stable integer per place and species
@@ -142,7 +178,7 @@ export function reefSchools(seed, d) {
     const own = hashFloat(seed, k, 41); // the structure's own level
     const day = hashFloat(seed, k, d, 42); // a little change from day to day
     const season = 0.35 + 0.65 * Math.min(1, abundanceOf(seed, species, d));
-    return Math.round((lo + (hi - lo) * (0.65 * own + 0.35 * day)) * season);
+    return Math.round((lo + (hi - lo) * (0.65 * own + 0.35 * day)) * season * groundSeason(seed, d, place));
   };
   for (const st of STRUCTURES) {
     const stock = REEF_STOCK[st.kind];
@@ -172,6 +208,11 @@ export const BLUE_GROUNDS = [
   { id: 'oose', hold: 'oose', x: -2600, y: 7200, spread: 220, rich: 1.6 },
   { id: 'sone', hold: 'sone', x: 5600, y: 9500, spread: 150, rich: 1.4 },
   { id: 'shimase', hold: 'shimase', x: 1450, y: 13450, spread: 200, rich: 1.5 },
+  // 第4期 (fastTide: more of them while the stream runs hard)
+  { id: 'nana_b1', hold: 'nana2', x: NP(2).x, y: NP(2).y, spread: 250, rich: 2.0, fastTide: true, seasons: { spring: 1, summer: 0.6, autumn: 1, winter: 1 } },
+  { id: 'nana_b2', hold: 'nana4', x: NP(4).x, y: NP(4).y, spread: 250, rich: 2.0, fastTide: true, seasons: { spring: 1, summer: 0.6, autumn: 1, winter: 1 } },
+  { id: 'ooshima_b', hold: 'ooshimaS', x: -5000, y: 27700, spread: 200, rich: 1.6, seasons: { spring: 0.9, summer: 0.7, autumn: 1, winter: 1 } },
+  { id: 'hokutan_b', hold: 'hokutan', x: FEATURES.hokutanSe.x, y: FEATURES.hokutanSe.y, spread: 250, rich: 2.2, seasons: { spring: 0.7, summer: 0.4, autumn: 0.8, winter: 1 } },
 ];
 export const BAIT_ZONES = [
   { id: 'oki', x: 1350, y: 1700, spread: 300 },
@@ -184,7 +225,7 @@ export const BAIT_ZONES = [
 // ベイトの溜まる瀬（本作設定）: in the bait season, イワシ gather over the
 // up-current face of the reefs to feed on what the stream brings up the slope,
 // and the reef's 青物 stay under them (blueSchools).
-export const REEF_BAIT = ['kita', 'okise', 'nishi', 'n1', 'n2', 'n3', 'oose', 'sone', 'shimase'];
+export const REEF_BAIT = ['kita', 'okise', 'nishi', 'n1', 'n2', 'n3', 'oose', 'sone', 'shimase', 'nana2', 'nana4', 'ooshimaS', 'hokutan'];
 
 function reefBait(seed, d, holdId, k) {
   const h = HOLDS[holdId];
@@ -301,22 +342,25 @@ export function blueSchools(seed, d) {
   });
   // 青物 around the reefs: multi-day stays, and visits to a reef that has bait
   BLUE_GROUNDS.forEach((g, gi) => {
+    const gsk = groundSeason(seed, d, g); // the ground's tendency by season (1 where it has none)
+    if (gsk <= 0) return;
     let start = 0;
     let ep = null;
     for (let i = 0; i < 2000; i++) {
       const len = 2 + Math.floor(hashFloat(seed, gi, i, 521) * 4);
       if (d < start + len) {
-        ep = { i, present: hashFloat(seed, gi, i, 522) < 0.4 };
+        ep = { i, present: hashFloat(seed, gi, i, 522) < 0.4 * gsk };
         break;
       }
       start += len;
     }
     const bait = g.hold ? reefBaits[g.hold] : null;
-    if (!(ep && ep.present) && !(bait && hashFloat(seed, gi, d, 524) < 0.4)) return;
+    if (!(ep && ep.present) && !(bait && hashFloat(seed, gi, d, 524) < 0.4 * gsk)) return;
     const species = blueSpecies(seed, d, gi);
     if (!species) return;
     const r = (j) => hashFloat(seed, gi, d, j, 531);
-    const n = Math.round((6 + hashFloat(seed, gi, ep.i, 523) * 14) * (g.rich || 1));
+    const fast = g.fastTide && makeDayConditions(seed, d).tideAmp >= 0.25 ? 1.3 : 1;
+    const n = Math.round((6 + hashFloat(seed, gi, ep.i, 523) * 14) * (g.rich || 1) * fast);
     const cx = g.x + (r(1) - 0.5) * g.spread;
     const cy = g.y + (r(2) - 0.5) * g.spread;
     const school = {
@@ -357,6 +401,8 @@ export const SQUID_GROUNDS = [
   { id: 'oki_n', x: 1150, y: 3500, spread: 400 },
   { id: 'fukaba', x: -1400, y: 16000, spread: 1400 },
   { id: 'oki_far', x: 3800, y: 12000, spread: 1200 },
+  // 第4期
+  { id: 'hokuto', x: 9000, y: 26000, spread: 2500, seasons: { spring: 0.6, summer: 1, autumn: 0.7, winter: 1 } },
 ];
 
 /** Squid on day d (a pure function of seed and day). */
@@ -376,11 +422,13 @@ export function squidSchools(seed, d) {
       start += len;
     }
     if (!ep || !ep.present) return;
+    const gsk = groundSeason(seed, d, g);
+    if (gsk <= 0) return;
     // ケンサキイカ in early summer to autumn, ヤリイカ in winter and spring (by how plentiful each is today)
     if (hashFloat(seed, gi, d, 605) > Math.min(1, (aK + aY) * 1.1)) return;
     const r = (j) => hashFloat(seed, gi, d, j, 611);
     const species = hashFloat(seed, gi, ep.i, 603) * (aK + aY) < aK ? 'kensaki' : 'yari';
-    const n = Math.round((900 + hashFloat(seed, gi, ep.i, 604) * 1300) * (0.5 + 0.5 * Math.min(1, species === 'kensaki' ? aK : aY)));
+    const n = Math.round((900 + hashFloat(seed, gi, ep.i, 604) * 1300) * (0.5 + 0.5 * Math.min(1, species === 'kensaki' ? aK : aY)) * gsk);
     const cx = g.x + (r(1) - 0.5) * g.spread;
     const cy = g.y + (r(2) - 0.5) * g.spread;
     out.push({
@@ -414,6 +462,9 @@ export const ISAKI_GROUNDS = [
   { id: 'okise_top', hold: 'okise', area: '沖の瀬', x: 1650, y: 4050, spread: 100, weight: 1.1, far: true },
   { id: 'shimase_top', hold: 'shimase', area: '島の瀬', x: 1450, y: 13450, spread: 110, weight: 1.2, far: true },
   { id: 'sone_top', hold: 'sone', area: '東の曽根', x: 5600, y: 9500, spread: 60, weight: 1.0, far: true },
+  // 第4期
+  { id: 'nana_top', hold: 'nana3', area: '七つ曽根', x: NP(3).x, y: NP(3).y, spread: 150, weight: 1.3, far: true, seasons: { spring: 0.9, summer: 1, autumn: 0.5, winter: 0.2 } },
+  { id: 'higashi_gyo', area: '東の漁礁群', x: 9000, y: 5000, spread: 600, weight: 1.0, far: true, seasons: { spring: 0.8, summer: 1, autumn: 0.5, winter: 0.2 } },
 ];
 // マサバ: big schools crossing the open flats in mid water.
 export const MASABA_ZONES = [
@@ -443,6 +494,8 @@ export const AMADAI_GROUNDS = [
   { id: 'hira_sand', species: 'shiroamadai', area: '沖の平場', x: 1150, y: 1550, spread: 260, n: [8, 22] },
   { id: 'kake_sand', species: 'shiroamadai', area: '東の駆け上がり', x: 2600, y: 1150, spread: 200, n: [6, 16] },
   { id: 'fukaba_mud', species: 'akaamadai', area: '沖の深場', x: -600, y: 14800, spread: 700, n: [120, 220] },
+  // 第4期
+  { id: 'hokuto_mud', species: 'akaamadai', area: '北東の深場', x: 9000, y: 24000, spread: 1500, n: [120, 240], seasons: { spring: 0.8, summer: 0.6, autumn: 1, winter: 1 } },
 ];
 
 /** A multi-day stay: which episode covers day d, and is the fish there? */
@@ -460,8 +513,9 @@ function isakiSchools(seed, d) {
   const out = [];
   const a = Math.min(1.2, abundanceOf(seed, 'isaki', d));
   ISAKI_GROUNDS.forEach((g, gi) => {
-    const ep = episode(seed, keyOf(`isaki:${g.id}`), d, 3, 4, (0.25 + 0.6 * a) * g.weight);
-    if (!ep.present || a < 0.08) return;
+    const gsk = groundSeason(seed, d, g);
+    const ep = episode(seed, keyOf(`isaki:${g.id}`), d, 3, 4, (0.25 + 0.6 * a) * g.weight * Math.min(1.2, gsk));
+    if (!ep.present || a < 0.08 || gsk <= 0) return;
     const r = (j) => hashFloat(seed, gi, d, j, 811);
     const e = (j) => hashFloat(seed, gi, ep.i, j, 812);
     let n = (150 + e(1) * 350) * (0.4 + 0.6 * a) * (g.far ? 1.4 : 1);
@@ -595,7 +649,7 @@ function amadaiSchools(seed, d) {
     const a = Math.min(1.1, abundanceOf(seed, g.species, d));
     const own = hashFloat(seed, keyOf(`amadai:${g.id}`), 851);
     const day = hashFloat(seed, gi, d, 852);
-    const n = Math.round((g.n[0] + (g.n[1] - g.n[0]) * (0.7 * own + 0.3 * day)) * (0.4 + 0.6 * a));
+    const n = Math.round((g.n[0] + (g.n[1] - g.n[0]) * (0.7 * own + 0.3 * day)) * (0.4 + 0.6 * a) * groundSeason(seed, d, g));
     if (n <= 0) return;
     out.push({
       id: `D${d}-amadai-${g.id}`,
@@ -774,8 +828,9 @@ function madaiSchools(seed, d) {
       return;
     }
     const ep = madaiEpisode(seed, gi, d);
-    if (!ep.present) return;
-    let n = (70 + hashFloat(seed, gi, ep.i, 403) * 90) * (0.9 + 0.2 * hashFloat(seed, gi, d, 404)) * (0.45 + 0.55 * Math.min(1, abundanceOf(seed, 'madai', d)));
+    const gsk = groundSeason(seed, d, g);
+    if (!ep.present || gsk <= 0) return;
+    let n = (70 + hashFloat(seed, gi, ep.i, 403) * 90) * (0.9 + 0.2 * hashFloat(seed, gi, d, 404)) * (0.45 + 0.55 * Math.min(1, abundanceOf(seed, 'madai', d))) * gsk;
     if (ep.last) n *= 0.6;
     if (nokkomi && !g.far) n *= 0.6; // many have moved up onto the reef flank
     const s = madaiSchool(seed, d, g.id, Math.round(n), ep.i);
@@ -788,10 +843,12 @@ function madaiSchools(seed, d) {
 /** The マアジ of one habitat on day d, from its multi-day episodes ([] when absent). */
 function ajiFromEpisode(seed, d, h, hi) {
   const ep = ajiEpisode(seed, hi, d);
-  if (!ep.present) return [];
+  const gsk = groundSeason(seed, d, h);
+  if (!ep.present || gsk <= 0) return [];
   const base = 300 + hashFloat(seed, hi, ep.i, 103) * 600;
   let n = base * (0.9 + 0.2 * hashFloat(seed, hi, d, 104)) * (h.rich || 1);
   if (ep.last) n *= 0.45; // thinning out before leaving
+  n *= gsk;
   n *= 0.35 + 0.65 * Math.min(1, abundanceOf(seed, 'aji', d)); // fewer アジ on the grounds in the cold months (本作設定)
   const big = Math.min(0.6, Math.max(0, h.big + (hashFloat(seed, hi, ep.i, 105) - 0.4) * 0.25));
   return [ajiSchool(seed, d, h.id, Math.round(n), big, ep.i)];

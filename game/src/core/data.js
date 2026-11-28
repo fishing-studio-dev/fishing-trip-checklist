@@ -23,9 +23,9 @@ export const TIME = {
 
 // The sea of the game: the coastal grounds (y < 3000) and, further out, 沖の瀬
 // (M5). Small boats are limited to the coastal zone (BOATS[].range).
-// 海域（第3期後半: 約12km×18km）: x runs from X0 (west, negative) to X0 + W; the
+// 海域（第4期: 24km×36km）: x runs from X0 (west, negative) to X0 + W; the
 // first sea (x 0〜3000, y 0〜4600) keeps its coordinates in the south middle.
-export const AREA = { X0: -4500, W: 12000, H: 18000 };
+export const AREA = { X0: -10500, W: 24000, H: 36000 };
 
 export const PORT = {
   name: '港',

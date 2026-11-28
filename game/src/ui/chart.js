@@ -54,7 +54,7 @@ export function drawMarkSymbol(ctx, m, px, py, { old = false, label = '', select
   ctx.restore();
 }
 
-const RES = 20; // metres per pixel of the static map (the printed chart)
+const RES = 40; // metres per pixel of the static map (the printed chart)
 
 function depthColor(d) {
   // shallow -> light teal, deep -> navy
@@ -340,7 +340,7 @@ function drawDepthLegend(ctx, W, H) {
  * Draw the chart. view: {big:boolean}. data: {voyage, dev}
  */
 // zoom steps of the enlarged chart: null = the whole sea, else metres across the shorter side, centred on the boat
-export const CHART_SPANS = [null, 6000, 3000, 1500, 600];
+export const CHART_SPANS = [null, 12000, 6000, 3000, 1500, 600];
 
 function viewOf(v, big, W, H = W, span = null) {
   // enlarged: the whole sea fitted into the canvas, or a zoom around the boat; small: 1.3 km around the boat

@@ -141,7 +141,7 @@ async function layout(page) {
       if (goVisible) await page.tap('#chartGo');
       await sleep(200);
       const ap = await page.evaluate(() => window.__ryoshi.state().voyage.autopilot);
-      check(`${name}: chart mode by touch: zoom in, tap a point, 航路で移動`, zoomed === 2 && goVisible && ap === 'route', `zoom ${zoomed} go ${goVisible} ap ${ap}`);
+      check(`${name}: chart mode by touch: zoom in, tap a point, 航路で移動`, zoomed === 3 && goVisible && ap === 'route', `zoom ${zoomed} go ${goVisible} ap ${ap}`);
       await page.tap('[data-act=clearRoute]');
       await page.tap('#chartToggle');
       // walking the deck by touch: view button twice, the walk pad and the work-position bar

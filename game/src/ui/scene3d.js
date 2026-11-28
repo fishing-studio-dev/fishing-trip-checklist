@@ -509,30 +509,33 @@ function buildBuoy() {
 function buildLand() {
   const group = new THREE.Group();
   const shape = new THREE.Shape();
-  shape.moveTo(-6000, -3000);
-  for (let x = -6000; x <= 9000; x += 20) shape.lineTo(x, coastY(x));
-  shape.lineTo(9000, -3000);
+  shape.moveTo(-12000, -3000);
+  for (let x = -12000; x <= 15000; x += 20) shape.lineTo(x, coastY(x));
+  shape.lineTo(15000, -3000);
   shape.closePath();
   const geo = new THREE.ExtrudeGeometry(shape, { depth: 6, bevelEnabled: false, steps: 1 });
-  // 北の島 (the wider sea): a low green island with a hill
-  const f = FEATURES.shima;
-  const isl = new THREE.Shape();
-  for (let k = 0; k <= 72; k++) {
-    const a = (k / 72) * Math.PI * 2;
-    const r = f.r * (1 + 0.12 * Math.sin(3 * a + 0.8) + 0.06 * Math.sin(7 * a));
-    const px = f.x + Math.cos(a) * r;
-    const py = f.y + Math.sin(a) * r;
-    if (k === 0) isl.moveTo(px, py);
-    else isl.lineTo(px, py);
-  }
-  const islGeo = new THREE.ExtrudeGeometry(isl, { depth: 8, bevelEnabled: false, steps: 1 });
-  islGeo.rotateX(-Math.PI / 2);
-  const island = new THREE.Mesh(islGeo, new THREE.MeshStandardMaterial({ color: 0x6d8a58, roughness: 0.95, flatShading: true }));
-  island.position.y = -1;
-  group.add(island);
-  const peak = new THREE.Mesh(new THREE.ConeGeometry(f.r * 0.7, 160, 8), new THREE.MeshStandardMaterial({ color: 0x4f6e45, roughness: 1, flatShading: true }));
-  peak.position.set(f.x, 78, -f.y);
-  group.add(peak);
+  // 北の島 and 沖の大島 (the wider sea): low green islands with a hill (same outlines as sea.js)
+  const addIsland = (f, ph1, ph2, hill) => {
+    const isl = new THREE.Shape();
+    for (let k = 0; k <= 72; k++) {
+      const a = (k / 72) * Math.PI * 2;
+      const r = f.r * (1 + 0.12 * Math.sin(3 * a + ph1) + 0.06 * Math.sin(7 * a + ph2));
+      const px = f.x + Math.cos(a) * r;
+      const py = f.y + Math.sin(a) * r;
+      if (k === 0) isl.moveTo(px, py);
+      else isl.lineTo(px, py);
+    }
+    const islGeo = new THREE.ExtrudeGeometry(isl, { depth: 8, bevelEnabled: false, steps: 1 });
+    islGeo.rotateX(-Math.PI / 2);
+    const island = new THREE.Mesh(islGeo, new THREE.MeshStandardMaterial({ color: 0x6d8a58, roughness: 0.95, flatShading: true }));
+    island.position.y = -1;
+    group.add(island);
+    const peak = new THREE.Mesh(new THREE.ConeGeometry(f.r * 0.7, hill, 8), new THREE.MeshStandardMaterial({ color: 0x4f6e45, roughness: 1, flatShading: true }));
+    peak.position.set(f.x, hill / 2 - 2, -f.y);
+    group.add(peak);
+  };
+  addIsland(FEATURES.shima, 0.8, 0, 160);
+  addIsland(FEATURES.ooshima, 1.9, 0.4, 200);
   geo.rotateX(-Math.PI / 2);
   const land = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x6d8a58, roughness: 0.95, flatShading: true }));
   land.position.y = -1;

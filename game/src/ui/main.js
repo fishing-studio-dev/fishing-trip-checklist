@@ -84,7 +84,7 @@ const app = {
   view: 'helm',
   sounderOpen: true,
   chartBig: false,
-  chartSpanIdx: 1, // zoom of the enlarged chart: CHART_SPANS[i] (0 = the whole sea; it opens at 6 km round the boat)
+  chartSpanIdx: 2, // zoom of the enlarged chart: CHART_SPANS[i] (0 = the whole sea; it opens at 6 km round the boat)
   carry: 0,
   seenMsg: 0,
   seenEvent: 0,

@@ -1,0 +1,132 @@
+// Fourth round: the doubled sea (24 km x 36 km), 七つ曽根, the far grounds and
+// their seasonal tendencies. Stage 1 tests; later stages append their own.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { depthAt, baseDepthAt, isLand, areaNameAt, nanatsuXY, FEATURES, STRUCTURES, structureAt } from '../src/core/sea.js';
+import { AREA } from '../src/core/data.js';
+import { dayPlan, groundSeason, BLUE_GROUNDS, HABITATS, ROCK_GROUNDS } from '../src/core/season.js';
+import { calendarOf } from '../src/core/calendar.js';
+
+const SEED = 77;
+
+test('the sea is 24 km x 36 km, and the first sea keeps its depths', () => {
+  assert.deepEqual(AREA, { X0: -10500, W: 24000, H: 36000 });
+  assert.ok(Math.abs(baseDepthAt(1500, 2000) - 46.85) < 0.5, `${baseDepthAt(1500, 2000)}`);
+  const far = baseDepthAt(1500, 35500);
+  assert.ok(far > 120 && far < 145, `far edge ${far}`);
+});
+
+test('七つ曽根: a long ridge after 七里ヶ曽根, top in the low 40s m, about 100+ m round it', () => {
+  let best = 999;
+  for (let u = -4500; u <= 4500; u += 20) {
+    for (let v = -800; v <= 800; v += 20) {
+      const p = nanatsuXY(u, v);
+      best = Math.min(best, depthAt(p.x, p.y));
+    }
+  }
+  assert.ok(best >= 40 && best <= 48, `shallowest ${best}`);
+  const side = nanatsuXY(0, 3000);
+  const dSide = baseDepthAt(side.x, side.y);
+  assert.ok(dSide > 105 && dSide < 145, `beside the ridge ${dSide}`);
+  // the ridge is long: still shallow 4 km along the axis, deep 7 km along it
+  const end = nanatsuXY(4200, 0);
+  const beyond = nanatsuXY(7000, 0);
+  assert.ok(baseDepthAt(end.x, end.y) < dSide - 20, 'the ridge runs on to its ends');
+  assert.ok(baseDepthAt(beyond.x, beyond.y) > baseDepthAt(end.x, end.y) + 20, 'and ends');
+});
+
+test('far grounds: 北の端の瀬 top 40s m, 北東の深場 about 190 m, 沖の大島 is land', () => {
+  let m = 999;
+  for (let x = 7800; x <= 8200; x += 10) for (let y = 33300; y <= 33700; y += 10) m = Math.min(m, depthAt(x, y));
+  assert.ok(m >= 40 && m <= 55, `北の端の瀬 ${m}`);
+  const fuka = baseDepthAt(9000, 26000);
+  assert.ok(fuka >= 160 && fuka <= 205, `北東の深場 ${fuka}`);
+  assert.ok(isLand(FEATURES.ooshima.x, FEATURES.ooshima.y));
+  assert.ok(!isLand(FEATURES.ooshima.x + FEATURES.ooshima.r * 1.6, FEATURES.ooshima.y));
+});
+
+test('the new small structures are on the sea, on rock or blocks, and the first ones are unchanged', () => {
+  const first = ['k1', 'k2', 'k3', 'k4', 'n1', 'n2', 'n3', 'g1', 'g2', 'g3', 'g4'];
+  assert.deepEqual(STRUCTURES.slice(0, 11).map((s) => s.id), first);
+  const added = STRUCTURES.filter((s) => s.id.startsWith('s4-'));
+  assert.ok(added.length >= 50, `${added.length} added`);
+  for (const st of added) {
+    assert.ok(!isLand(st.x, st.y), st.id);
+    assert.equal(structureAt(st.x, st.y), st, st.id);
+  }
+  const count = (kind) => added.filter((s) => s.kind === kind).length;
+  assert.equal(added.filter((s) => /^s4-e\d/.test(s.id)).length, 12);
+  assert.equal(added.filter((s) => /^s4-c\d/.test(s.id)).length, 8);
+  assert.ok(count('ne') >= 12 && count('koboreze') >= 18 && count('gyosho') === 20);
+});
+
+test('names: every new ground is named at its centre', () => {
+  for (const [name, x, y] of [
+    ['七つ曽根', 2000, 27000],
+    ['沖の大島', -5000, 27700],
+    ['北の端の瀬', 8000, 33500],
+    ['北東の深場', 9000, 24000],
+    ['南西の浅瀬', -7500, 3000],
+    ['東の漁礁群', 9000, 5000],
+    ['中央の漁礁群', 0, 11000],
+  ]) assert.equal(areaNameAt(x, y), name, name);
+});
+
+test('the sea that existed before is unchanged: every earlier school of the baseline days is the same', () => {
+  const base = JSON.parse(readFileSync(new URL('./fixtures/round4-baseline.json', import.meta.url), 'utf8'));
+  let checked = 0;
+  for (const [d, schools] of Object.entries(base)) {
+    const plan = dayPlan(SEED, Number(d));
+    const now = new Map(plan.schools.map((s) => [s.id, s]));
+    for (const [id, [cs, cm, cl, ax, ay, sg]] of Object.entries(schools)) {
+      const s = now.get(id);
+      assert.ok(s, `day ${d}: ${id} is still there`);
+      assert.deepEqual([s.counts.s, s.counts.m, s.counts.l, Math.round(s.a.x), Math.round(s.a.y), +s.sigmaH.toFixed(1)], [cs, cm, cl, ax, ay, sg], `day ${d} ${id}`);
+      checked++;
+    }
+  }
+  assert.ok(checked > 500, `${checked} schools compared`);
+});
+
+test('tendency by season: the far grounds carry the seasons they were given, and about one day in five is off', () => {
+  // 七つ曽根 (blue fish ground): autumn and winter bring 青物, summer is the thinnest
+  const g = BLUE_GROUNDS.find((x) => x.id === 'nana_b1');
+  let off = 0;
+  let total = 0;
+  for (let d = 1; d <= 60; d++) {
+    const k = groundSeason(SEED, d, g);
+    const base = g.seasons[calendarOf(d).season];
+    total++;
+    if (k !== base) off++;
+  }
+  assert.ok(off >= 6 && off <= 18, `${off} of ${total} days differ from the tendency`);
+  // grounds without a tendency are never touched
+  assert.equal(groundSeason(SEED, 10, HABITATS.find((h) => h.id === 'kita_e')), 1);
+  // over a game year, the far 青物 ground has fish on more days in winter than in summer
+  const days = (season) => {
+    let n = 0;
+    for (let d = 1; d <= 120; d++) {
+      if (calendarOf(d).season !== season) continue;
+      if (dayPlan(SEED, d).schools.some((s) => s.habitat === 'nana_b1' || s.habitat === 'nana_b2')) n++;
+    }
+    return n;
+  };
+  assert.ok(days('winter') + days('autumn') > days('summer'), `autumn+winter ${days('autumn') + days('winter')} vs summer ${days('summer')}`);
+});
+
+test('the far grounds hold fish by their character: 七つ曽根 has big アジ schools, 根魚 and クエ; 北東の深場 has squid and アマダイ', () => {
+  const seen = new Set();
+  for (let d = 1; d <= 60; d++) {
+    for (const s of dayPlan(SEED, d).schools) {
+      if (s.area === '七つ曽根' || /nana|ooshima|hokutan|hokuto/.test(s.habitat || '')) seen.add(`${s.habitat}:${s.species}`);
+    }
+  }
+  const has = (re) => [...seen].some((x) => re.test(x));
+  assert.ok(has(/nana_n:aji|nana_s:aji/), 'アジ on 七つ曽根');
+  assert.ok(has(/nana_rock:kue/), 'クエ on 七つ曽根');
+  assert.ok(has(/nana_b\d:(buri|hiramasa|kanpachi)/), '青物 on 七つ曽根');
+  assert.ok(has(/hokuto:(kensaki|yari)/), 'イカ in 北東の深場');
+  assert.ok(has(/hokuto_mud:akaamadai/), 'アカアマダイ in 北東の深場');
+  assert.ok(ROCK_GROUNDS.some((r) => r.id === 'nansei_rock'));
+});

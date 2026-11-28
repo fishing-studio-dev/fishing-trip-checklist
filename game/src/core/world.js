@@ -170,9 +170,17 @@ export function pelagicDepthAt(school, t, world = null) {
 }
 
 /** Full 3D centre: {x, y, z} with z = depth (m, positive down). `world` gives the sun and tide. */
+const BOTTOM_AT = new WeakMap(); // school -> the last {x, y, b}: a school that stays put (根魚 on a reef) asks the seabed once
 export function schoolPose(school, t, world = null) {
   const c = schoolCenter(school, t);
-  const bottom = depthAt(c.x, c.y);
+  let memo = BOTTOM_AT.get(school);
+  if (!memo) BOTTOM_AT.set(school, (memo = { x: NaN, y: NaN, b: 0 }));
+  if (memo.x !== c.x || memo.y !== c.y) {
+    memo.x = c.x;
+    memo.y = c.y;
+    memo.b = depthAt(c.x, c.y);
+  }
+  const bottom = memo.b;
   const habit = SPECIES[school.species].habit;
   if (habit === 'pelagic') {
     // bait over a shallow reef face keeps to the upper part of the water (the 青物 are under it)
