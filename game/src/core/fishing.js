@@ -12,7 +12,7 @@
 import { METHODS, skillForLevel, SPECIES } from './data.js';
 import { densityAt, posesAt, takeFish, returnFish, activityAt, schoolDensity, tidePhase } from './world.js';
 import { depthAt, bottomIsRocky } from './sea.js';
-import { readTana } from './sounder.js';
+import { readTana, readTanaNear } from './sounder.js';
 import { rngNext } from './rng.js';
 import { initHands, fillHands, takeHands, releaseHands } from './hands.js';
 
@@ -36,6 +36,34 @@ function readMethodTana(obs, method, maxDepth, bottom) {
   const r = readTana(obs, method, maxDepth);
   if (r.tana != null && r.source === 'bottom' && method.defaultFrac) r.tana = Math.min(maxDepth, bottom * method.defaultFrac + 1, bottom - 2);
   return r;
+}
+
+// 棚の指定（第4期）: the fisher may fix the layer for these methods — ctx.tanaPref = { mode, value, drop }.
+//   mode 'auto' (the sounder's strongest echo, as before) | 'bottom' (value m above the bottom)
+//   | 'top' (the sinker at value m depth) | 'echo' (the echo nearest value m, the layer picked on the sounder)
+//   drop: 落とし込み only — how far above the bottom the bait is let down (m).
+const TANA_METHODS = new Set(['handline', 'oyogase', 'otoshikomi']);
+function tanaPrefOf(ctx, method) {
+  const p = ctx && ctx.tanaPref;
+  return p && TANA_METHODS.has(method.id) && p.mode && p.mode !== 'auto' ? p : null;
+}
+
+/** The tana to fish: the fisher's choice when there is one, else what the sounder shows. */
+function methodTana(ctx, method, maxDepth, bottom) {
+  const p = tanaPrefOf(ctx, method);
+  if (!p) return readMethodTana(ctx.obs, method, maxDepth, bottom);
+  if (p.mode === 'bottom') return { tana: Math.max(1, Math.min(maxDepth, bottom - p.value)), source: 'set' };
+  if (p.mode === 'top') return { tana: Math.max(1, Math.min(p.value, bottom - 0.5, maxDepth)), source: 'set' };
+  return readTanaNear(ctx.obs, method, maxDepth, p.value);
+}
+
+/** A tana that follows the bottom or a fixed depth while the line is fishing (null: the sounder decides). */
+function heldTana(ctx, method, line, bottom) {
+  const p = ctx && ctx.tanaPref;
+  if (method.sabiki) return line.stage === 'down' && p && p.drop != null ? Math.max(1, Math.min(line.maxDepth, bottom - p.drop)) : null;
+  const q = tanaPrefOf(ctx, method);
+  if (!q || q.mode === 'echo') return null;
+  return methodTana(ctx, method, line.maxDepth, bottom).tana;
 }
 
 /**
@@ -237,7 +265,7 @@ export function stepOperation(op, ctx, dt) {
             break;
           }
           if (method.sabiki) line.stage = 'bait'; // 落とし込み: first into the bait school
-          const r = readMethodTana(ctx.obs, method, line.maxDepth, bottom);
+          const r = methodTana(ctx, method, line.maxDepth, bottom);
           if (r.tana == null) break; // no sounder reading yet
           setTana(op, line, r);
           line.phase = 'drop';
@@ -318,7 +346,8 @@ export function stepOperation(op, ctx, dt) {
             line.bait = bait; // on the hook as live bait (not landed: it goes down to the big fish)
             op.stats.baits += 1;
             line.stage = 'down';
-            setTana(op, line, { tana: Math.max(line.depth, Math.min(bottom - method.offBottom, line.maxDepth)), source: 'bottom' });
+            const drop = ctx.tanaPref && ctx.tanaPref.drop != null ? ctx.tanaPref.drop : method.offBottom;
+            setTana(op, line, { tana: Math.max(line.depth, Math.min(bottom - drop, line.maxDepth)), source: 'bottom' });
             line.phase = 'drop';
             break;
           }
@@ -326,7 +355,7 @@ export function stepOperation(op, ctx, dt) {
         if (line.sabikiT >= sb.giveUp) {
           // no bait here: look at the sounder again for the bait layer
           line.sabikiT = 0;
-          const r = readMethodTana(ctx.obs, method, line.maxDepth, bottom);
+          const r = methodTana(ctx, method, line.maxDepth, bottom);
           if (r.tana != null) {
             line.tana = r.tana;
             line.depth = Math.min(line.depth, bottom - 0.5);
@@ -381,6 +410,23 @@ export function stepOperation(op, ctx, dt) {
           // the sinker follows the bottom when the boat drifts over shallower ground
           line.tana = Math.max(1, bottom - 0.5);
           line.depth = line.tana;
+        }
+        // a tana the fisher fixed (底から／上から) is kept: small corrections at once, a big change by letting out or reeling in
+        if (!method.bottomMode && !method.jig) {
+          const want = heldTana(ctx, method, line, bottom);
+          if (want != null && Math.abs(want - line.tana) > 0.3) {
+            if (Math.abs(want - line.tana) <= 3) {
+              line.tana = want;
+              line.depth = want;
+              trackTana(op, want, 'set');
+            } else {
+              line.target = want;
+              line.tanaSource = 'set';
+              trackTana(op, want, 'set');
+              line.phase = 'adjust';
+              break;
+            }
+          }
         }
         if (!poses) poses = posesAt(world);
         let anyFish = false;
@@ -465,11 +511,12 @@ export function stepOperation(op, ctx, dt) {
             break;
           }
         }
-        if (!anyFish && !method.sabiki) {
+        const fixed = tanaPrefOf(ctx, method);
+        if (!anyFish && !method.sabiki && !(fixed && fixed.mode !== 'echo')) {
           line.sinceRetune += dt;
           if (line.sinceRetune >= method.retuneAfter) {
             line.sinceRetune = 0;
-            const r = readMethodTana(ctx.obs, method, line.maxDepth, bottom);
+            const r = methodTana(ctx, method, line.maxDepth, bottom);
             if (r.tana != null && Math.abs(r.tana - line.tana) > 2.5) {
               line.target = Math.min(r.tana, bottom - 0.5);
               line.tanaSource = r.source;

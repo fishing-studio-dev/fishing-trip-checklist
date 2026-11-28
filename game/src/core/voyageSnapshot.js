@@ -45,6 +45,7 @@ export function restoreVoyage(raw, activeVoyage) {
   v.obs.cols = v.obs.cols.map(decodeCol);
   v.obs.side = (v.obs.side || []).map((c) => ({ t: c.t, vals: Uint8Array.from(c.vals), x: c.x, y: c.y, h: c.h }));
   v.bathy = { cells: cellsFromBathy(v.bathy) };
+  if (!v.tanaPref) v.tanaPref = {}; // voyages saved before 棚の指定
   // the longlines: `line` is one of `lines` (JSON copies them apart — join them again).
   // Voyages saved before several lines kept only `line`.
   if (!Array.isArray(v.lines)) v.lines = v.line ? [v.line] : [];

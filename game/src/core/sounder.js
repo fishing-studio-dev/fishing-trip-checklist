@@ -227,3 +227,36 @@ export function readTana(obs, method, maxDepth, nCols = 12) {
   }
   return { tana: Math.min(bottom - method.defaultOffBottom, maxDepth), source: 'bottom', echoDepth: null, strength: bestV };
 }
+
+/**
+ * Like readTana, but only the echoes within `half` m of `center` count (the
+ * fisher chose that layer on the sounder). With none there, the tana sits at
+ * the chosen depth — hooks centred on it.
+ */
+export function readTanaNear(obs, method, maxDepth, center, half = 3, nCols = 12) {
+  const hookCentre = 1.0 + ((method.hooks - 1) * method.hookSpacing) / 2;
+  const cols = obs.cols.slice(-nCols);
+  if (!cols.length) return { tana: null, source: 'none', echoDepth: null };
+  const last = cols[cols.length - 1];
+  const bottom = last.bottom;
+  const bin = last.binSize;
+  const nBins = last.bins.length;
+  const avg = new Float32Array(nBins);
+  for (const c of cols) for (let i = 0; i < nBins; i++) avg[i] += c.bins[i] / 255 / cols.length;
+  let best = -1;
+  let bestV = 0;
+  for (let i = 0; i < nBins; i++) {
+    const z = (i + 0.5) * bin;
+    if (z < 2.5 || z > bottom - 0.8 || Math.abs(z - center) > half) continue;
+    if (avg[i] > bestV) {
+      bestV = avg[i];
+      best = i;
+    }
+  }
+  const floor = Math.min(bottom - 0.5, maxDepth);
+  if (best >= 0 && bestV >= method.echoThreshold) {
+    const echoDepth = (best + 0.5) * bin;
+    return { tana: Math.min(echoDepth + hookCentre, floor), source: 'echo', echoDepth, strength: bestV };
+  }
+  return { tana: Math.max(1, Math.min(center + hookCentre, floor)), source: 'set', echoDepth: null, strength: bestV };
+}

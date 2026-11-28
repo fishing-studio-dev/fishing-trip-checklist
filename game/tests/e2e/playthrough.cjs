@@ -96,6 +96,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   }
 
   /** Handline day: go up-current of the aji school nearest `near`, drift 3 passes, return. */
+  let tanaChecked = false;
   async function handlineDay(near, label) {
     const sc = (await schools('aji')).sort((a, b) => Math.hypot(a.x - near.x, a.y - near.y) - Math.hypot(b.x - near.x, b.y - near.y))[0];
     const c = await page.evaluate(() => window.__ryoshi.current());
@@ -103,6 +104,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await driveTo({ x: sc.x - (c.x / sp) * 60, y: sc.y - (c.y / sp) * 60 }, label);
     await press('Space');
     await waitFor((x) => x.voyage.operating, `${label}: operating`);
+    if (!tanaChecked) {
+      // 棚の設定: pick 「底から」, then ] three times — the row says 3 m more
+      tanaChecked = true;
+      await page.click('[data-act=tanaMode][data-mode=bottom]');
+      const t0 = await page.evaluate(() => window.__ryoshi.app.voyage.tanaPref.handline);
+      await press(']');
+      await press(']');
+      await press(']');
+      const t1 = await page.evaluate(() => window.__ryoshi.app.voyage.tanaPref.handline);
+      await sleep(400);
+      const rowText = await page.textContent('#opPanel');
+      check('棚: 「底から」を選び ] を3回押すと、底からの距離が3m増える（操業中の行に出る）', t0.mode === 'bottom' && t1.value === t0.value + 3 && new RegExp(`底から ${t1.value}m`).test(rowText), `${JSON.stringify(t0)} -> ${JSON.stringify(t1)} / ${rowText.slice(0, 160)}`);
+      await page.click('[data-act=tanaMode][data-mode=auto]');
+    }
     for (let pass = 0; pass < 3; pass++) {
       await ff(480);
       if (pass < 2) {

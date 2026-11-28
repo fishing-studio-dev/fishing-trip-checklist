@@ -71,6 +71,7 @@ export function createVoyage(profile, opts = {}) {
   const v = {
     id: av.id,
     day: av.day,
+    tanaPref: {}, // 棚の指定 per method: { mode, value, drop } (第4期)
     world,
     modelId: model.id,
     boat: createBoatRuntime(model, start.x, start.y, start.heading || 0),
@@ -293,7 +294,7 @@ export function stepVoyage(v) {
 
   if (v.op) {
     if (v.op.state !== 'ended') {
-      const ctx = { world: w, boat: v.boat, obs: v.obs, hold: v.hold, capacityKg: v.capacityKg, reservedKg: allLines(v).reduce((a, l) => a + hookedKg(l), 0), onLand: (fish) => landFish(v, fish), takeBait: (sp) => takeLiveBait(v, sp) };
+      const ctx = { world: w, boat: v.boat, obs: v.obs, hold: v.hold, capacityKg: v.capacityKg, reservedKg: allLines(v).reduce((a, l) => a + hookedKg(l), 0), onLand: (fish) => landFish(v, fish), takeBait: (sp) => takeLiveBait(v, sp), tanaPref: v.tanaPref ? v.tanaPref[v.op.methodId] : null };
       if (v.op.methodId === 'troll') stepTrollOperation(v.op, ctx, dt);
       else if (v.op.methodId === 'longline') stepLonglineOperation(v.op, v.line, ctx, dt);
       else stepOperation(v.op, ctx, dt);
@@ -1290,4 +1291,22 @@ export function summarizeVoyage(v) {
     opSeconds: Math.round(v.opSeconds),
     plan: v.plan,
   };
+}
+
+/**
+ * 棚の指定 (第4期): fix the layer for 一本釣り・泳がせ・落とし込み. mode 'auto' | 'bottom' | 'top' | 'echo';
+ * value in m (bottom: above the bottom, top: depth of the sinker, echo: the echo's depth); drop: 落とし込み only,
+ * how far above the bottom the bait is let down. Takes effect in a running operation at once.
+ */
+export const TANA_RANGE = { bottom: [0.5, 30], top: [2, 120], echo: [3, 120], drop: [1, 15] };
+export function setTanaPref(v, methodId, patch) {
+  if (!v.tanaPref) v.tanaPref = {};
+  const cur = v.tanaPref[methodId] || { mode: 'auto', value: 3, drop: null };
+  const next = { ...cur, ...patch };
+  if (!['auto', 'bottom', 'top', 'echo'].includes(next.mode)) next.mode = 'auto';
+  const [lo, hi] = TANA_RANGE[next.mode] || TANA_RANGE.bottom;
+  next.value = Math.max(lo, Math.min(hi, Number.isFinite(next.value) ? next.value : 3));
+  if (next.drop != null) next.drop = Math.max(TANA_RANGE.drop[0], Math.min(TANA_RANGE.drop[1], next.drop));
+  v.tanaPref[methodId] = next;
+  return next;
 }

@@ -6,7 +6,7 @@ import { loadSave, writeSave, exportSave, checkImport, memoryStorage, KEYS } fro
 import {
   createVoyage, advanceVoyage, isOperating, isTrolling, setHelm, setMethod, startOperation, stopOperation, redrift, returnToPort,
   nearPort, addManualMark, summarizeVoyage, canStartOperation, addRoutePoint, clearRoute, trollRouteFrom,
-  isLonglining, lineInWater, haulLongline, lineRouteFrom, runRoute, addMarkAt, cycleSonarRange, baitInHold, editVoyageMark, removeVoyageMark, routeTo, liveBaitSteps, soakingLines, lineNo,
+  isLonglining, lineInWater, haulLongline, lineRouteFrom, runRoute, addMarkAt, cycleSonarRange, baitInHold, editVoyageMark, removeVoyageMark, routeTo, liveBaitSteps, soakingLines, lineNo, setTanaPref, TANA_RANGE,
 } from '../core/voyage.js';
 import { sonarToWorld } from '../core/sonar.js';
 import { surfaceCues } from '../core/surface.js';
@@ -84,6 +84,7 @@ const app = {
   view: 'helm',
   sounderOpen: true,
   chartBig: false,
+  tanaPick: false, // 棚の「反応」: the next tap on the sounder picks the layer
   chartSpanIdx: 2, // zoom of the enlarged chart: CHART_SPANS[i] (0 = the whole sea; it opens at 6 km round the boat)
   carry: 0,
   seenMsg: 0,
@@ -869,6 +870,13 @@ document.addEventListener('keydown', (e) => {
     case 'l':
       cmd('haul');
       break;
+    case '[':
+    case ']':
+      if (app.voyage && app.screen === 'sea') {
+        tanaCmd('tanaStep', { dataset: { d: k === ']' ? '1' : '-1' } });
+        updateHudStatic();
+      }
+      break;
     case 'o':
       if (app.voyage && app.voyage.sonar) toggle('sonar');
       break;
@@ -974,6 +982,18 @@ $('sounder').addEventListener('click', (ev) => {
   const r = $('sounder').getBoundingClientRect();
   const h = sounderView.hit(v.obs, ev.clientX - r.left, ev.clientY - r.top);
   if (!h) return;
+  if (app.tanaPick && TANA_METHODS.includes(v.method)) {
+    // 棚の「反応」: the layer under the finger, not a mark
+    app.tanaPick = false;
+    if (h.depth >= h.col.bottom - 0.3) {
+      toast('海底ではなく、反応の深さを押してください');
+      return;
+    }
+    const p = setTanaPref(v, v.method, { mode: 'echo', value: Math.round(h.depth) });
+    toast(`棚：反応 ${p.value.toFixed(0)}m に合わせます`);
+    updateHudStatic();
+    return;
+  }
   const echo = h.depth < h.col.bottom - 0.3 ? h.depth : null;
   quickMark(addMarkAt(v, h.col.x, h.col.y, 'sounder', { echo, bottom: h.col.bottom }));
   const back = Math.round(Math.hypot(v.boat.x - h.col.x, v.boat.y - h.col.y));
@@ -1204,6 +1224,12 @@ document.addEventListener('click', (e) => {
       break;
     case 'fullscreen':
       toggleFullscreen();
+      break;
+    case 'tanaMode':
+    case 'tanaStep':
+    case 'tanaDrop':
+      tanaCmd(act, b);
+      updateHudStatic();
       break;
     case 'tideGraph': {
       // タイドグラフ: the tide through this trip, with the present time
@@ -1863,6 +1889,7 @@ function updateHud(now) {
 
   // operation panel
   const panel = $('opPanel');
+  const dyn = $('opDyn');
   const clock = (secs) => `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, '0')}`;
   const holdNum = [`魚倉`, v.hold.kg.toFixed(0), `/${v.capacityKg}kg`, v.hold.kg > v.capacityKg * 0.9 ? '満杯が近い' : ''];
   const lineNote = soakingLines(v).length ? lineSoakNote(v) : '';
@@ -1873,7 +1900,7 @@ function updateHud(now) {
     const detail = longlineLabel(line, op, v.world.time);
     const soakMin = line.setEndT != null ? Math.round(((line.haulStartT || v.world.time) - line.setEndT) / 60) : 0;
     panel.hidden = false;
-    panel.innerHTML = `<div class="op-head"><span>延縄 <b>Lv${op.level}</b></span><span class="op-clock">${clock(v.world.time - op.startT)}</span></div>
+    dyn.innerHTML = `<div class="op-head"><span>延縄 <b>Lv${op.level}</b></span><span class="op-clock">${clock(v.world.time - op.startT)}</span></div>
       ${stepRow('longline', { phase }, op.kind === 'set' ? '船尾' : '揚げ縄機', detail)}
       ${op.kind === 'set'
         ? bigNums([['張った針', line.hooks.length, `/${line.gear.hooks}本`, ''], ['速さ', (Math.abs(b.speed) * 1.944).toFixed(1), 'kt', ''], holdNum])
@@ -1884,7 +1911,7 @@ function updateHud(now) {
     const op = v.op;
     const pace = recentPace(op, v.world.time, 1800);
     panel.hidden = false;
-    panel.innerHTML = `<div class="op-head"><span>曳縄 <b>Lv${op.level}</b></span><span class="op-clock">${clock(v.world.time - op.startT)}</span></div>
+    dyn.innerHTML = `<div class="op-head"><span>曳縄 <b>Lv${op.level}</b></span><span class="op-clock">${clock(v.world.time - op.startT)}</span></div>
       ${op.lines.map((l, i) => stepRow('troll', l, l.label || (l.side < 0 ? '左舷' : '右舷') + (op.lines.length > 2 ? `${Math.floor(i / 2) + 1}` : ''), trollLineLabel(l).replace(/^[^：]*：/, ''))).join('')}
       ${bigNums([['この曳縄', op.landedCount, '本', `${op.landedKg.toFixed(1)}kg`], ['直近30分', pace.n, '本', ''], holdNum])}
       <div class="op-note">航路：経由点${op.route.points.length - 1}・${op.route.dir > 0 ? '往路' : '復路'}${op.route.changes ? `（変更${op.route.changes}回）` : ''}・${(Math.abs(b.speed) * 1.944).toFixed(1)}kt</div>${lineNote}
@@ -1910,7 +1937,7 @@ function updateHud(now) {
       : neg
       ? `底から${METHODS.negyo.bottomLift}m（底を切る）・水深${line.tana != null ? line.tana.toFixed(0) : '—'}m${op.stats.snags ? `・根掛かり${op.stats.snags}回` : ''}${bySp ? `・${bySp}` : ''}・${drifting}`
       : `タナ ${line.tana != null ? `${line.tana.toFixed(0)}m（${line.tanaSource === 'echo' ? '魚探の反応に合わせる' : '底から少し上'}）` : '—'}・${drifting}`;
-    panel.innerHTML = `<div class="op-head"><span>${METHODS[op.methodId].name} <b>Lv${op.level}</b></span><span class="op-clock">${clock(v.world.time - op.startT)}</span></div>
+    dyn.innerHTML = `<div class="op-head"><span>${METHODS[op.methodId].name} <b>Lv${op.level}</b></span><span class="op-clock">${clock(v.world.time - op.startT)}</span></div>
       ${op.lines.map((l, i) => stepRow(op.methodId === 'otoshikomi' ? 'otoshikomi' : ika ? 'ika' : jig ? 'jigging' : oyo ? 'oyogase' : neg ? 'negyo' : 'handline', l, l.label || (i === 0 ? '右舷' : '左舷'), linePhaseLabel(l))).join('')}
       ${bigNums([['この流し', op.landedCount, SPECIES[op.species].unit, `${op.landedKg.toFixed(1)}kg`], ['直近10分', pace.perMin.toFixed(1), `${SPECIES[op.species].unit}/分`, `${pace.n}${SPECIES[op.species].unit}`], holdNum])}
       <div class="op-note">${note}</div>${lineNote}
@@ -1919,35 +1946,53 @@ function updateHud(now) {
     // 泳がせ・ジギング: what is ready and what to do next (from what the boat has and has seen)
     const g = liveBaitSteps(v);
     panel.hidden = false;
-    panel.innerHTML = `<h3>${METHODS[g.method].name}の手順</h3>
+    dyn.innerHTML = `<h3>${METHODS[g.method].name}の手順</h3>
       <ol class="lb-steps">${g.steps.map((x) => `<li class="${x.ok ? 'ok' : 'todo'}"><span class="mark">${x.ok ? '✓' : '・'}</span>${S.esc(x.text)}</li>`).join('')}</ol>${lineNote}
       <div class="feed">${canStartOperation(v).ok ? `Spaceで${METHODS[g.method].name}を始める${g.steps.find((x) => x.id === 'echo' && !x.ok) ? '（反応がなくても始められます）' : ''}` : S.esc(canStartOperation(v).reason || '')}</div>`;
   } else if (v.method === 'longline' && !lineInWater(v)) {
     const rt = lineRouteFrom(v);
     panel.hidden = false;
-    panel.innerHTML = `<h3>延縄の準備（針${v.equip.longline.hooks}本・約${(v.equip.longline.hooks - 1) * v.equip.longline.spacing}m）</h3>
+    dyn.innerHTML = `<h3>延縄の準備（針${v.equip.longline.hooks}本・約${(v.equip.longline.hooks - 1) * v.equip.longline.spacing}m）</h3>
       <div class="row"><span>張る向き</span><span>${rt.ok ? (rt.planned ? `経由点${v.plannedRoute.length}（海図で指定）` : '今の向きにまっすぐ') : '張れない'}</span></div>
       <div class="row"><span>水深</span><span>${(v.obs.cols.length ? v.obs.cols[v.obs.cols.length - 1].bottom : 0).toFixed(0)}m（${METHODS.longline.minDepth}m以上に張る）</span></div>
       <div class="feed">${rt.ok ? 'Spaceで投縄開始（張る間は自動で進みます）。海図（C）で向きを指定できます' : S.esc(rt.reason)}</div>`;
   } else if (lineNote && !v.logs.length) {
     panel.hidden = false;
-    panel.innerHTML = `<h3>延縄を浸けています</h3>${lineNote}<div class="feed">浸けている間は自由に動けます（他の漁もできます）。</div>`;
+    dyn.innerHTML = `<h3>延縄を浸けています</h3>${lineNote}<div class="feed">浸けている間は自由に動けます（他の漁もできます）。</div>`;
   } else if (v.logs.length) {
     const l = v.logs[v.logs.length - 1];
     const u = SPECIES[l.species || 'aji'].unit;
     panel.hidden = false;
-    panel.innerHTML = `<h3>前回の${l.methodId === 'longline' ? '縄' : '流し'} #${v.logs.length}</h3>
+    dyn.innerHTML = `<h3>前回の${l.methodId === 'longline' ? '縄' : '流し'} #${v.logs.length}</h3>
       <div class="row"><span>${fmtClock(l.startT)}〜 ${S.esc(l.area)}</span><span>${Math.round(l.durationS / 60)}分</span></div>
       <div class="row"><span>漁獲</span><span>${l.count}${u}・${l.kg.toFixed(1)}kg</span></div>
       <div class="row"><span>この航海の合計</span><span>${v.hold.count}匹・${v.hold.kg.toFixed(1)}kg</span></div>${lineNote}
       <div class="feed">${canStartOperation(v).ok ? ({ troll: 'Spaceで曳縄を開始できます', longline: lineInWater(v) ? 'Spaceで揚げ縄' : 'Spaceで投縄できます', negyo: '停船中：Spaceで根魚釣り（根・漁礁の真上で）', oyogase: `停船中：Spaceで泳がせ釣り（活きアジ${baitInHold(v, 'aji')}尾）`, ika: '停船中：Spaceで集魚灯を点けてイカ釣り' }[v.method] || '停船中：Spaceで操業開始できます') : ''}</div>`;
+  } else if (v.method === 'handline' || v.method === 'otoshikomi') {
+    // before the first cast: the 棚 can be fixed already
+    panel.hidden = false;
+    dyn.innerHTML = `<h3>${METHODS[v.method].name}の準備</h3><div class="op-note">棚を決めてから、停船してSpaceで始めます。</div>`;
   } else if (v.method === 'troll') {
     const rt = trollRouteFrom(v);
     panel.hidden = false;
-    panel.innerHTML = `<h3>曳縄の準備</h3>
+    dyn.innerHTML = `<h3>曳縄の準備</h3>
       <div class="row"><span>航路</span><span>${rt.ok ? (rt.planned ? `経由点${v.plannedRoute.length}（海図で指定）` : '今の向きで往復（約700m）') : '取れない'}</span></div>
       <div class="feed">${rt.ok ? '海図（C）をクリックで経由点を追加、Spaceで開始' : S.esc(rt.reason)}</div>`;
   } else panel.hidden = true;
+  // 棚の行: its own box, rebuilt only when it changes (the panel above is rebuilt every 0.1 s, which would eat the clicks)
+  {
+    const tm = isOperating(v) ? v.op.methodId : v.method;
+    const box = $('tanaBox');
+    const show = !panel.hidden && TANA_METHODS.includes(tm) && !isTrolling(v) && !isLonglining(v);
+    box.hidden = !show;
+    if (show) {
+      const html = tanaRowHtml(v, tm);
+      if (box.dataset.html !== html) {
+        box.dataset.html = html;
+        box.innerHTML = html;
+      }
+    }
+  }
 
   // messages
   const box = $('msgs');
@@ -1959,6 +2004,60 @@ function updateHud(now) {
     box.innerHTML = recent.map((m) => `<div class="msg ${m.level}"><span class="t">${fmtClock(m.t)}</span>${S.esc(m.text)}</div>`).join('');
   }
   layoutHud();
+}
+
+// ---- 棚の設定 (第4期): one row of buttons for 一本釣り・泳がせ・落とし込み ----
+const TANA_METHODS = ['handline', 'oyogase', 'otoshikomi'];
+const TANA_MODES = [['auto', '自動'], ['bottom', '底から'], ['top', '上から'], ['echo', '反応']];
+
+function tanaLabel(pref) {
+  if (!pref || pref.mode === 'auto') return '自動（魚探の反応に合わせる）';
+  return { bottom: `底から ${pref.value.toFixed(0)}m`, top: `上から ${pref.value.toFixed(0)}m（オモリの深さ）`, echo: `反応 ${pref.value.toFixed(0)}m` }[pref.mode];
+}
+
+function tanaRowHtml(v, methodId) {
+  const pref = v.tanaPref[methodId] || { mode: 'auto', value: 3, drop: null };
+  const btn = (act, label, extra = '', on = false) => `<button type="button" class="tana-btn${on ? ' on' : ''}" data-act="${act}"${extra}>${label}</button>`;
+  const modes = TANA_MODES.map(([m, label]) => btn('tanaMode', app.tanaPick && m === 'echo' ? '反応（魚探を押す）' : label, ` data-mode="${m}"`, pref.mode === m || (app.tanaPick && m === 'echo'))).join('');
+  const dropRow = methodId === 'otoshikomi'
+    ? `<div class="tana-row"><span class="tana-k">落とす</span><span class="tana-v">底から ${(pref.drop != null ? pref.drop : METHODS.otoshikomi.offBottom).toFixed(0)}m</span>${btn('tanaDrop', '−1', ' data-d="-1"')}${btn('tanaDrop', '+1', ' data-d="1"')}</div>`
+    : '';
+  return `<div class="tana-row"><span class="tana-k">${methodId === 'otoshikomi' ? 'サビキの層' : '棚'}</span><span class="tana-v">${S.esc(tanaLabel(pref))}</span>${btn('tanaStep', '−1', ' data-d="-1"')}${btn('tanaStep', '+1', ' data-d="1"')}</div><div class="tana-row">${modes}</div>${dropRow}`;
+}
+
+/** The buttons and the [ ] keys of the 棚 row. */
+function tanaCmd(act, b) {
+  const v = app.voyage;
+  if (!v || !TANA_METHODS.includes(v.method)) return;
+  const id = v.method;
+  const pref = v.tanaPref[id] || { mode: 'auto', value: 3, drop: null };
+  const line = v.op && v.op.lines && v.op.lines[0];
+  const depthNow = v.obs.cols.length ? v.obs.cols[v.obs.cols.length - 1].bottom : 30;
+  if (act === 'tanaMode') {
+    const m = b.dataset.mode;
+    if (m === 'echo') {
+      app.tanaPick = !app.tanaPick;
+      toast(app.tanaPick ? '魚探の反応を押して棚を選んでください' : '反応の選択をやめました');
+      return;
+    }
+    app.tanaPick = false;
+    if (m === 'auto') setTanaPref(v, id, { mode: 'auto' });
+    else if (m === 'bottom') setTanaPref(v, id, { mode: 'bottom', value: pref.mode === 'bottom' ? pref.value : 3 });
+    else setTanaPref(v, id, { mode: 'top', value: pref.mode === 'top' ? pref.value : Math.round(line && line.tana != null ? line.tana : depthNow * 0.5) });
+    return;
+  }
+  if (act === 'tanaDrop') {
+    setTanaPref(v, id, { drop: (pref.drop != null ? pref.drop : METHODS.otoshikomi.offBottom) + Number(b.dataset.d) });
+    return;
+  }
+  const d = Number(b.dataset.d);
+  if (pref.mode === 'auto') {
+    toast('今は自動です。「底から」か「上から」を選ぶと、1mずつ変えられます');
+    return;
+  }
+  const [lo, hi] = TANA_RANGE[pref.mode];
+  const next = Math.max(lo, Math.min(hi, pref.value + d));
+  setTanaPref(v, id, { value: next });
 }
 
 /** One line per soaking longline (shown whatever else is going on). */
