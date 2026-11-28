@@ -60,7 +60,7 @@ test('根魚 sit right on the structures: dense just over the rocks, nothing a l
   assert.equal(densityAt(w, g1.x, g1.y, depthAt(g1.x, g1.y) - 0.7, null, 'aji').total, 0);
   // アラ only on the big 根
   const ara = w.schools.filter((s) => s.species === 'ara');
-  assert.ok(ara.length > 0 && ara.every((s) => /^n\d|okise_rock/.test(s.habitat)), ara.map((s) => s.habitat).join(','));
+  assert.ok(ara.length > 0 && ara.every((s) => /^n\d|okise_rock|oose_rock|sone_rock/.test(s.habitat)), ara.map((s) => s.habitat).join(','));
 });
 
 test('根魚釣り is pinpoint: over the 漁礁 it catches, 50 m off it catches nothing', () => {

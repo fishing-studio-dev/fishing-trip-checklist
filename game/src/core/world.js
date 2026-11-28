@@ -175,7 +175,8 @@ export function schoolPose(school, t, world = null) {
   const bottom = depthAt(c.x, c.y);
   const habit = SPECIES[school.species].habit;
   if (habit === 'pelagic') {
-    const z = Math.min(pelagicDepthAt(school, t, world), Math.max(2, bottom - 3));
+    // bait over a shallow reef face keeps to the upper part of the water (the 青物 are under it)
+    const z = Math.min(pelagicDepthAt(school, t, world), Math.max(2, school.holdTo ? bottom * 0.6 : bottom - 3));
     return { x: c.x, y: c.y, z, bottom };
   }
   if (habit === 'squid') {

@@ -20,6 +20,9 @@ export const HABITATS = [
   { id: 'minami', area: '南の浅場', x: 1050, y: 700, drift: [1150, 760], weight: 0.6, big: 0.05 },
   // 沖の瀬 (M5): far, lightly fished — bigger schools with more large fish (game setting)
   { id: 'okise', hold: 'okise', area: '沖の瀬', x: 1650, y: 4080, drift: [1740, 3990], weight: 1.2, big: 0.5, rich: 1.5, far: true },
+  // the wider sea (第3期後半): far reefs, lightly fished — big schools, many large fish
+  { id: 'oose', hold: 'oose', area: '西の大瀬', x: -2450, y: 7050, drift: [-2500, 7150], weight: 1.1, big: 0.5, rich: 1.6, far: true },
+  { id: 'shimase', hold: 'shimase', area: '島の瀬', x: 1450, y: 13300, drift: [1500, 13400], weight: 1.0, big: 0.45, rich: 1.5, far: true },
 ];
 
 // 潮表（本作設定・漁の基本に沿う）: where the tidal stream meets a reef it is
@@ -32,6 +35,9 @@ const ne = (id) => STRUCTURES.find((st) => st.id === id);
 export const HOLDS = {
   kita: { id: 'kita', area: '北の瀬', x: FEATURES.kitaNoSe.x, y: FEATURES.kitaNoSe.y, face: Math.round(FEATURES.kitaNoSe.r * 0.78) },
   nishi: { id: 'nishi', area: '西の根', x: FEATURES.nishiNoNe.x, y: FEATURES.nishiNoNe.y, face: Math.round(FEATURES.nishiNoNe.r * 0.8) },
+  oose: { id: 'oose', area: '西の大瀬', x: FEATURES.ooSe.x, y: FEATURES.ooSe.y, face: Math.round(FEATURES.ooSe.r * 0.78) },
+  sone: { id: 'sone', area: '東の曽根', x: FEATURES.higashiSone.x, y: FEATURES.higashiSone.y, face: Math.round(FEATURES.higashiSone.r * 0.85) },
+  shimase: { id: 'shimase', area: '島の瀬', x: FEATURES.shimaSe.x, y: FEATURES.shimaSe.y, face: Math.round(FEATURES.shimaSe.r * 0.8) },
   okise: { id: 'okise', area: '沖の瀬', x: FEATURES.okiNoSe.x, y: FEATURES.okiNoSe.y, face: Math.round(FEATURES.okiNoSe.r * 0.78) },
   n1: { id: 'n1', x: ne('n1').x, y: ne('n1').y, face: ne('n1').r + 15 },
   n2: { id: 'n2', x: ne('n2').x, y: ne('n2').y, face: ne('n2').r + 15 },
@@ -73,6 +79,7 @@ export const SAWARA_ZONES = [
   { id: 'higashi', area: '東の駆け上がり', x: 2620, y: 1800, spread: 260 },
   { id: 'oki', area: '沖の平場', x: 1450, y: 1750, spread: 320 },
   { id: 'kita_oki', area: '北の瀬', x: 2050, y: 2700, spread: 240 },
+  { id: 'oki_far', area: '沖合', x: 2600, y: 8200, spread: 900 },
 ];
 
 // Bottoms where マダイ spread thinly for many days (game setting).
@@ -84,6 +91,8 @@ export const MADAI_GROUNDS = [
   { id: 'kita', hold: 'kita', area: '北の瀬', x: 2150, y: 2060, spread: 180, weight: 0, nokkomi: true },
   // 沖の瀬 (M5): around the far reef, more large fish
   { id: 'okise', hold: 'okise', area: '沖の瀬', x: 1560, y: 3930, spread: 260, weight: 0.9, big: 0.3, far: true },
+  // the wider sea: the flats beside 西の大瀬
+  { id: 'oose', hold: 'oose', area: '西の大瀬', x: -2300, y: 6800, spread: 320, weight: 0.85, big: 0.35, far: true },
 ];
 
 // 根魚（本作設定）: how many live on each kind of small structure (a range; the
@@ -99,6 +108,9 @@ export const REEF_STOCK = {
 export const ROCK_GROUNDS = [
   { id: 'nishi_rock', area: '西の根', x: 650, y: 1350, sigmaH: 70, stock: { kasago: [10, 22], kijihata: [2, 6], akahata: [4, 10] } },
   { id: 'kita_rock', area: '北の瀬', x: 2000, y: 2250, sigmaH: 90, stock: { kasago: [8, 18], kijihata: [3, 7], oomonhata: [3, 8], kue: [0, 1] } },
+  { id: 'oose_rock', area: '西の大瀬', x: -2600, y: 7200, sigmaH: 110, stock: { kasago: [8, 16], kijihata: [4, 10], oomonhata: [4, 9], ara: [1, 3], kue: [0, 3] } },
+  { id: 'sone_rock', area: '東の曽根', x: 5600, y: 9500, sigmaH: 70, stock: { kasago: [4, 10], kijihata: [3, 8], ara: [1, 3], kue: [0, 2] } },
+  { id: 'shima_rock', area: '島の瀬', x: 1450, y: 13450, sigmaH: 100, stock: { kasago: [10, 20], kijihata: [4, 9], akahata: [5, 12], oomonhata: [3, 8], kue: [0, 2] } },
   { id: 'okise_rock', area: '沖の瀬', x: 1650, y: 4050, sigmaH: 90, stock: { kasago: [6, 14], kijihata: [4, 9], ara: [0, 2], oomonhata: [3, 7], kue: [0, 2] } },
 ];
 const REEF_BIG = { kasago: 0.2, kijihata: 0.2, ara: 0.3, akahata: 0.2, oomonhata: 0.25, kue: 0.2 };
@@ -157,18 +169,22 @@ export const BLUE_GROUNDS = [
   { id: 'kita_kata', hold: 'kita', x: 2250, y: 2480, spread: 160 },
   { id: 'okise', hold: 'okise', x: 1650, y: 4050, spread: 200, rich: 1.5 },
   { id: 'n3', hold: 'n3', x: 1900, y: 3800, spread: 120 },
+  { id: 'oose', hold: 'oose', x: -2600, y: 7200, spread: 220, rich: 1.6 },
+  { id: 'sone', hold: 'sone', x: 5600, y: 9500, spread: 150, rich: 1.4 },
+  { id: 'shimase', hold: 'shimase', x: 1450, y: 13450, spread: 200, rich: 1.5 },
 ];
 export const BAIT_ZONES = [
   { id: 'oki', x: 1350, y: 1700, spread: 300 },
   { id: 'kita_oki', x: 2050, y: 2800, spread: 250 },
   { id: 'okise_oki', x: 1450, y: 3650, spread: 250 },
   { id: 'higashi_oki', x: 2750, y: 2050, spread: 200 },
+  { id: 'oki_far', x: 1500, y: 9000, spread: 1200 },
 ];
 
 // ベイトの溜まる瀬（本作設定）: in the bait season, イワシ gather over the
 // up-current face of the reefs to feed on what the stream brings up the slope,
 // and the reef's 青物 stay under them (blueSchools).
-export const REEF_BAIT = ['kita', 'okise', 'nishi', 'n1', 'n2', 'n3'];
+export const REEF_BAIT = ['kita', 'okise', 'nishi', 'n1', 'n2', 'n3', 'oose', 'sone', 'shimase'];
 
 function reefBait(seed, d, holdId, k) {
   const h = HOLDS[holdId];
@@ -339,6 +355,8 @@ export const SQUID_GROUNDS = [
   { id: 'okideep', x: 650, y: 2600, spread: 400 },
   { id: 'kita_oki', x: 2350, y: 2700, spread: 250 },
   { id: 'oki_n', x: 1150, y: 3500, spread: 400 },
+  { id: 'fukaba', x: -1400, y: 16000, spread: 1400 },
+  { id: 'oki_far', x: 3800, y: 12000, spread: 1200 },
 ];
 
 /** Squid on day d (a pure function of seed and day). */
@@ -394,23 +412,28 @@ export const ISAKI_GROUNDS = [
   { id: 'n2', hold: 'n2', area: '東の駆け上がり', x: 2700, y: 2300, spread: 30, weight: 0.7 },
   { id: 'n3', hold: 'n3', area: '沖合', x: 1900, y: 3800, spread: 35, weight: 0.8 },
   { id: 'okise_top', hold: 'okise', area: '沖の瀬', x: 1650, y: 4050, spread: 100, weight: 1.1, far: true },
+  { id: 'shimase_top', hold: 'shimase', area: '島の瀬', x: 1450, y: 13450, spread: 110, weight: 1.2, far: true },
+  { id: 'sone_top', hold: 'sone', area: '東の曽根', x: 5600, y: 9500, spread: 60, weight: 1.0, far: true },
 ];
 // マサバ: big schools crossing the open flats in mid water.
 export const MASABA_ZONES = [
   { id: 'hira', x: 1300, y: 1800, spread: 500 },
   { id: 'kita_oki', x: 2100, y: 2800, spread: 450 },
   { id: 'oki', x: 1300, y: 3400, spread: 500 },
+  { id: 'oki_far', x: 1800, y: 10500, spread: 1500 },
 ];
 // シイラ: along the tide lines (潮目) and drifting weed in summer.
 export const SHIIRA_LINES = [
   { id: 'kita', x: 2250, y: 2100, spread: 260 },
   { id: 'higashi', x: 2400, y: 1580, spread: 300 },
   { id: 'okise', x: 1510, y: 3830, spread: 220 },
+  { id: 'oki_far', x: 3500, y: 8500, spread: 1500 },
 ];
 // ヨコワ: fast schools of the offshore upper layer in autumn and winter.
 export const YOKOWA_ZONES = [
   { id: 'kita_oki', x: 2200, y: 2900, spread: 500 },
   { id: 'oki', x: 1200, y: 3500, spread: 600 },
+  { id: 'oki_far', x: 2000, y: 11000, spread: 2000 },
 ];
 // アマダイ: resident in burrows on the mud (アカアマダイ, deeper) and sand (シロアマダイ, shallower).
 export const AMADAI_GROUNDS = [
@@ -419,6 +442,7 @@ export const AMADAI_GROUNDS = [
   { id: 'oki_mud_e', species: 'akaamadai', area: '沖合', x: 2500, y: 3500, spread: 300, n: [50, 100] },
   { id: 'hira_sand', species: 'shiroamadai', area: '沖の平場', x: 1150, y: 1550, spread: 260, n: [8, 22] },
   { id: 'kake_sand', species: 'shiroamadai', area: '東の駆け上がり', x: 2600, y: 1150, spread: 200, n: [6, 16] },
+  { id: 'fukaba_mud', species: 'akaamadai', area: '沖の深場', x: -600, y: 14800, spread: 700, n: [120, 220] },
 ];
 
 /** A multi-day stay: which episode covers day d, and is the fish there? */

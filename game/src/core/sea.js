@@ -10,6 +10,12 @@ export const FEATURES = {
   okiDeep: { x: 600, y: 2650, r: 420, h: -9 },
   // 沖の瀬 (M5): a far reef rising from 70-80 m to about 20 m
   okiNoSe: { name: '沖の瀬', x: 1650, y: 4050, r: 240, h: 50 },
+  // 第3期後半: the wider sea (本作設定・架空の地名)
+  ooSe: { name: '西の大瀬', x: -2600, y: 7200, r: 320, h: 55 }, // a big reef rising from about 80 m to 25 m
+  higashiSone: { name: '東の曽根', x: 5600, y: 9500, r: 200, h: 75 }, // a steep pinnacle
+  shima: { name: '北の島', x: 1800, y: 14500, r: 550 }, // an island (land inside r)
+  shimaSe: { name: '島の瀬', x: 1450, y: 13450, r: 260, h: 40 }, // the reef off the island's south side
+  fukaba: { x: -1400, y: 16200, r: 1900, h: -38 }, // 沖の深場: a deep basin (squid, アマダイ)
 };
 
 // Small bottom structures (本作設定, fictional): where big fish and rockfish
@@ -67,15 +73,24 @@ export function structureAt(x, y) {
 /** y of the coastline at x (land is south of it). */
 export function coastY(x) {
   const bay = 75 * Math.exp(-(((x - PORT.dock.x) / 150) ** 2));
-  return 150 + 45 * Math.sin(x / 520 + 0.7) + 22 * Math.sin(x / 190 + 1.3) - bay;
+  // the wider sea: headlands closing the bay far to the west and east
+  const capes = 1500 * smoothstep(-2200, -4300, x) + 1200 * smoothstep(5600, 7400, x);
+  return 150 + 45 * Math.sin(x / 520 + 0.7) + 22 * Math.sin(x / 190 + 1.3) - bay + capes;
+}
+
+/** Distance from the island's shore (negative inside it). */
+function islandDist(x, y) {
+  const f = FEATURES.shima;
+  const a = Math.atan2(y - f.y, x - f.x);
+  return Math.hypot(x - f.x, y - f.y) - f.r * (1 + 0.12 * Math.sin(3 * a + 0.8) + 0.06 * Math.sin(7 * a));
 }
 
 export function isLand(x, y) {
-  return y < coastY(x);
+  return y < coastY(x) || islandDist(x, y) < 0;
 }
 
 export function inBounds(x, y) {
-  return x >= 0 && x <= AREA.W && y >= 0 && y <= AREA.H;
+  return x >= AREA.X0 && x <= AREA.X0 + AREA.W && y >= 0 && y <= AREA.H;
 }
 
 function gauss2(x, y, f) {
@@ -102,7 +117,8 @@ export function depthAt(x, y) {
 export function baseDepthAt(x, y) {
   const s = y - coastY(x);
   if (s <= 0) return 0;
-  let d = 3 + 22 * (1 - Math.exp(-s / 700)) + 0.012 * s;
+  // deepening offshore, levelling off at about 100 m far out (玄界灘)
+  let d = 3 + 22 * (1 - Math.exp(-s / 700)) + 0.012 * Math.min(s, 5000) + 32 * (1 - Math.exp(-Math.max(0, s - 5000) / 5000));
   // 北の瀬: reef rising to ~16 m, with a rough top
   const reef = gauss2(x, y, FEATURES.kitaNoSe);
   d -= FEATURES.kitaNoSe.h * reef * (1 + 0.08 * Math.sin(x / 23) * Math.sin(y / 31));
@@ -114,6 +130,13 @@ export function baseDepthAt(x, y) {
   d -= FEATURES.okiDeep.h * gauss2(x, y, FEATURES.okiDeep);
   // 沖の瀬: far reef with a rough top
   d -= FEATURES.okiNoSe.h * gauss2(x, y, FEATURES.okiNoSe) * (1 + 0.06 * Math.sin(x / 19) * Math.sin(y / 27));
+  // the wider sea: 西の大瀬, 東の曽根, 島の瀬, 沖の深場 and the shoaling round the island
+  d -= FEATURES.ooSe.h * gauss2(x, y, FEATURES.ooSe) * (1 + 0.07 * Math.sin(x / 21) * Math.sin(y / 29));
+  d -= FEATURES.higashiSone.h * gauss2(x, y, FEATURES.higashiSone);
+  d -= FEATURES.shimaSe.h * gauss2(x, y, FEATURES.shimaSe) * (1 + 0.06 * Math.sin(x / 17) * Math.sin(y / 23));
+  d -= FEATURES.fukaba.h * gauss2(x, y, FEATURES.fukaba);
+  const isl = islandDist(x, y);
+  if (isl < 2200) d = Math.min(d, 2 + Math.max(0, isl) * 0.045);
   // fine roughness
   d += 0.5 * Math.sin(x / 37) * Math.sin(y / 53);
   return Math.max(1.5, d);
@@ -121,7 +144,7 @@ export function baseDepthAt(x, y) {
 
 /** Bottom type used for sounder echo thickness (visual cue only). */
 export function bottomIsRocky(x, y) {
-  return gauss2(x, y, FEATURES.kitaNoSe) > 0.25 || gauss2(x, y, FEATURES.nishiNoNe) > 0.3 || gauss2(x, y, FEATURES.okiNoSe) > 0.3 || !!structureAt(x, y);
+  return gauss2(x, y, FEATURES.kitaNoSe) > 0.25 || gauss2(x, y, FEATURES.nishiNoNe) > 0.3 || gauss2(x, y, FEATURES.okiNoSe) > 0.3 || gauss2(x, y, FEATURES.ooSe) > 0.3 || gauss2(x, y, FEATURES.higashiSone) > 0.3 || gauss2(x, y, FEATURES.shimaSe) > 0.3 || islandDist(x, y) < 250 || !!structureAt(x, y);
 }
 
 export function areaNameAt(x, y) {
@@ -129,6 +152,11 @@ export function areaNameAt(x, y) {
   const dPort = Math.hypot(x - PORT.dock.x, y - PORT.dock.y);
   if (dPort < 450) return '港前';
   if (Math.hypot(x - FEATURES.okiNoSe.x, y - FEATURES.okiNoSe.y) < 520) return '沖の瀬';
+  if (Math.hypot(x - FEATURES.shimaSe.x, y - FEATURES.shimaSe.y) < 560) return '島の瀬';
+  if (islandDist(x, y) < 1300) return '北の島';
+  if (Math.hypot(x - FEATURES.ooSe.x, y - FEATURES.ooSe.y) < 750) return '西の大瀬';
+  if (Math.hypot(x - FEATURES.higashiSone.x, y - FEATURES.higashiSone.y) < 600) return '東の曽根';
+  if (Math.hypot(x - FEATURES.fukaba.x, y - FEATURES.fukaba.y) < 2300) return '沖の深場';
   if (y > 3200) return '沖合';
   if (Math.hypot(x - FEATURES.kitaNoSe.x, y - FEATURES.kitaNoSe.y) < 420) return '北の瀬';
   if (Math.hypot(x - FEATURES.nishiNoNe.x, y - FEATURES.nishiNoNe.y) < 280) return '西の根';
@@ -147,6 +175,11 @@ export const CHART_LABELS = [
   { name: '沖の平場', x: 1350, y: 1700 },
   { name: '南の浅場', x: 700, y: 520 },
   { name: '沖の瀬', x: 1650, y: 4050 },
+  { name: '西の大瀬', x: -2600, y: 7200 },
+  { name: '東の曽根', x: 5600, y: 9500 },
+  { name: '北の島', x: 1800, y: 14500 },
+  { name: '島の瀬', x: 1450, y: 13450 },
+  { name: '沖の深場', x: -1400, y: 16200 },
 ];
 
 // ---------------------------------------------------------------------------

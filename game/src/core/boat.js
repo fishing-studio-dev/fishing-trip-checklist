@@ -101,7 +101,7 @@ export function stepBoat(boat, model, cond, t, dt, mode) {
     return;
   }
   const m = 20;
-  boat.x = Math.max(m, Math.min(AREA.W - m, nx));
+  boat.x = Math.max(AREA.X0 + m, Math.min(AREA.X0 + AREA.W - m, nx));
   boat.y = Math.max(m, Math.min(AREA.H - m, ny));
   if (boat.x !== nx || boat.y !== ny) boat.outOfBounds = true;
   // a small boat stays inside its navigation zone (it is held at the line)

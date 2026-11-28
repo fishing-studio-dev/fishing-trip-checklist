@@ -91,7 +91,7 @@ test('the route is the player\'s: the boat follows it and never turns toward fis
 test('routes over land or outside the area are refused', () => {
   const { v } = voyageWith({ troll: true, method: 'troll', schools: [], start: { x: 1500, y: 600, heading: Math.PI } });
   assert.equal(addRoutePoint(v, { x: 1500, y: 20 }).ok, false, 'onto land');
-  assert.equal(addRoutePoint(v, { x: 3500, y: 600 }).ok, false, 'outside the area');
+  assert.equal(addRoutePoint(v, { x: 8000, y: 600 }).ok, false, 'outside the area');
   assert.ok(addRoutePoint(v, { x: 1800, y: 900 }).ok);
 });
 

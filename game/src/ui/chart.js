@@ -54,7 +54,7 @@ export function drawMarkSymbol(ctx, m, px, py, { old = false, label = '', select
   ctx.restore();
 }
 
-const RES = 10; // metres per pixel of the static map
+const RES = 20; // metres per pixel of the static map (the printed chart)
 
 function depthColor(d) {
   // shallow -> light teal, deep -> navy
@@ -75,7 +75,7 @@ export function buildStaticMap() {
   const depths = new Float32Array(w * h);
   for (let j = 0; j < h; j++) {
     for (let i = 0; i < w; i++) {
-      const x = (i + 0.5) * RES;
+      const x = AREA.X0 + (i + 0.5) * RES;
       const y = AREA.H - (j + 0.5) * RES;
       depths[j * w + i] = isLand(x, y) ? -1 : baseDepthAt(x, y); // the printed chart: small structures are not on it
     }
@@ -108,8 +108,7 @@ export function buildStaticMap() {
 // layer: depth shading in colour (shallow red → yellow → green → cyan → blue →
 // violet deep), contour lines every 2 m and bold every 10 m with the depth.
 // Only cells the player's sounder measured are drawn.
-const MAP_NX = Math.ceil(AREA.W / 10);
-const MAP_NY = Math.ceil(AREA.H / 10);
+import { NX as MAP_NX, I0 as MAP_I0 } from '../core/bathy.js';
 const DEPTH_STOPS = [
   [0, [215, 38, 30]],
   [5, [245, 115, 25]],
@@ -151,38 +150,62 @@ export function bathyCanvas(baseCells, voyCells) {
   if (bathyCache && key === bathyKey) return bathyCache;
   if (!nB && !nV) return null;
   bathyKey = key;
-  const depth = new Float32Array(MAP_NX * MAP_NY).fill(NaN);
-  for (const src of [baseCells, voyCells]) for (const k in src || {}) if (src[k]) depth[Number(k)] = src[k] / 2;
+  // only the box around the measured cells (the sea is large; the measured part is small)
+  let i0 = Infinity;
+  let i1 = -Infinity;
+  let j0 = Infinity;
+  let j1 = -Infinity;
+  for (const src of [baseCells, voyCells]) {
+    for (const k in src || {}) {
+      const idx = Number(k);
+      const i = idx % MAP_NX;
+      const j = Math.floor(idx / MAP_NX);
+      if (i < i0) i0 = i;
+      if (i > i1) i1 = i;
+      if (j < j0) j0 = j;
+      if (j > j1) j1 = j;
+    }
+  }
+  const bw = i1 - i0 + 1;
+  const bh = j1 - j0 + 1;
+  const depth = new Float32Array(bw * bh).fill(NaN);
+  for (const src of [baseCells, voyCells]) {
+    for (const k in src || {}) {
+      if (!src[k]) continue;
+      const idx = Number(k);
+      depth[(Math.floor(idx / MAP_NX) - j0) * bw + ((idx % MAP_NX) - i0)] = src[k] / 2;
+    }
+  }
   const layer = document.createElement('canvas');
-  layer.width = MAP_NX;
-  layer.height = MAP_NY;
+  layer.width = bw;
+  layer.height = bh;
   const ctx = layer.getContext('2d');
-  const img = ctx.createImageData(MAP_NX, MAP_NY);
+  const img = ctx.createImageData(bw, bh);
   const minor = [];
   const major = [];
   const majorLevel = [];
   for (let idx = 0; idx < depth.length; idx++) {
     const d = depth[idx];
     if (Number.isNaN(d)) continue;
-    const i = idx % MAP_NX;
-    const j = Math.floor(idx / MAP_NX);
+    const i = idx % bw;
+    const j = Math.floor(idx / bw);
     const col = depthShade(d);
-    const p = ((MAP_NY - 1 - j) * MAP_NX + i) * 4;
+    const p = ((bh - 1 - j) * bw + i) * 4;
     img.data[p] = col[0];
     img.data[p + 1] = col[1];
     img.data[p + 2] = col[2];
     img.data[p + 3] = 230;
     // contours: the square between this cell's centre and its east / north / north-east neighbours
-    if (i + 1 >= MAP_NX || j + 1 >= MAP_NY) continue;
+    if (i + 1 >= bw || j + 1 >= bh) continue;
     const a = d; // (i, j)
     const b = depth[idx + 1]; // (i+1, j)
-    const c = depth[idx + 1 + MAP_NX]; // (i+1, j+1)
-    const e = depth[idx + MAP_NX]; // (i, j+1)
+    const c = depth[idx + 1 + bw]; // (i+1, j+1)
+    const e = depth[idx + bw]; // (i, j+1)
     if (Number.isNaN(b) || Number.isNaN(c) || Number.isNaN(e)) continue;
     const lo = Math.min(a, b, c, e);
     const hi = Math.max(a, b, c, e);
-    const x0 = i * 10 + 5;
-    const y0 = j * 10 + 5;
+    const x0 = (i + i0 - MAP_I0) * 10 + 5;
+    const y0 = (j + j0) * 10 + 5;
     for (let L = Math.ceil(lo / 2) * 2; L < hi; L += 2) {
       if (L <= lo) continue;
       // crossing points on the edges, in order: bottom, right, top, left
@@ -205,17 +228,19 @@ export function bathyCanvas(baseCells, voyCells) {
     }
   }
   ctx.putImageData(img, 0, 0);
-  bathyCache = { layer, minor, major, majorLevel };
+  // the layer's world box: west and north edges, size (10 m per pixel)
+  bathyCache = { layer, minor, major, majorLevel, box: { x: (i0 - MAP_I0) * 10, y: (j1 + 1) * 10, w: bw * 10, h: bh * 10 } };
   return bathyCache;
 }
 
 /** Draw the own depth map (colour, contours, depth labels) with a world→screen transform. */
 function drawDepthMap(ctx, bathy, toPx, scale, W, H, { labels = true } = {}) {
-  const [ox, oy] = toPx(0, AREA.H);
+  const [ox, oy] = toPx(0, AREA.H); // the world origin on screen (for the contour paths)
+  const [bx, by] = toPx(bathy.box.x, bathy.box.y);
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   ctx.globalAlpha = 0.92;
-  ctx.drawImage(bathy.layer, ox, oy, AREA.W * scale, AREA.H * scale);
+  ctx.drawImage(bathy.layer, bx, by, bathy.box.w * scale, bathy.box.h * scale);
   ctx.globalAlpha = 1;
   const seg = (arr, i) => {
     const [x1, y1] = toPx(arr[i], arr[i + 1]);
@@ -315,17 +340,18 @@ function drawDepthLegend(ctx, W, H) {
  * Draw the chart. view: {big:boolean}. data: {voyage, dev}
  */
 // zoom steps of the enlarged chart: null = the whole sea, else metres across the shorter side, centred on the boat
-export const CHART_SPANS = [null, 3000, 1500, 600];
+export const CHART_SPANS = [null, 6000, 3000, 1500, 600];
 
 function viewOf(v, big, W, H = W, span = null) {
   // enlarged: the whole sea fitted into the canvas, or a zoom around the boat; small: 1.3 km around the boat
-  if (big && !span) return { cx: AREA.W / 2, cy: AREA.H / 2, scale: Math.min(W / AREA.W, H / AREA.H) };
+  const midX = AREA.X0 + AREA.W / 2;
+  if (big && !span) return { cx: midX, cy: AREA.H / 2, scale: Math.min(W / AREA.W, H / AREA.H) };
   if (big) {
     // centred on the boat, but kept inside the sea so no screen is wasted past its edge
     const scale = Math.min(W, H) / span;
     const hw = W / 2 / scale;
     const hh = H / 2 / scale;
-    const cx = hw * 2 >= AREA.W ? AREA.W / 2 : Math.max(hw, Math.min(AREA.W - hw, v.boat.x));
+    const cx = hw * 2 >= AREA.W ? midX : Math.max(AREA.X0 + hw, Math.min(AREA.X0 + AREA.W - hw, v.boat.x));
     const cy = hh * 2 >= AREA.H ? AREA.H / 2 : Math.max(hh, Math.min(AREA.H - hh, v.boat.y));
     return { cx, cy, scale };
   }
@@ -500,8 +526,8 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
   const toPx = (x, y) => [(x - cx) * scale + W / 2, H / 2 - (y - cy) * scale];
   ctx.fillStyle = '#0a244e';
   ctx.fillRect(0, 0, W, H);
-  // static map: map pixel (i,j) covers world x=i*RES, y=AREA.H-j*RES
-  const [ox, oy] = toPx(0, AREA.H);
+  // static map: map pixel (i,j) covers world x=X0+i*RES, y=AREA.H-j*RES
+  const [ox, oy] = toPx(AREA.X0, AREA.H);
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(staticMap, ox, oy, AREA.W * scale, AREA.H * scale);
   if (bathy) drawDepthMap(ctx, bathy, toPx, scale, W, H);
@@ -705,14 +731,23 @@ export function drawBriefingChart(canvas, staticMap, { candidates = [], reports 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const W = cssW;
   const H = cssH;
-  // the whole sea, fitted and centred (it is taller than it is wide)
-  const scale = Math.min(W / AREA.W, H / AREA.H);
-  const ox = (W - AREA.W * scale) / 2;
-  const oy = (H - AREA.H * scale) / 2;
+  // the part of the sea the boat can reach, and every candidate and own mark, fitted and centred
+  const range = boatModel && BOATS[boatModel] && BOATS[boatModel].range;
+  let box = range && range.maxY != null ? { x0: -300, x1: 3300, y0: 0, y1: range.maxY + 1700 } : { x0: AREA.X0, x1: AREA.X0 + AREA.W, y0: 0, y1: AREA.H };
+  for (const p of [...candidates.map((c) => c.point || c.spot).filter(Boolean), ...marks]) {
+    if (p.x == null) continue;
+    box = { x0: Math.min(box.x0, p.x - 300), x1: Math.max(box.x1, p.x + 300), y0: Math.min(box.y0, p.y - 300), y1: Math.max(box.y1, p.y + 300) };
+  }
+  const bw = box.x1 - box.x0;
+  const bh = box.y1 - box.y0;
+  const scale = Math.min(W / bw, H / bh);
+  const ox = (W - bw * scale) / 2 - box.x0 * scale;
+  const oy = (H - bh * scale) / 2 + box.y1 * scale - AREA.H * scale;
   const toPx = (x, y) => [ox + x * scale, oy + (AREA.H - y) * scale];
   ctx.fillStyle = '#0a244e';
   ctx.fillRect(0, 0, W, H);
-  ctx.drawImage(staticMap, ox, oy, AREA.W * scale, AREA.H * scale);
+  const [sx, sy] = toPx(AREA.X0, AREA.H);
+  ctx.drawImage(staticMap, sx, sy, AREA.W * scale, AREA.H * scale);
   if (bathy) drawDepthMap(ctx, bathy, toPx, scale, W, H, { labels: false });
   if (boatModel) drawRangeLimit(ctx, boatModel, toPx, W, true);
   ctx.font = '11px sans-serif';

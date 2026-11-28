@@ -7,18 +7,32 @@ import { AREA } from './data.js';
 
 export const RES = 10; // m per cell
 export const TILE = 10; // cells per tile side (100 m)
-const NX = Math.ceil(AREA.W / RES);
-const NY = Math.ceil(AREA.H / RES);
+// cells are counted from the west edge (x = AREA.X0); saved tiles keep the
+// absolute cell column (floor(x / RES), negative in the west) so maps saved
+// before the sea grew stay where they were
+export const NX = Math.ceil(AREA.W / RES);
+export const NY = Math.ceil(AREA.H / RES);
+export const I0 = Math.round(-AREA.X0 / RES);
 
 export function cellIndex(x, y) {
-  const i = Math.floor(x / RES);
+  const i = Math.floor(x / RES) + I0;
   const j = Math.floor(y / RES);
   if (i < 0 || j < 0 || i >= NX || j >= NY) return -1;
   return j * NX + i;
 }
 
 export function cellCenter(idx) {
-  return { x: (idx % NX) * RES + RES / 2, y: Math.floor(idx / NX) * RES + RES / 2 };
+  return { x: ((idx % NX) - I0) * RES + RES / 2, y: Math.floor(idx / NX) * RES + RES / 2 };
+}
+
+/** Cells of a voyage saved before the sea grew (300 columns from x = 0) → today's cells. */
+export function remapOldCells(cells, oldNX = 300) {
+  const out = {};
+  for (const [k, b] of Object.entries(cells || {})) {
+    const idx = Number(k);
+    out[Math.floor(idx / oldNX) * NX + (idx % oldNX) + I0] = b;
+  }
+  return out;
 }
 
 export function emptyBathy() {
@@ -53,9 +67,9 @@ export function cellsFromBathy(bathy) {
     const bytes = b64.dec(s);
     for (let k = 0; k < bytes.length; k++) {
       if (!bytes[k]) continue;
-      const i = tx * TILE + (k % TILE);
+      const i = tx * TILE + (k % TILE) + I0;
       const j = ty * TILE + Math.floor(k / TILE);
-      if (i < NX && j < NY) cells[j * NX + i] = bytes[k];
+      if (i >= 0 && i < NX && j >= 0 && j < NY) cells[j * NX + i] = bytes[k];
     }
   }
   return cells;
@@ -67,11 +81,11 @@ export function mergeBathy(bathy, cells) {
   const byTile = new Map();
   for (const [k, b] of Object.entries(cells || {})) {
     const idx = Number(k);
-    const i = idx % NX;
+    const i = (idx % NX) - I0; // the absolute column
     const j = Math.floor(idx / NX);
     const key = `${Math.floor(i / TILE)},${Math.floor(j / TILE)}`;
     if (!byTile.has(key)) byTile.set(key, out.tiles[key] ? b64.dec(out.tiles[key]) : new Uint8Array(TILE * TILE));
-    byTile.get(key)[(j % TILE) * TILE + (i % TILE)] = b;
+    byTile.get(key)[(j % TILE) * TILE + (((i % TILE) + TILE) % TILE)] = b;
   }
   for (const [key, bytes] of byTile) out.tiles[key] = b64.enc(bytes);
   return out;
