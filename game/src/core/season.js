@@ -380,7 +380,7 @@ export function squidSchools(seed, d) {
     if (hashFloat(seed, gi, d, 605) > Math.min(1, (aK + aY) * 1.1)) return;
     const r = (j) => hashFloat(seed, gi, d, j, 611);
     const species = hashFloat(seed, gi, ep.i, 603) * (aK + aY) < aK ? 'kensaki' : 'yari';
-    const n = Math.round((400 + hashFloat(seed, gi, ep.i, 604) * 600) * (0.5 + 0.5 * Math.min(1, species === 'kensaki' ? aK : aY)));
+    const n = Math.round((900 + hashFloat(seed, gi, ep.i, 604) * 1300) * (0.5 + 0.5 * Math.min(1, species === 'kensaki' ? aK : aY)));
     const cx = g.x + (r(1) - 0.5) * g.spread;
     const cy = g.y + (r(2) - 0.5) * g.spread;
     out.push({

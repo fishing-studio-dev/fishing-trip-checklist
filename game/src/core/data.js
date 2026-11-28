@@ -530,7 +530,7 @@ export const METHODS = {
     targets: ['kensaki', 'yari'],
     hooks: 5,
     hookSpacing: 1.2,
-    biteRateMax: 0.02,
+    biteRateMax: 0.035,
     densityHalf: 0.003,
     oiWait: 20,
     retuneAfter: 60,
@@ -538,7 +538,7 @@ export const METHODS = {
     defaultFrac: 0.4, // with no echo the jigs work at 40% of the depth (the squid's night layer)
     echoThreshold: 0.3,
     lights: true,
-    gatherRate: 0.00004, // squid drawn in per squid in the area per second under full darkness
+    gatherRate: 0.00006, // squid drawn in per squid in the area per second under full darkness
     gatherReach: 250, // m added to a school's spread: how far the light reaches
     maxStartSpeed: 0.6,
     gearType: 'lights',
@@ -1038,7 +1038,7 @@ export const MARKET = {
   dailySwing: 0.12, // the day-to-day wobble (smooth across days: yesterday's board hints at today)
   afterRough: 1.15, // the day after a rough day
   tiers: [1, 0.8, 0.6, 0.45], // price for each successive `depthKg` of one fish sold the same day
-  depthKg: { aji: 30, isaki: 30, masaba: 60, sawara: 40, shiira: 60, yokowa: 40, madai: 30, akaamadai: 12, shiroamadai: 6, kasago: 10, kijihata: 8, akahata: 8, oomonhata: 10, ara: 15, kue: 10, buri: 80, hiramasa: 60, kanpachi: 50, kensaki: 25, yari: 25 },
+  depthKg: { aji: 30, isaki: 30, masaba: 60, sawara: 40, shiira: 60, yokowa: 40, madai: 30, akaamadai: 12, shiroamadai: 6, kasago: 10, kijihata: 8, akahata: 8, oomonhata: 10, ara: 15, kue: 10, buri: 80, hiramasa: 60, kanpachi: 50, kensaki: 60, yari: 60 },
 };
 
 // ---- 注文（R02）: requests from the market and the cooks — take them or not. ----
