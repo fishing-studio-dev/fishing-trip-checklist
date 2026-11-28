@@ -212,13 +212,28 @@
 - 公開ページを更新する：`npm run build:page` → scratchpad の publish/ryoshi-game.html にコピー → Artifact で同じ URL に公開。
 - コミットしてプッシュする。
 
-## 段ごとの目安
+## 段ごとの担当（Opus が道筋、Sonnet が作業）
 
-| 段 | 重さ | 主に変えるファイル |
-| --- | --- | --- |
-| 0 | 小 | docs |
-| 1 | 大 | sea.js・season.js・chart.js・scene3d.js・knowledge.js |
-| 2 | 中 | voyage.js・fishing.js・main.js・screens.js |
-| 3 | 中 | season.js・world.js・fishing.js・sounder.js |
-| 4 | 中〜大 | sounder.js・echoExamples.js・manual.js |
-| 5 | 小 | docs・tools |
+| 段 | 担当モデル | 思考量 | 重さ | 主に変えるファイル |
+| --- | --- | --- | --- | --- |
+| 0 調査と仕様の確定 | Opus 5.5 | high | 中 | docs（REQUIREMENTS_R4.md と、この計画の数値・座標・試験をすべて埋める） |
+| 1 マップ | Sonnet 5.5 | high | 大 | sea.js・season.js・chart.js・scene3d.js・knowledge.js |
+| 2 棚 | Sonnet 5.5 | medium | 中 | voyage.js・fishing.js・main.js・screens.js |
+| 3 落とし込みの反応 | Sonnet 5.5 | high | 中 | season.js・world.js・fishing.js・sounder.js |
+| 4 魚探反応を倍以上 | Sonnet 5.5 | medium | 中〜大 | sounder.js・echoExamples.js・manual.js |
+| 5 仕上げ | Sonnet 5.5 | medium | 小 | docs・tools |
+
+- 段0が終わるまで、段1以降は始めない。段0では、Sonnet が迷わないように次をすべて決めて書く。
+  - 小さな構造物の座標
+  - 地形の式の数値
+  - ベイトの形ごとの数値
+  - 20種類の反応それぞれの作り方
+  - 各試験の期待値
+- Sonnet が計画で決まっていないことに出会ったとき、または同じ失敗を2回したときは、作業を止める。
+  - 計画の末尾に「未決事項」として書き、コミットする。
+  - ユーザーに Opus（high）へ切り替えてもらう。
+
+## 未決事項
+
+- マップの大きさ：縦横2倍（24km×36km、既定）か、面積2倍（約17km×25km）か。
+- 遠い漁場：中型漁船で片道1時間前後のままにするか、大型船を足すか（既定は足さない）。

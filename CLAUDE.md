@@ -34,3 +34,9 @@ This repository holds two separate products. Keep them separate.
 - The sea continues across days as a pure function of (seed, day) (`season.js`); peer reports (`reports.js`) are computed from that world at their observation time. Keep observation time and acquisition time separate.
 
 Before finishing a session: run lint + tests (+ e2e when UI changed) and update the three docs.
+
+## Development flow (user decision, 2026-11-28)
+
+- **Opus plans, Sonnet builds.** Opus researches, decides and writes the plan (`docs/PLAN_R*.md`): per stage the files, the exact changes, the numbers and coordinates, the tests that must pass, and the model and thinking effort for the stage. Sonnet carries out one stage at a time exactly as written.
+- A plan stage must be doable without new design decisions. If Sonnet meets a decision the plan does not settle, or the same failure twice, it stops, writes the question at the end of the plan (「未決事項」), commits, and tells the user to switch to Opus.
+- Every reply that ends a stage names the next stage and the model + thinking effort for it.
