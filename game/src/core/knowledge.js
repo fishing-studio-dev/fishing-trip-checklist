@@ -158,6 +158,7 @@ const GROUNDS = {
   oyogase: ['北の瀬', '沖の瀬', '東の駆け上がり', '沖の平場', '西の大瀬', '東の曽根', '島の瀬'],
   ika: ['沖の深み', '北の瀬', '沖の深場', '沖合'],
   jigging: ['北の瀬', '東の駆け上がり', '沖の平場', '沖の瀬', '西の大瀬', '東の曽根', '島の瀬'],
+  otoshikomi: ['北の瀬', '沖の瀬', '西の大瀬', '東の曽根', '島の瀬'],
 };
 // grounds outside the coastal zone (general knowledge: geography, not fish)
 const FAR_NOTE = {
@@ -174,9 +175,10 @@ const GENERAL = {
   ika: 'イカは昼は沖の深い所の底近くにいて、暗くなると浮いてくる。集魚灯で船の下に寄せて釣る（一般的な目安）',
   oyogase: '青物（ブリ・ヒラマサ）は瀬や大きな根の周り、ベイト（イワシ）の群れの下を回る。先に一本釣りでアジを釣って活きエサにする（一般的な目安）',
   negyo: 'カサゴ・キジハタは岩礁・根・漁礁の際の底に居着く。海図にない小さな根や漁礁は、魚探・ソナー・サイドビューで探して印を付ける（一般的な目安）',
+  otoshikomi: '落とし込みは、瀬の潮表に溜まるベイト（イワシ）にサビキを落として掛け、そのまま底の大物に食わせる。ベイトの反応がある所でやる（一般的な目安）',
 };
 // a peer's catch count regarded as good / poor for the method (for weighting only)
-const REPORT_COUNTS = { handline: [25, 15], troll: [3, 2], longline: [6, 3], negyo: [8, 4], oyogase: [3, 1], ika: [40, 20], jigging: [3, 1] };
+const REPORT_COUNTS = { handline: [25, 15], troll: [3, 2], longline: [6, 3], negyo: [8, 4], oyogase: [3, 1], ika: [40, 20], jigging: [3, 1], otoshikomi: [3, 1] };
 const KIND_W = { catch: 3, echo: 2, sighting: 2 };
 
 function freshW(obsDay, today) {
@@ -359,6 +361,10 @@ function conditionNotes(methodId, fc) {
     notes.push(fc.waterTemp <= 18.6 ? `水温${fc.waterTemp}℃：ブリの多い頃（一般的な目安）` : `水温${fc.waterTemp}℃：ヒラマサの多い頃（一般的な目安）`);
     notes.push('活きエサのアジを先に釣っておく');
     notes.push('瀬や大きな根の、潮が当たる側（潮表）にベイトが溜まり、その下に青物が付く。北東へ流れる時は南西側、南西へ流れる時は北東側');
+  } else if (methodId === 'otoshikomi') {
+    if (tc === '小潮系') notes.push(`${fc.tideName}：潮が緩く、ベイトがまとまりにくい（サビキに付きにくい）`);
+    else notes.push(`${tc}：潮が動き、ベイトがまとまってサビキに付きやすい`);
+    notes.push('ベイト（イワシ・アジ・サバ）の反応がある瀬の潮表で。秋から冬が盛期（一般的な目安）');
   } else if (methodId === 'negyo') {
     if (tc === '大潮') notes.push('大潮：流れが速く、根の真上を一瞬で通り過ぎやすい。潮上から何度も流し直す');
     else if (tc === '小潮系') notes.push(`${fc.tideName}：流れが緩く、根の上に長く留まれる`);

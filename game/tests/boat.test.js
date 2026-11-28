@@ -101,13 +101,13 @@ test('downsizing: gear that has no place on the smaller boat goes to storage, wi
   assert.match(why.sounder_es2.why, /付けられる位置がない/);
   assert.equal(why.troll_tr2.to, null);
   assert.equal(why.reel_electric.to, 'starboard_reel');
-  assert.equal(why.reel_hand.to, null, 'only one reel station on the small boat');
+  assert.equal(why.reel_hand.to, 'port_reel', 'the small boat has two rod holders (第3期後半)');
   assert.deepEqual(plan.standard, [{ slotId: 'helm_sounder', itemId: 'sounder_es1' }]);
   const q = buyBoat(p, 'new_skiff').profile;
   assert.deepEqual(validateProfile(q), []);
   assert.equal(owned(q).length, before.length + 1);
   for (const uid of before) assert.ok(owned(q).includes(uid));
-  assert.deepEqual(q.storage.map((x) => x.itemId).sort(), ['reel_hand', 'sounder_es2', 'troll_tr2']);
+  assert.deepEqual(q.storage.map((x) => x.itemId).sort(), ['sounder_es2', 'troll_tr2']);
 });
 
 test('boat purchase is refused without changes when it cannot be paid, at sea, or for the same model', () => {
@@ -259,8 +259,8 @@ test('an M1 save (format 2) opens in the current format with everything kept, an
   const orig = JSON.parse(raw).data;
   assert.equal(p.schema, PROFILE_SCHEMA);
   assert.equal(p.funds, orig.funds);
-  assert.deepEqual(p.methods, { ...orig.methods, longline: { xp: 0 }, negyo: { xp: 0 }, oyogase: { xp: 0 }, ika: { xp: 0 }, jigging: { xp: 0 } });
-  assert.deepEqual(p.boat, { ...orig.boat, slots: { ...orig.boat.slots, starboard_hauler: null, roof_lights: null, rod_rack: null } }, 'the boat as it was, plus the new (empty) mountings');
+  assert.deepEqual(p.methods, { ...orig.methods, longline: { xp: 0 }, negyo: { xp: 0 }, oyogase: { xp: 0 }, ika: { xp: 0 }, jigging: { xp: 0 }, otoshikomi: { xp: 0 } });
+  assert.deepEqual(p.boat, { ...orig.boat, slots: { ...orig.boat.slots, starboard_hauler: null, roof_lights: null, rod_rack: null, port_reel: null } }, 'the boat as it was, plus the new (empty) mountings');
   assert.deepEqual(p.logs, orig.logs);
   assert.deepEqual(p.knowledge, orig.knowledge);
   assert.deepEqual(p.boatHistory, []);

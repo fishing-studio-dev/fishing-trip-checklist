@@ -717,7 +717,7 @@ function haulConfirm(then, which = null) {
 
 /** Methods whose gear is on board, in the order T cycles through them. */
 function availableMethods(v) {
-  return ['handline', 'negyo', 'oyogase', ...(v.equip.rod ? ['jigging'] : []), ...(v.equip.lights ? ['ika'] : []), ...(v.equip.troll ? ['troll'] : []), ...(v.equip.longline ? ['longline'] : [])];
+  return ['handline', 'negyo', 'oyogase', ...(v.equip.rod ? ['jigging'] : []), ...(v.equip.lights ? ['ika'] : []), ...(v.equip.troll ? ['troll'] : []), ...(v.equip.longline ? ['longline'] : []), 'otoshikomi'];
 }
 
 /** Click on the big chart while trolling / longline is selected: add a route point there. */
@@ -1712,6 +1712,7 @@ const STEPS = {
   jigging: [['prep', 'ジグ'], ['drop', '着底'], ['jig', 'しゃくり'], ['fight', 'やり取り'], ['retrieve', '巻上げ'], ['unhook', '取込']],
   troll: [['deploy', '出す'], ['tow', '曳く'], ['fight', '掛かり'], ['haul', '手繰り'], ['unhook', '取込']],
   longline: [['set', '投縄'], ['soak', '浸け'], ['haul', '揚げ'], ['unhook', '取込']],
+  otoshikomi: [['prep', '準備'], ['sabiki', 'ベイト掛け'], ['drop', '落とし込み'], ['fish', '待つ'], ['fight', 'やり取り'], ['retrieve', '巻上げ'], ['unhook', '取込']],
 };
 
 /** One row per rig: which step of the cycle it is in, and a short detail. */
@@ -1832,7 +1833,7 @@ function updateHud(now) {
       ? `底から${METHODS.negyo.bottomLift}m（底を切る）・水深${line.tana != null ? line.tana.toFixed(0) : '—'}m${op.stats.snags ? `・根掛かり${op.stats.snags}回` : ''}${bySp ? `・${bySp}` : ''}・${drifting}`
       : `タナ ${line.tana != null ? `${line.tana.toFixed(0)}m（${line.tanaSource === 'echo' ? '魚探の反応に合わせる' : '底から少し上'}）` : '—'}・${drifting}`;
     panel.innerHTML = `<div class="op-head"><span>${METHODS[op.methodId].name} <b>Lv${op.level}</b></span><span class="op-clock">${clock(v.world.time - op.startT)}</span></div>
-      ${op.lines.map((l, i) => stepRow(ika ? 'ika' : jig ? 'jigging' : oyo ? 'oyogase' : neg ? 'negyo' : 'handline', l, l.label || (i === 0 ? '右舷' : '左舷'), linePhaseLabel(l))).join('')}
+      ${op.lines.map((l, i) => stepRow(op.methodId === 'otoshikomi' ? 'otoshikomi' : ika ? 'ika' : jig ? 'jigging' : oyo ? 'oyogase' : neg ? 'negyo' : 'handline', l, l.label || (i === 0 ? '右舷' : '左舷'), linePhaseLabel(l))).join('')}
       ${bigNums([['この流し', op.landedCount, SPECIES[op.species].unit, `${op.landedKg.toFixed(1)}kg`], ['直近10分', pace.perMin.toFixed(1), `${SPECIES[op.species].unit}/分`, `${pace.n}${SPECIES[op.species].unit}`], holdNum])}
       <div class="op-note">${note}</div>${lineNote}
       <div class="feed">${S.esc(app.lastFeed)}</div>`;

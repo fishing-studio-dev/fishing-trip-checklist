@@ -156,7 +156,7 @@ test('青物の手順: the panel says whether the boat is on the reef face the s
 });
 
 import { BOATS, EQUIPMENT } from '../src/core/data.js';
-import { validateProfile, migrateProfile10to11, PROFILE_SCHEMA } from '../src/core/profile.js';
+import { validateProfile, migrateProfile10to11, migrateProfile11to12, PROFILE_SCHEMA } from '../src/core/profile.js';
 import { purchaseEquipment } from '../src/core/economy.js';
 
 function cruiserWith(bow) {
@@ -227,10 +227,45 @@ test('format 11: a medium boat from an older save gets the two bow holders, empt
   p10.schema = 10;
   delete p10.boat.slots.bow_starboard_reel;
   delete p10.boat.slots.bow_port_reel;
-  const q = migrateProfile10to11(p10);
+  const q = migrateProfile11to12(migrateProfile10to11(p10));
   assert.equal(q.schema, PROFILE_SCHEMA);
   assert.equal(q.boat.slots.bow_starboard_reel, null);
   assert.equal(q.boat.slots.bow_port_reel, null);
   assert.deepEqual({ ...q, schema: 0 }, { ...p, schema: 0 });
   assert.deepEqual(validateProfile(q), []);
+});
+
+test('落とし込み: the sabiki takes bait in the bait layer, goes down with it and the big fish take it; two rods on the small boat; no bait school, no bait', () => {
+  const run = (schools, { reels = ['reel_electric', 'reel_electric'], secs = 2400, tide = 0.3 } = {}) => {
+    const p = createProfile({ worldSeed: 77, now: NOW });
+    p.day = 40;
+    p.boat.slots.starboard_reel = { uid: 'r1', itemId: reels[0] };
+    p.boat.slots.port_reel = reels[1] ? { uid: 'r2', itemId: reels[1] } : null;
+    assert.deepEqual(validateProfile(p), []);
+    const dep = markDeparture(p, NOW);
+    const v = createVoyage(dep, { scenario: { conditions: { ...CALM, tideAmp: tide, highWater: 9 * 3600 - TIDE_PERIOD / 4 }, schools }, start: { x: 1500, y: 1500, heading: 0 }, radio: [] });
+    v.world.time = 9 * 3600;
+    assert.ok(setMethod(v, 'otoshikomi').ok);
+    advanceVoyage(v, 3);
+    assert.ok(startOperation(v).ok);
+    const lines = v.op.lines.length;
+    advanceVoyage(v, secs);
+    const st = { ...v.op.stats };
+    stopOperation(v, 'player');
+    while (isOperating(v)) advanceVoyage(v, 1);
+    return { v, lines, st };
+  };
+  const bait = { id: 'B', species: 'iwashi', a: { x: 1500, y: 1500 }, counts: { s: 3000, m: 3000, l: 1000 }, sigmaH: 60, sigmaZ: 3, fixedDepth: 15, orbitR: 0 };
+  const buri = { id: 'Y', species: 'buri', a: { x: 1500, y: 1500 }, counts: { s: 8, m: 12, l: 4 }, sigmaH: 60, sigmaZ: 5, depthFrac: 0.85, activityOverride: 1.5, orbitR: 0 };
+  const a = run([bait, buri]);
+  assert.equal(a.lines, 2, 'two rods on the small boat');
+  assert.ok(a.st.baits >= 2, `bait taken on the sabiki: ${a.st.baits}`);
+  assert.ok(a.v.hold.counts.buri.s + a.v.hold.counts.buri.m + a.v.hold.counts.buri.l > 0, 'ブリ landed');
+  assert.equal(a.v.hold.counts.iwashi.s + a.v.hold.counts.iwashi.m + a.v.hold.counts.iwashi.l, 0, 'the bait went down, not into the hold');
+  // no bait school: nothing goes on the hooks, nothing is caught
+  const b = run([buri], { secs: 1200 });
+  assert.equal(b.st.baits, 0);
+  assert.equal(b.v.hold.count, 0);
+  // one reel: one rod
+  assert.equal(run([bait], { reels: ['reel_electric', null], secs: 60 }).lines, 1);
 });

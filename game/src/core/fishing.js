@@ -10,7 +10,7 @@
 //   - Hold: a bite is only accepted if hold + fish already on hooks fits.
 // => landed <= min(candidates, capacity, school remaining, hold space).
 import { METHODS, skillForLevel, SPECIES } from './data.js';
-import { densityAt, posesAt, takeFish, returnFish, activityAt, schoolDensity } from './world.js';
+import { densityAt, posesAt, takeFish, returnFish, activityAt, schoolDensity, tidePhase } from './world.js';
 import { depthAt, bottomIsRocky } from './sea.js';
 import { readTana } from './sounder.js';
 import { rngNext } from './rng.js';
@@ -236,6 +236,7 @@ export function stepOperation(op, ctx, dt) {
             line.phase = 'drop';
             break;
           }
+          if (method.sabiki) line.stage = 'bait'; // 落とし込み: first into the bait school
           const r = readMethodTana(ctx.obs, method, line.maxDepth, bottom);
           if (r.tana == null) break; // no sounder reading yet
           setTana(op, line, r);
@@ -278,6 +279,12 @@ export function stepOperation(op, ctx, dt) {
             line.hooks[0].acc = rngNext(world.rng) * 0.5;
             break;
           }
+          if (method.sabiki && line.stage === 'bait') {
+            line.phase = 'sabiki';
+            line.sabikiT = 0;
+            break;
+          }
+          if (method.sabiki) line.baitT = 0;
           line.phase = 'fish';
           line.sinceRetune = 0;
           for (const h of line.hooks) h.acc = rngNext(world.rng) * 0.6;
@@ -286,6 +293,46 @@ export function stepOperation(op, ctx, dt) {
             line.snagAcc = rngNext(world.rng) * 0.6;
             line.snagSeeded = true;
           }
+        }
+        break;
+      }
+      case 'sabiki': {
+        // 落とし込み: the sabiki hangs in the bait layer until bait hook on (a fast stream packs them)
+        if (stopping) {
+          line.phase = 'retrieve';
+          break;
+        }
+        const sb = method.sabiki;
+        if (!poses) poses = posesAt(world);
+        const d = densityAt(world, boat.x, boat.y, line.depth, poses, sb.species);
+        line.sabikiT += dt;
+        if (d.total > 0 && d.best != null) {
+          const tp = tidePhase(world.cond, t);
+          const stream = 1 + Math.min(1, tp.speed / sb.fastStream);
+          line.hooks[0].acc += sb.rateMax * stream * (d.total / (d.total + sb.half)) * dt;
+        }
+        if (line.hooks[0].acc >= 1) {
+          const bait = takeFish(world, d.best);
+          line.hooks[0].acc = 0;
+          if (bait) {
+            line.bait = bait; // on the hook as live bait (not landed: it goes down to the big fish)
+            op.stats.baits += 1;
+            line.stage = 'down';
+            setTana(op, line, { tana: Math.max(line.depth, Math.min(bottom - method.offBottom, line.maxDepth)), source: 'bottom' });
+            line.phase = 'drop';
+            break;
+          }
+        }
+        if (line.sabikiT >= sb.giveUp) {
+          // no bait here: look at the sounder again for the bait layer
+          line.sabikiT = 0;
+          const r = readMethodTana(ctx.obs, method, line.maxDepth, bottom);
+          if (r.tana != null) {
+            line.tana = r.tana;
+            line.depth = Math.min(line.depth, bottom - 0.5);
+            line.target = r.tana;
+          }
+          op.stats.sabikiMiss = (op.stats.sabikiMiss || 0) + 1;
         }
         break;
       }
@@ -365,14 +412,15 @@ export function stepOperation(op, ctx, dt) {
             if (!fish) continue;
             h.fish = fish;
             h.acc -= 1;
+            line.bait = null; // eaten
             anyFish = true;
             op.stats.bites += 1;
             (op.biteTimes || (op.biteTimes = [])).push(t);
             if (op.biteTimes.length > 400) op.biteTimes.shift();
             if (line.firstBiteT == null) line.firstBiteT = t;
             // 根に潜られる: a big rock fish (クエ) dives back into its hole and breaks the line
-            const bolt = SPECIES[fish.species].bolt;
-            if (bolt && rngNext(world.rng) < (method.fight ? bolt * 0.5 : bolt)) {
+            const bolt = SPECIES[fish.species].bolt || (method.rockCut && bottomIsRocky(boat.x, boat.y) ? method.rockCut : 0);
+            if (bolt && rngNext(world.rng) < (method.fight && SPECIES[fish.species].bolt ? bolt * 0.5 : bolt)) {
               bolted = true;
               break;
             }
@@ -408,7 +456,7 @@ export function stepOperation(op, ctx, dt) {
           line.phase = 'retrieve';
           break;
         }
-        if (method.liveBait && !anyFish) {
+        if ((method.liveBait || method.sabiki) && !anyFish) {
           // a live bait tires: change it for a fresh one after a while
           line.baitT = (line.baitT || 0) + dt;
           if (line.baitT >= method.baitLife) {
@@ -417,7 +465,7 @@ export function stepOperation(op, ctx, dt) {
             break;
           }
         }
-        if (!anyFish) {
+        if (!anyFish && !method.sabiki) {
           line.sinceRetune += dt;
           if (line.sinceRetune >= method.retuneAfter) {
             line.sinceRetune = 0;
@@ -583,15 +631,20 @@ export function linePhaseLabel(line) {
   if (line.waiting) return `手が空くのを待っている（${{ prep: '餌付け', unhook: '取り込み', retrieve: '巻上げ', snag: '仕掛けの付け直し', fight: 'やり取り' }[line.phase] || line.phase}）`;
   switch (line.phase) {
     case 'prep':
-      return line.liveBait ? '活きアジを針に付ける' : line.jig ? 'ジグの準備' : '餌付け・準備';
+      return line.liveBait ? '活きアジを針に付ける' : line.jig ? 'ジグの準備' : line.stage ? 'サビキの準備' : '餌付け・準備';
     case 'drop':
+      if (line.stage === 'down') return `ベイトを付けたまま底へ ${line.depth.toFixed(0)}m / ${line.tana.toFixed(0)}m`;
+      if (line.stage === 'bait') return `サビキをベイトの層へ ${line.depth.toFixed(0)}m / ${line.tana.toFixed(0)}m`;
       return `投入中 ${line.depth.toFixed(0)}m / タナ${line.tana.toFixed(0)}m`;
+    case 'sabiki':
+      return `サビキでベイトが掛かるのを待つ 水深${line.depth.toFixed(0)}m`;
     case 'adjust':
       return `タナ調整 ${line.depth.toFixed(0)}m → ${line.target.toFixed(0)}m`;
     case 'fish': {
       const n = fishOnLine(line).length;
       if (line.bottomMode) return n ? `掛かった！根から引き離す（${n}尾）` : `底を切って待つ 水深${line.tana.toFixed(0)}m`;
       if (line.liveBait) return `活きアジを泳がせて待つ タナ${line.tana.toFixed(0)}m（エサ${Math.floor((line.baitT || 0) / 60)}分）`;
+      if (line.stage === 'down') return `ベイトを付けたまま底で待つ 水深${line.tana.toFixed(0)}m（エサ${Math.floor((line.baitT || 0) / 60)}分）`;
       return n ? `アタリ！追い食い待ち（${n}尾）` : `誘い中 タナ${line.tana.toFixed(0)}m`;
     }
     case 'jig':

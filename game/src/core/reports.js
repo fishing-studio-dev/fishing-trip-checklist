@@ -271,6 +271,42 @@ function kurokiNegyo(seed, od, t, idBase) {
 }
 
 /** 小田さん's 泳がせ on day od around time t: around the reefs and under the bait. */
+/** 岩崎さん's 落とし込み on day od: bait on the 潮表 of a reef, and what took it (from that day's world). */
+function iwasakiOtoshikomi(seed, od, t, idBase) {
+  const w = worldFor(seed, od);
+  const originId = `O${od}-iwasaki-${idBase}`;
+  const reefBait = w.schools.filter((s) => SPECIES[s.species].bait && s.holdTo && schoolTotal(s) > 0);
+  const bait = reefBait.length ? reefBait[Math.floor(hashFloat(seed, od, 561) * reefBait.length)] : null;
+  if (!bait) {
+    return report({
+      originId, speaker: 'iwasaki', kind: 'none', species: 'buri', methodId: 'otoshikomi',
+      area: '西の大瀬', place: '西の大瀬', spot: { x: -2600, y: 7200 }, obsDay: od, obsT: t,
+      text: '瀬を回ったが、ベイトの反応が薄くてサビキに何も付かなかった。落とし込みはベイト次第だ。',
+    });
+  }
+  const baitPose = schoolPose(bait, t, w);
+  const under = w.schools.find((s) => s.follows === bait.id && schoolTotal(s) > 0);
+  if (!under) {
+    return report({
+      originId, speaker: 'iwasaki', kind: 'none', species: 'buri', methodId: 'otoshikomi',
+      area: bait.area || areaNameAt(baitPose.x, baitPose.y), place: placeLabel(baitPose.x, baitPose.y), spot: roundPt(baitPose), obsDay: od, obsT: t,
+      text: `${placeLabel(baitPose.x, baitPose.y)}でサビキにイワシは付いたが、底に大物の気配がなかった。`,
+    });
+  }
+  const pose = schoolPose(under, t, w);
+  const place = placeLabel(pose.x, pose.y);
+  const count = Math.max(0, Math.min(6, Math.round((schoolTotal(under) * activityAt(w, under, t)) / 6)));
+  return report({
+    originId, speaker: 'iwasaki', kind: count > 0 ? 'catch' : 'echo', species: under.species, methodId: 'otoshikomi',
+    area: bait.area || areaNameAt(pose.x, pose.y), place, spot: roundPt(pose), obsDay: od, obsT: t, count,
+    layer: `表層から${Math.round(baitPose.z)}mくらいにベイト`,
+    text: count > 0
+      ? `${place}でサビキにイワシが付いて、落とし込みで${SPECIES[under.species].name}を${count}本。${remarkText(faceRemark(w, bait, t))}`
+      : `${place}でベイトは付いたが、落としても食わなかった。${remarkText(faceRemark(w, bait, t))}`,
+    opinion: '潮が速い時の方がイワシがまとまって付く。根の近くで大物が掛かったら、根に入られる前に巻け。', opinionKind: '見立て',
+  });
+}
+
 function odaOyogase(seed, od, t, idBase) {
   const w = worldFor(seed, od);
   const originId = `O${od}-oda-${idBase}`;
@@ -462,6 +498,7 @@ export function briefingReports(seed, d) {
     out.push(matsuLongline(seed, d - 1, tMat, 'y'));
   }
   if (d >= PEERS.kuroki.fromDay && d - 1 >= 1) out.push(kurokiNegyo(seed, d - 1, round10min((8 + hashFloat(seed, d, 522) * 4) * 3600), 'y'));
+  if (d >= PEERS.iwasaki.fromDay && d - 1 >= 1) out.push(iwasakiOtoshikomi(seed, d - 1, round10min((7 + hashFloat(seed, d, 562) * 3) * 3600), 'y'));
   if (d >= PEERS.oda.fromDay && d - 1 >= 1) out.push(odaOyogase(seed, d - 1, round10min((6 + hashFloat(seed, d, 532) * 3) * 3600), 'y'));
   if (d >= PEERS.nakamura.fromDay && d - 1 >= 1) out.push(nakamuraJigging(seed, d - 1, round10min((6 + hashFloat(seed, d, 552) * 4) * 3600), 'y'));
   if (d >= PEERS.yoshimura.fromDay && d - 1 >= 1) out.push(yoshimuraIka(seed, d - 1, 'y'));

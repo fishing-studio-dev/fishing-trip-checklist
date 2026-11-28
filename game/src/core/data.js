@@ -634,6 +634,37 @@ export const METHODS = {
     nearBuoy: 70, // m: the boat must be this close to an end buoy to start hauling
     goodRate: 5, // fish per hour of the whole set-soak-haul cycle regarded as 好調
   },
+  // 落とし込み（第3期後半・玄界灘の釣り方に沿う）: the sabiki is dropped into the
+  // bait school (イワシ・アジ・サバ) until bait hang on its hooks, then taken down
+  // as it is to the bottom, where the big fish (青物・ハタ・マダイ・クエ) take the
+  // live bait. A fast stream packs the bait and they hook more readily. A big fish
+  // on near the rocks may run into them and cut the line. Every fitted reel works
+  // a rig (小型和船 2, 中型漁船 4); the automatic machines do not (hands needed).
+  otoshikomi: {
+    id: 'otoshikomi',
+    name: '落とし込み',
+    detail: 'サビキ仕掛けをベイト（イワシ・アジ・サバ）の群れに落として掛け、そのまま底まで落として青物・ハタ類・マダイ・クエに食わせる。ベイトの反応の上で止めて操業する',
+    target: 'buri',
+    targets: ['buri', 'hiramasa', 'kanpachi', 'madai', 'oomonhata', 'kijihata', 'ara', 'kue'],
+    hooks: 1,
+    hookSpacing: 0,
+    sabiki: { species: ['iwashi', 'aji', 'masaba'], rateMax: 0.05, half: 0.0008, fastStream: 0.25, giveUp: 240 },
+    baitLife: 480, // s: the bait on the hook tires; then the rig goes up for fresh bait
+    biteRateMax: 0.02,
+    densityHalf: 0.00005,
+    offBottom: 4, // m: where the bait is held, above the bottom
+    rockCut: 0.15, // a big fish near the rocks runs into them and cuts the line (クエ: its own bolt)
+    oiWait: 0,
+    retuneAfter: 120,
+    defaultOffBottom: 4,
+    defaultFrac: 0.4, // with no echo the sabiki looks for bait at 40% of the depth
+    echoThreshold: 0.3,
+    fight: true,
+    maxStartSpeed: 0.6,
+    gearType: 'reel',
+    drift: true,
+    goodRate: 2,
+  },
 };
 
 // ---- Method progression (漁法の習熟) ----
@@ -923,6 +954,7 @@ export const BOATS = {
     slots: [
       { id: 'helm_sounder', label: '操舵席（魚探）', accepts: ['sounder'] },
       { id: 'starboard_reel', label: '右舷 竿受け', accepts: ['reel'], rig: '右舷' },
+      { id: 'port_reel', label: '左舷 竿受け', accepts: ['reel'], optional: true, rig: '左舷' }, // 第3期後半: two rods (落とし込み・一本釣り)
       { id: 'stern_troll', label: '船尾（曳縄・延縄）', accepts: ['troll', 'longline'], optional: true },
       { id: 'starboard_hauler', label: '右舷前（揚げ縄機）', accepts: ['hauler'], optional: true },
       { id: 'roof_lights', label: '屋根（集魚灯）', accepts: ['lights'], optional: true },
@@ -1028,7 +1060,7 @@ export const ECONOMY = {
 export const START_PROFILE = {
   boatModel: 'skiff_1',
   boatName: 'はやせ丸',
-  slots: { helm_sounder: 'sounder_es1', starboard_reel: 'reel_hand', stern_troll: null, starboard_hauler: null, roof_lights: null, rod_rack: null },
+  slots: { helm_sounder: 'sounder_es1', starboard_reel: 'reel_hand', port_reel: null, stern_troll: null, starboard_hauler: null, roof_lights: null, rod_rack: null },
 };
 
 // ---- Tide (潮回り) table by day number modulo 15 (game calendar) ----
@@ -1049,6 +1081,7 @@ export const PEERS = {
   kuroki: { id: 'kuroki', name: '黒木さん', method: 'negyo', areas: ['西の根', '北の瀬', '南の浅場'], desc: '根魚釣りひと筋。根と漁礁を細かく回る。潮の緩む時間を大事にする。', fromDay: 2 },
   oda: { id: 'oda', name: '小田さん', method: 'oyogase', areas: ['北の瀬', '東の駆け上がり', '沖の平場'], desc: '活きアジの泳がせで青物を狙う。ベイトの反応を追いかけて走り回る。', fromDay: 3 },
   nakamura: { id: 'nakamura', name: '中村さん', method: 'jigging', areas: ['北の瀬', '東の駆け上がり', '沖の平場'], desc: 'ジギングで青物を追う若手。ベイトの反応と潮目をよく見ている。サバに泣かされることも多い。', fromDay: 2 },
+  iwasaki: { id: 'iwasaki', name: '岩崎さん', method: 'otoshikomi', areas: ['西の大瀬', '島の瀬', '北の瀬', '沖の瀬'], desc: '中型漁船で遠くの瀬まで走る落とし込みの名人。サビキに付いたベイトで大物を狙う。', fromDay: 5 },
   yoshimura: { id: 'yoshimura', name: '吉村さん', method: 'ika', areas: ['沖の深み', '北の瀬'], desc: '夕方から集魚灯を点けてイカを釣る。朝の港では前の晩の話をしてくれる。', fromDay: 4 },
 };
 

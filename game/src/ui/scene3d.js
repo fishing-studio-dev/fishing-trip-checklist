@@ -646,7 +646,7 @@ function buildBoat(modelId = 'skiff_1') {
   // has two more at the bow (a reel or an automatic fishing machine)
   const stations = {};
   for (const [name, side, zf, xIn] of [['starboard', 1, -0.9, 0.2], ['port', -1, -0.9, 0.2], ['bowStarboard', 1, -2.35, 0.55], ['bowPort', -1, -2.35, 0.55]]) {
-    if (name !== 'starboard' && modelId !== 'cruiser_2') continue;
+    if (name !== 'starboard' && name !== 'port' && modelId !== 'cruiser_2') continue;
     const rod = new THREE.Group();
     rod.position.set(side * (H.beam - xIn), deckY + 0.33, zf * sz);
     const rodMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.035, 2.6), new THREE.MeshStandardMaterial({ color: 0x222222 }));

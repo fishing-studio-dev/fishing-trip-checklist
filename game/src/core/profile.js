@@ -3,7 +3,7 @@
 import { START_PROFILE, BOATS, EQUIPMENT, METHODS, DIFFICULTY, fits } from './data.js';
 import { emptyBathy } from './bathy.js';
 
-export const PROFILE_SCHEMA = 11;
+export const PROFILE_SCHEMA = 12;
 
 export function createProfile({ worldSeed, now = new Date().toISOString(), difficulty = 'normal' } = {}) {
   const seed = worldSeed != null ? worldSeed >>> 0 : (Math.floor(Math.random() * 0xffffffff) >>> 0);
@@ -18,7 +18,7 @@ export function createProfile({ worldSeed, now = new Date().toISOString(), diffi
     difficulty: DIFFICULTY[difficulty] ? difficulty : 'normal', // 難易度（R05）: fixed for this save
     funds: (DIFFICULTY[difficulty] || DIFFICULTY.normal).startFunds,
     day: 0, // number of days started
-    methods: { handline: { xp: 0 }, troll: { xp: 0 }, longline: { xp: 0 }, negyo: { xp: 0 }, oyogase: { xp: 0 }, ika: { xp: 0 }, jigging: { xp: 0 } },
+    methods: { handline: { xp: 0 }, troll: { xp: 0 }, longline: { xp: 0 }, negyo: { xp: 0 }, oyogase: { xp: 0 }, ika: { xp: 0 }, jigging: { xp: 0 }, otoshikomi: { xp: 0 } },
     extraLines: 0, // 延縄: lines bought beyond the one that comes with the gear (R07)
     orders: [], // 注文: accepted and not yet done {id, species, kg, filledKg, bonus, lastDay, from}
     records: {}, // 図鑑と大物記録: per fish {firstDay, firstArea, count, kg, max: {w, day, area, size}}
@@ -46,6 +46,18 @@ export function createProfile({ worldSeed, now = new Date().toISOString(), diffi
  * no orders yet; the records start from the catch logged so far (count and kg,
  * no biggest — fish had no weight of their own before); no year reviewed.
  */
+/**
+ * Schema 11 -> 12 (第3期後半): 落とし込み experience from 0; the small boat gets
+ * its second rod holder (左舷, empty). Nothing else changes.
+ */
+export function migrateProfile11to12(p11) {
+  const p = clone(p11);
+  p.schema = 12;
+  p.methods = { ...p.methods, otoshikomi: (p.methods && p.methods.otoshikomi) || { xp: 0 } };
+  if (p.boat && p.boat.model === 'skiff_1' && p.boat.slots && !('port_reel' in p.boat.slots)) p.boat.slots.port_reel = null;
+  return p;
+}
+
 /**
  * Schema 10 -> 11 (第3期): the medium boat has two more rod holders at the bow
  * (empty). Nothing else changes.
