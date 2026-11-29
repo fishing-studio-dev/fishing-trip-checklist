@@ -2038,7 +2038,7 @@ const TANA_METHODS = ['handline', 'oyogase', 'otoshikomi'];
 const TANA_MODES = [['auto', '自動'], ['bottom', '底から'], ['top', '上から'], ['echo', '反応']];
 
 function tanaLabel(pref) {
-  if (!pref || pref.mode === 'auto') return '自動（魚探の反応に合わせる）';
+  if (!pref || pref.mode === 'auto') return '自動（魚探に合わせる）';
   return { bottom: `底から ${pref.value.toFixed(0)}m`, top: `上から ${pref.value.toFixed(0)}m（オモリの深さ）`, echo: `反応 ${pref.value.toFixed(0)}m` }[pref.mode];
 }
 

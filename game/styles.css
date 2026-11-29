@@ -499,3 +499,26 @@ table.market td.down { color: #7fd3ff; }
 .tana-v { flex: 1 1 auto; color: var(--ink); }
 .tana-btn { pointer-events: auto; font-size: 12px; padding: 3px 8px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.06); color: var(--ink); cursor: pointer; }
 .tana-btn.on { border-color: var(--accent); color: var(--accent); }
+
+/* ---- PC layout (第4期): the operation panel scrolls instead of spilling out, the 棚 row stays on one line,
+   the sounder follows the screen's height, and on a big screen the instruments grow ---- */
+.hud-op { overflow-y: auto; }
+.tana-row:first-child { flex-wrap: nowrap; }
+.tana-row:first-child .tana-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tana-row:first-child .tana-btn { flex: 0 0 auto; }
+@media (min-width: 901px) and (min-height: 521px) {
+  #hud.op-mode:not(.phone-land):not(.phone-port) .hud-sounder canvas { height: clamp(210px, 34vh, 360px); }
+}
+@media (min-width: 1500px) and (min-height: 860px) {
+  .hud-chart { width: 336px; }
+  .hud-chart canvas { width: 320px; height: 320px; }
+  .hud-sounder { width: 336px; }
+  .hud-sounder canvas { width: 320px; height: 360px; }
+  .hud-sonar { top: 400px; width: 336px; }
+  .hud-sonar canvas { width: 320px; height: 320px; }
+  .hud-op { width: 336px; font-size: 14px; }
+  #hud.op-mode .hud-sounder, #hud.op-mode .hud-op { width: 440px; }
+  #hud.op-mode:not(.phone-land):not(.phone-port) .hud-sounder canvas { width: 424px; height: clamp(300px, 38vh, 440px); }
+  .hud-msgs { width: min(560px, calc(100% - 16px)); }
+  .msg { font-size: 14px; }
+}
