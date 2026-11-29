@@ -80,7 +80,7 @@ export function fullscreenButton() {
   return `<button type="button" class="btn" data-act="fullscreen">${on ? '全画面を終える' : '全画面'}</button>`;
 }
 
-export function titleScreen({ storageNote }) {
+export function titleScreen({ storageNote, fullMap = false }) {
   return `<div class="sheet">
   <h1>漁師ゲーム <span class="tag">試作</span></h1>
   <p class="lead">玄界灘を思わせる海で、小さな和船から始める漁師暮らし。仲間の話・自分の日誌・今日の海況から狙いを決め、魚探を頼りに群れとポイントを探す。釣る作業は自動で、腕（手際）と装備で同じ時間により多く獲れるようになる。決まったゴールはなく、1年60日（季節ごとに15日）を何年でも続けられます。</p>
@@ -103,7 +103,7 @@ export function titleScreen({ storageNote }) {
   <p class="note">進行はこのブラウザに保存されます（端末・ブラウザごとに別の進行）。スマホでは画面下のボタンで操作します。横持ちにも対応しています。</p>
   <div class="actions"><button type="button" class="btn primary" data-act="newGame">新しく始める</button>
   <button type="button" class="btn" data-act="openSave">セーブを読み込む</button>${fullscreenButton()}</div>
-  ${playtestCard(null)}
+  ${playtestCard(null, fullMap)}
 </div>`;
 }
 
@@ -114,15 +114,25 @@ export const playtestFundsLabel = () => `${(ECONOMY.playtestFunds / 10000).toLoc
  * The playtest save: one button to try the boat purchase with ECONOMY.playtestFunds, and
  * one button back to the player's own progress (kept aside, never deleted).
  */
-export function playtestCard(app) {
+export function playtestCard(app, fullMap = !!(app && app.fullMap)) {
   if (app && app.inPlaytest) {
     return `<div class="card playtest"><h2>試遊用セーブで遊んでいます</h2>
     <p class="note">切り替える前の自分の進行は別に残してあります。いつでも戻せます（試遊用セーブでの進行は消えます）。</p>
-    <div class="actions"><button type="button" class="btn" data-act="playtestRestore">自分の進行に戻す</button></div></div>`;
+    <div class="actions"><button type="button" class="btn" data-act="playtestRestore">自分の進行に戻す</button></div>${fullMapBlock(fullMap)}</div>`;
   }
   return `<div class="card playtest"><h2>試遊用：資金${playtestFundsLabel()}で試す</h2>
     <p class="note">船の買い替えや高い装備（ソナー・サイドビュー魚探など）をすぐ試せる進行（小型和船・曳縄具付き・資金${money(ECONOMY.playtestFunds)}）に切り替えます。${app ? '今の進行は別に残し、あとで「自分の進行に戻す」で戻せます。' : ''}</p>
-    <div class="actions"><button type="button" class="btn" data-act="playtestLoad">試遊用セーブ（資金${playtestFundsLabel()}）で遊ぶ</button></div></div>`;
+    <div class="actions"><button type="button" class="btn" data-act="playtestLoad">試遊用セーブ（資金${playtestFundsLabel()}）で遊ぶ</button></div>${fullMapBlock(fullMap)}</div>`;
+}
+
+/**
+ * 試遊用「全域の水深図」: draws the true depth of the whole sea on the chart, as if every cell had been
+ * measured (nothing is saved, the player's own depth map is untouched). Remembered per browser.
+ */
+function fullMapBlock(on) {
+  return `<h3>全域の水深図（試遊用）</h3>
+    <p class="note">海図に、海全体の水深・等深線・小さな根や漁礁まで、すべて測り終えた状態で表示します。自分の水深図（デプスマッピング）やセーブには何も書き込まず、この表示だけを切り替えます。海の上では <b>B</b> キーでも切り替えられます。</p>
+    <div class="actions"><button type="button" class="btn${on ? ' primary' : ''}" data-act="fullMap">全域の水深図：${on ? 'オン（押すとオフ）' : 'オフ（押すとオン）'}</button></div>`;
 }
 
 export function saveProblemScreen(res) {

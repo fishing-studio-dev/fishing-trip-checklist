@@ -44,6 +44,25 @@ const DEV = params.get('dev') === '1';
 const BUILD = window.__RYOSHI_BUILD__ || { hosted: false };
 const $ = (id) => document.getElementById(id);
 
+const FULLMAP_KEY = 'ryoshi-game:pref:fullmap';
+function loadFullMapPref() {
+  try {
+    return globalThis.localStorage.getItem(FULLMAP_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+function toggleFullMap() {
+  app.fullMap = !app.fullMap;
+  try {
+    globalThis.localStorage.setItem(FULLMAP_KEY, app.fullMap ? '1' : '0');
+  } catch {
+    // not remembered; still works for this session
+  }
+  chartAt = 0;
+  toast(app.fullMap ? '全域の水深図：オン（海全体の水深を表示）' : '全域の水深図：オフ');
+}
+
 // ---------------------------------------------------------------- storage
 let storageUnavailable = false;
 /** The day the port is getting ready for (the next voyage's day). */
@@ -84,6 +103,7 @@ const app = {
   view: 'helm',
   sounderOpen: true,
   chartBig: false,
+  fullMap: loadFullMapPref(), // 試遊用: draw the true depth of the whole sea on the chart (display only)
   tanaPick: false, // 棚の「反応」: the next tap on the sounder picks the layer
   chartSpanIdx: 2, // zoom of the enlarged chart: CHART_SPANS[i] (0 = the whole sea; it opens at 6 km round the boat)
   carry: 0,
@@ -138,7 +158,7 @@ function show(screen) {
   let html = '';
   switch (screen) {
     case 'title':
-      html = S.titleScreen({ storageNote: storageUnavailable ? 'このブラウザでは保存領域が使えません。遊べますが、ページを閉じると進行は消えます。' : '' });
+      html = S.titleScreen({ fullMap: app.fullMap, storageNote: storageUnavailable ? 'このブラウザでは保存領域が使えません。遊べますが、ページを閉じると進行は消えます。' : '' });
       break;
     case 'saveProblem':
       html = S.saveProblemScreen(app.loadResult);
@@ -174,7 +194,7 @@ function show(screen) {
   el.scrollTop = 0;
   if (screen === 'port') {
     const c = $('portChart');
-    if (c) drawBriefingChart(c, staticMap, { candidates: app.candidates, reports: chartReports(app.profile.knowledge.reports, app.profile.day + 1), boatModel: app.profile.boat.model, bathy: bathyCanvas(ownCells(), null), marks: app.profile.marks, selected: app.markSel });
+    if (c) drawBriefingChart(c, staticMap, { candidates: app.candidates, reports: chartReports(app.profile.knowledge.reports, app.profile.day + 1), boatModel: app.profile.boat.model, bathy: bathyCanvas(ownCells(), null), marks: app.profile.marks, selected: app.markSel, fullMap: app.fullMap });
   }
   if (screen === 'equip') drawSounderDemos(el);
   // 1年の振り返り: on the first morning of a new year, once
@@ -870,6 +890,9 @@ document.addEventListener('keydown', (e) => {
     case 'l':
       cmd('haul');
       break;
+    case 'b':
+      if (app.voyage && app.screen === 'sea') toggleFullMap();
+      break;
     case '[':
     case ']':
       if (app.voyage && app.screen === 'sea') {
@@ -1224,6 +1247,10 @@ document.addEventListener('click', (e) => {
       break;
     case 'fullscreen':
       toggleFullscreen();
+      break;
+    case 'fullMap':
+      toggleFullMap();
+      if (app.screen === 'port' || app.screen === 'title') show(app.screen);
       break;
     case 'tanaMode':
     case 'tanaStep':
@@ -2274,7 +2301,7 @@ function frame(now) {
     }
     if (now - chartAt >= (app.chartBig ? 50 : 100)) chartAt = now;
     else chartSkip = true;
-    if (!chartSkip) drawChart($('chart'), staticMap, v, { big: app.chartBig, span: CHART_SPANS[app.chartSpanIdx], dev: DEV, reports: reps, route, hint, lines: chartLines, bathy: bathyNow, saved: app.profile.marks, selected: app.markSel });
+    if (!chartSkip) drawChart($('chart'), staticMap, v, { big: app.chartBig, span: CHART_SPANS[app.chartSpanIdx], dev: DEV, reports: reps, route, hint, lines: chartLines, bathy: bathyNow, saved: app.profile.marks, selected: app.markSel, fullMap: app.fullMap });
     if ((app.sonarOpen || hudMode().inst) && v.sonar && now - sonarAt > 150) {
       sonarAt = now;
       const marks = [...(app.profile.marks || []), ...v.obs.marks.filter((m) => m.kind !== 'auto')];

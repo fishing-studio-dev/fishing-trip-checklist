@@ -149,6 +149,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.goto(base);
     await page.waitForSelector('[data-act=newGame]');
     await shot('01-title');
+    // 試遊用の全域水深図: a display switch on the title and boat-market playtest card, remembered, nothing saved into the profile
+    await page.click('[data-act=fullMap]');
+    const fm1 = await page.evaluate(() => ({ pref: localStorage.getItem('ryoshi-game:pref:fullmap'), btn: document.querySelector('[data-act=fullMap]').textContent }));
+    await sleep(300);
+    await page.click('[data-act=fullMap]');
+    const fm2 = await page.evaluate(() => localStorage.getItem('ryoshi-game:pref:fullmap'));
+    check('全域の水深図：タイトルの試遊カードで切り替えられ（オン→オフ）、覚えられ', fm1.pref === '1' && /オン/.test(fm1.btn) && fm2 === '0', JSON.stringify(fm1) + fm2);
     await page.click('[data-act=newGame]');
     // the main story runs on 「やさしい」 (the trolling gear on day 3 needs its start funds); the playtest save below is 「ふつう」
     await page.click('[data-act=startDiff][data-diff=easy]');

@@ -2,7 +2,7 @@
 // observed (track, marks, operation spots). Fish are only drawn in dev mode,
 // clearly labelled, and never in normal play.
 import { AREA, PORT, BOATS } from '../core/data.js';
-import { baseDepthAt, isLand, CHART_LABELS, fmtClock, STRUCTURES, STRUCTURE_LABEL } from '../core/sea.js';
+import { baseDepthAt, depthAt, inBounds, isLand, CHART_LABELS, fmtClock, STRUCTURES, STRUCTURE_LABEL } from '../core/sea.js';
 import { schoolCenter, schoolTotal } from '../core/world.js';
 import { markTitle } from '../core/marks.js';
 
@@ -118,6 +118,8 @@ const DEPTH_STOPS = [
   [40, [40, 125, 225]],
   [55, [62, 64, 205]],
   [75, [100, 45, 160]],
+  [105, [72, 30, 125]], // the deep sea of the wide chart (to about 140 m)
+  [140, [48, 18, 92]],
 ];
 export const DEPTH_LEGEND = [0, 10, 20, 30, 40, 60, 80];
 
@@ -176,6 +178,15 @@ export function bathyCanvas(baseCells, voyCells) {
       depth[(Math.floor(idx / MAP_NX) - j0) * bw + ((idx % MAP_NX) - i0)] = src[k] / 2;
     }
   }
+  bathyCache = buildDepthLayer(depth, bw, bh, 10, (i0 - MAP_I0) * 10, j0 * 10);
+  return bathyCache;
+}
+
+/**
+ * The colour layer and contour lines of a depth grid: depth[j * bw + i] (NaN = nothing), row j counted from
+ * the south, cells `res` m wide, the grid's west edge at wx0 and south edge at wy0 (world metres).
+ */
+function buildDepthLayer(depth, bw, bh, res, wx0, wy0, relief = null) {
   const layer = document.createElement('canvas');
   layer.width = bw;
   layer.height = bh;
@@ -189,7 +200,18 @@ export function bathyCanvas(baseCells, voyCells) {
     if (Number.isNaN(d)) continue;
     const i = idx % bw;
     const j = Math.floor(idx / bw);
-    const col = depthShade(d);
+    const col = depthShade(d).slice();
+    if (relief) {
+      // 全域図: lift the rises (reefs, ridges, peaks) and sink the hollows, so small structures stand out in deep water
+      const r = relief[idx];
+      if (r > 0.8) {
+        const t = Math.min(0.7, (r - 0.8) / 7);
+        for (let k = 0; k < 3; k++) col[k] = Math.round(col[k] + (255 - col[k]) * t);
+      } else if (r < -0.8) {
+        const t = Math.min(0.45, (-r - 0.8) / 9);
+        for (let k = 0; k < 3; k++) col[k] = Math.round(col[k] * (1 - t));
+      }
+    }
     const p = ((bh - 1 - j) * bw + i) * 4;
     img.data[p] = col[0];
     img.data[p + 1] = col[1];
@@ -204,8 +226,8 @@ export function bathyCanvas(baseCells, voyCells) {
     if (Number.isNaN(b) || Number.isNaN(c) || Number.isNaN(e)) continue;
     const lo = Math.min(a, b, c, e);
     const hi = Math.max(a, b, c, e);
-    const x0 = (i + i0 - MAP_I0) * 10 + 5;
-    const y0 = (j + j0) * 10 + 5;
+    const x0 = wx0 + i * res + res / 2;
+    const y0 = wy0 + j * res + res / 2;
     for (let L = Math.ceil(lo / 2) * 2; L < hi; L += 2) {
       if (L <= lo) continue;
       // crossing points on the edges, in order: bottom, right, top, left
@@ -216,10 +238,10 @@ export function bathyCanvas(baseCells, voyCells) {
           pts.push(xa + (xb - xa) * u, ya + (yb - ya) * u);
         }
       };
-      cross(a, b, x0, y0, x0 + 10, y0);
-      cross(b, c, x0 + 10, y0, x0 + 10, y0 + 10);
-      cross(e, c, x0, y0 + 10, x0 + 10, y0 + 10);
-      cross(a, e, x0, y0, x0, y0 + 10);
+      cross(a, b, x0, y0, x0 + res, y0);
+      cross(b, c, x0 + res, y0, x0 + res, y0 + res);
+      cross(e, c, x0, y0 + res, x0 + res, y0 + res);
+      cross(a, e, x0, y0, x0, y0 + res);
       const out = L % 10 === 0 ? major : minor;
       for (let q = 0; q + 3 < pts.length; q += 4) {
         out.push(pts[q], pts[q + 1], pts[q + 2], pts[q + 3]);
@@ -228,13 +250,98 @@ export function bathyCanvas(baseCells, voyCells) {
     }
   }
   ctx.putImageData(img, 0, 0);
-  // the layer's world box: west and north edges, size (10 m per pixel)
-  bathyCache = { layer, minor, major, majorLevel, box: { x: (i0 - MAP_I0) * 10, y: (j1 + 1) * 10, w: bw * 10, h: bh * 10 } };
-  return bathyCache;
+  // the layer's world box: west and north edges, size
+  return { layer, minor, major, majorLevel, res, box: { x: wx0, y: wy0 + bh * res, w: bw * res, h: bh * res } };
+}
+
+// ---- 試遊用「全域測定済み」: the whole sea as if every cell had been measured. The true depth is drawn for the
+// window on screen (10 m cells when zoomed in, coarser for the whole sea) — nothing is stored or saved.
+let fullCache = null;
+
+/** A box blur of radius k that ignores NaN cells (separable: rows, then columns). */
+function blurNaN(a, bw, bh, k) {
+  const pass = (src, w, h, stride, step) => {
+    // along one axis: `stride` between neighbours, `step` between lines
+    const out = new Float32Array(src.length);
+    const cnt = new Float32Array(src.length);
+    const lines = step === 1 ? h : w; // number of lines
+    const len = step === 1 ? w : h;
+    for (let l = 0; l < lines; l++) {
+      const base = step === 1 ? l * w : l;
+      let sum = 0;
+      let n = 0;
+      for (let q = 0; q < Math.min(len, k + 1); q++) {
+        const v = src[base + q * stride];
+        if (!Number.isNaN(v)) {
+          sum += v;
+          n++;
+        }
+      }
+      for (let q = 0; q < len; q++) {
+        out[base + q * stride] = n ? sum / n : NaN;
+        cnt[base + q * stride] = n;
+        const add = q + k + 1;
+        if (add < len) {
+          const v = src[base + add * stride];
+          if (!Number.isNaN(v)) {
+            sum += v;
+            n++;
+          }
+        }
+        const drop = q - k;
+        if (drop >= 0) {
+          const v = src[base + drop * stride];
+          if (!Number.isNaN(v)) {
+            sum -= v;
+            n--;
+          }
+        }
+      }
+    }
+    return out;
+  };
+  return pass(pass(a, bw, bh, 1, 1), bw, bh, bw, 0);
+}
+const FULL_RES = [10, 20, 30, 40, 60, 80];
+export function fullBathy(x0, y0, x1, y1) {
+  const w = x1 - x0;
+  const h = y1 - y0;
+  let res = FULL_RES.find((r) => (w / r) * (h / r) <= 260000) || 80;
+  const c = fullCache;
+  if (c && c.res === res && x0 >= c.box.x && x1 <= c.box.x + c.box.w && y0 >= c.box.y - c.box.h && y1 <= c.box.y) return c;
+  // the cached window may be finer than needed: keep it while it still covers the view
+  if (c && c.res < res && x0 >= c.box.x && x1 <= c.box.x + c.box.w && y0 >= c.box.y - c.box.h && y1 <= c.box.y) return c;
+  const block = res * 40;
+  const xs = Math.max(AREA.X0, Math.floor((x0 - block) / block) * block);
+  const ys = Math.max(0, Math.floor((y0 - block) / block) * block);
+  const xe = Math.min(AREA.X0 + AREA.W, Math.ceil((x1 + block) / block) * block);
+  const ye = Math.min(AREA.H, Math.ceil((y1 + block) / block) * block);
+  const bw = Math.max(1, Math.ceil((xe - xs) / res));
+  const bh = Math.max(1, Math.ceil((ye - ys) / res));
+  res = Math.max(res, 10);
+  const depth = new Float32Array(bw * bh);
+  for (let j = 0; j < bh; j++) {
+    for (let i = 0; i < bw; i++) {
+      const x = xs + i * res + res / 2;
+      const y = ys + j * res + res / 2;
+      depth[j * bw + i] = isLand(x, y) || !inBounds(x, y) ? NaN : Math.min(127.5, depthAt(x, y));
+    }
+  }
+  // coarse cells would alias the fine roughness of the rock into a moire: smooth them a little
+  if (res >= 20) depth.set(blurNaN(depth, bw, bh, 1));
+  // the local relief: this cell's depth against the mean of its surroundings (about 60 m round)
+  const k = Math.max(2, Math.round(60 / res));
+  const mean = blurNaN(depth, bw, bh, k);
+  const relief = new Float32Array(depth.length);
+  for (let n = 0; n < relief.length; n++) relief[n] = Number.isNaN(depth[n]) || Number.isNaN(mean[n]) ? 0 : mean[n] - depth[n];
+  fullCache = buildDepthLayer(depth, bw, bh, res, xs, ys, relief);
+  fullCache.res = res;
+  return fullCache;
 }
 
 /** Draw the own depth map (colour, contours, depth labels) with a world→screen transform. */
 function drawDepthMap(ctx, bathy, toPx, scale, W, H, { labels = true } = {}) {
+  const res = bathy.res || 10; // metres per cell of this layer
   const [ox, oy] = toPx(0, AREA.H); // the world origin on screen (for the contour paths)
   const [bx, by] = toPx(bathy.box.x, bathy.box.y);
   ctx.save();
@@ -280,13 +387,13 @@ function drawDepthMap(ctx, bathy, toPx, scale, W, H, { labels = true } = {}) {
     ctx.stroke();
   };
   // fine 2 m lines only when they are far enough apart to read
-  if (scale * 10 >= 1.4) {
+  if (scale * res >= 1.4) {
     ctx.strokeStyle = 'rgba(15,20,35,0.42)';
     strokeWorld(bathy.paths && bathy.paths.minor, bathy.minor, 0.8);
   }
   ctx.strokeStyle = 'rgba(8,10,22,0.85)';
-  strokeWorld(bathy.paths && bathy.paths.major, bathy.major, scale * 10 >= 1.4 ? 1.6 : 1);
-  if (labels && scale * 10 >= 0.8) {
+  strokeWorld(bathy.paths && bathy.paths.major, bathy.major, scale * res >= 1.4 ? 1.6 : 1);
+  if (labels && scale * res >= 0.8) {
     // depth numbers on the bold lines, spread out
     const placed = [];
     ctx.font = 'bold 10px sans-serif';
@@ -509,7 +616,7 @@ function drawLongline(ctx, line, toPx, label) {
 /**
  * Draw the chart at sea. opts: { big, dev, reports: [{r, label}], route: {points, live}, hint, line, lineLabel }
  */
-export function drawChart(canvas, staticMap, v, { big = false, span = null, dev = false, reports = [], route = null, hint = '', line = null, lineLabel = '', lines = null, bathy = null, saved = [], selected = null } = {}) {
+export function drawChart(canvas, staticMap, v, { big = false, span = null, dev = false, reports = [], route = null, hint = '', line = null, lineLabel = '', lines = null, bathy = null, saved = [], selected = null, fullMap = false } = {}) {
   if (!canvas.getClientRects().length) return; // not on screen (display:none): its size would read as 0
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const cssW = canvas.clientWidth || canvas.width;
@@ -530,6 +637,7 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
   const [ox, oy] = toPx(AREA.X0, AREA.H);
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(staticMap, ox, oy, AREA.W * scale, AREA.H * scale);
+  if (fullMap) bathy = fullBathy(cx - W / 2 / scale, cy - H / 2 / scale, cx + W / 2 / scale, cy + H / 2 / scale);
   if (bathy) drawDepthMap(ctx, bathy, toPx, scale, W, H);
 
   ctx.font = `${big ? 13 : 10}px sans-serif`;
@@ -720,7 +828,7 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
 }
 
 /** Port briefing chart: whole area, candidates, peers' observations and own operation spots. */
-export function drawBriefingChart(canvas, staticMap, { candidates = [], reports = [], boatModel = null, bathy = null, marks = [], selected = null }) {
+export function drawBriefingChart(canvas, staticMap, { candidates = [], reports = [], boatModel = null, bathy = null, marks = [], selected = null, fullMap = false }) {
   if (!canvas.getClientRects().length) return; // not on screen (display:none): its size would read as 0
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const cssW = canvas.clientWidth || canvas.width;
@@ -748,6 +856,7 @@ export function drawBriefingChart(canvas, staticMap, { candidates = [], reports 
   ctx.fillRect(0, 0, W, H);
   const [sx, sy] = toPx(AREA.X0, AREA.H);
   ctx.drawImage(staticMap, sx, sy, AREA.W * scale, AREA.H * scale);
+  if (fullMap) bathy = fullBathy(-ox / scale, AREA.H - (H - oy) / scale, (W - ox) / scale, AREA.H + oy / scale);
   if (bathy) drawDepthMap(ctx, bathy, toPx, scale, W, H, { labels: false });
   if (boatModel) drawRangeLimit(ctx, boatModel, toPx, W, true);
   ctx.font = '11px sans-serif';
