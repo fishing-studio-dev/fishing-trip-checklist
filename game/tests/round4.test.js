@@ -456,3 +456,16 @@ test('速さ：根魚の密度に深さを渡しても、渡さなくても同�
   });
   assert.ok(n > 30, `${n} samples`);
 });
+
+test('魚探の最大深度：どの魚探でも、海の底（最深およそ190m）が映る', () => {
+  const w = createWorld(77, 20, 9 * 3600);
+  for (const id of ['sounder_es1', 'sounder_es2', 'sounder_sv1']) {
+    const spec = EQUIPMENT[id].sounder;
+    for (const [x, y] of [[9000, 24000], [1500, 30000], [600, 18000]]) {
+      const col = pingColumn(w, x, y, spec, 3);
+      assert.ok(col.bottom < spec.maxRange, `${id} at ${x},${y}: ${col.bottom.toFixed(0)} m deep, range ${spec.maxRange} m`);
+      const i = Math.floor((col.bottomCenter + 0.5) / col.binSize);
+      assert.ok(col.bins[i] > 200, `${id}: the bottom shows at ${col.bottomCenter.toFixed(0)} m`);
+    }
+  }
+});

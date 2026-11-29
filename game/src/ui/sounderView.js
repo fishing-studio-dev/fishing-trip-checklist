@@ -26,8 +26,9 @@ export function createSounderView(canvas) {
   let range = 40;
   let img = null;
   let off = null;
-  function chooseRange(bottom) {
-    const want = Math.max(20, Math.min(100, Math.ceil((bottom + 8) / 10) * 10));
+  function chooseRange(bottom, cap = 100) {
+    // down to the deepest the sounder can see (the sea reaches about 200 m in the far trench)
+    const want = Math.max(20, Math.min(cap, Math.ceil((bottom + 8) / 10) * 10));
     if (want > range || want < range - 10) range = want; // hysteresis
     return range;
   }
@@ -52,7 +53,7 @@ export function createSounderView(canvas) {
       img = off.getContext('2d').createImageData(plotW, plotH);
     }
     const last = cols[cols.length - 1];
-    const r = chooseRange(last ? last.bottom : 30);
+    const r = chooseRange(last ? last.bottom : 30, last ? Math.round(last.bins.length * last.binSize) : 100);
     const data = img.data;
     data.fill(0);
     // normally the newest pings at the right edge; opts.fit squeezes the whole history in (examples)
