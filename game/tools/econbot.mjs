@@ -61,7 +61,8 @@ const PLAYS = {
   },
   negyo(v, endT) {
     V.setMethod(v, 'negyo');
-    const spots = STRUCTURES.filter((st) => inZone(v, st)).sort((a, b) => a.y - b.y);
+    // (the bot keeps to the first sea's structures: the 第4期 ones lie 9 km off and would only add fuel and driving time)
+    const spots = STRUCTURES.filter((st) => inZone(v, st) && !st.id.startsWith('s4-')).sort((a, b) => a.y - b.y);
     let k = 0;
     while (v.world.time < endT && spots.length) {
       const st = spots[k++ % spots.length];
@@ -115,6 +116,18 @@ const PLAYS = {
       if (!b) break;
       goto(v, b.c.x, b.c.y);
       if (!fishFor(v, 1200)) adv(v, 300);
+      if (V.roomKg(v) < 12) break;
+    }
+  },
+  otoshikomi(v, endT) {
+    // the bait school with 青物 under it (the best one in range), fished in half-hour turns
+    V.setMethod(v, 'otoshikomi');
+    while (v.world.time < endT) {
+      const blue = best(v, (s) => SPECIES_ROAM.includes(s.species) && s.follows);
+      const b = blue || best(v, (s) => s.species === 'iwashi');
+      if (!b) break;
+      goto(v, b.c.x, b.c.y);
+      if (!fishFor(v, 1800)) adv(v, 300);
       if (V.roomKg(v) < 12) break;
     }
   },
