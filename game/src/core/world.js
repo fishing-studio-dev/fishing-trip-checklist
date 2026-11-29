@@ -102,7 +102,7 @@ const smooth = (a, b, v) => {
 };
 
 /** The sun of the world's day (scenario worlds without one get the day's real sun). */
-function sunOf(world) {
+export function sunOf(world) {
   const c = world.cond;
   if (!c.sun) c.sun = dayTimes(c.day || 1);
   return c.sun;
@@ -254,7 +254,10 @@ export function schoolPose(school, t, world = null) {
   }
   const off = offBottomAt(school, t, world);
   const z = Math.max(school.hug ? 1 : 3, bottom - off);
-  return { x: c.x, y: c.y, z, bottom, off, zs: looseness(school, t, world) };
+  // 二枚潮 (第4期): in a hard stream the layers of a reef's アジ・イサキ part in two, one above the other
+  let split = 0;
+  if (school.holdTo && world && (school.species === 'aji' || school.species === 'isaki') && world.cond.tideAmp >= 0.25 && tidePhase(world.cond, t).running > 0.6) split = 2 * school.sigmaZ;
+  return { x: c.x, y: c.y, z, bottom, off, zs: looseness(school, t, world), split };
 }
 
 const NORMAL_MOOD = { id: 'usual', k: 1 };
@@ -315,6 +318,14 @@ export function schoolDensity(s, p, x, y, z) {
   }
   const sz = p.sz || s.sigmaZ * (p.zs || 1);
   const pz = s.hug ? Math.max(1, depthAt(x, y) - p.off) : p.z;
+  if (p.split) {
+    // two layers a little above and below the centre, half the fish in each
+    const d1 = (z - (pz - p.split)) / sz;
+    const d2 = (z - (pz + p.split)) / sz;
+    if (d1 * d1 > 9 && d2 * d2 > 9) return 0;
+    const g = Math.exp(-0.5 * dh2) * (Math.exp(-0.5 * d1 * d1) + Math.exp(-0.5 * d2 * d2));
+    return (0.5 * n / (SQRT2PI3 * sh * sh * sz)) * g;
+  }
   const dz = (z - pz) / sz;
   if (dz * dz > 9) return 0;
   return ((p.dm || 1) * n / (SQRT2PI3 * sh * sh * sz)) * Math.exp(-0.5 * (dh2 + dz * dz));

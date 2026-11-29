@@ -2,9 +2,10 @@
 // the beam footprint under the boat. Pings are taken by the simulation on a
 // fixed schedule whether or not the sounder panel is visible (A06).
 import { depthAt, bottomIsRocky } from './sea.js';
-import { schoolDensity, posesAt, schoolTotal } from './world.js';
+import { schoolDensity, posesAt, schoolTotal, sunOf } from './world.js';
+import { daylightAt, calendarOf } from './calendar.js';
 import { hashFloat, noise1 } from './rng.js';
-import { ECHO } from './data.js';
+import { ECHO, ECHO_WATER } from './data.js';
 
 export const HISTORY_COLS = 360; // 180 game seconds at 2 pings/s
 
@@ -97,6 +98,16 @@ export function pingColumn(world, x, y, spec, pingIndex) {
     }
   }
   const gainN = spec.gainK / 350;
+  // the water itself (第4期): plankton layer (DSL) that sinks by day and rises by night, a thin
+  // thermocline in summer and autumn, bubbles in rough weather, a second bottom echo in shallow water
+  const cond = world.cond;
+  const sun = sunOf(world);
+  const light = daylightAt({ rise: sun.sunrise, set: sun.sunset }, t);
+  const dslC = bottom >= 40 ? 18 + (Math.min(70, 0.7 * bottom) - 18) * light : null;
+  const season = calendarOf(cond.day || 1).season;
+  const thermoZ = bottom > 35 ? (season === 'summer' ? 22 : season === 'autumn' ? 30 : null) : null;
+  const rough = !!(cond.weather && cond.weather.rough);
+  const bubbleZ = rough ? 2.5 + 4.5 * Math.pow(hashFloat(pingIndex, 0, 13), 2) : 2.5; // streaks of bubbles under a pitching boat
   // clouds of small fish: density over the footprint, weighted by echo strength
   if (clouds.length) {
     for (let i = 0; i < nBins; i++) {
@@ -159,6 +170,10 @@ export function pingColumn(world, x, y, spec, pingIndex) {
     const z = (i + 0.5) * spec.binSize;
     let v = z < bTop ? fishV[i] : 0;
     if (v > maxFish) maxFish = v;
+    if (z < bTop) {
+      if (dslC != null) v = Math.max(v, ECHO_WATER.dsl * Math.exp(-0.5 * ((z - dslC) / 3) ** 2) * (0.55 + 0.25 * noise1(4242, z * 0.25 + t / 90) + 0.2 * hashFloat(pingIndex >> 1, i, 21)));
+      if (thermoZ != null) v = Math.max(v, ECHO_WATER.thermocline * Math.exp(-0.5 * ((z - thermoZ) / 0.35) ** 2));
+    }
     if (v > 0.05) {
       fishDepthSum += z * v;
       fishWeight += v;
@@ -168,8 +183,9 @@ export function pingColumn(world, x, y, spec, pingIndex) {
     const thick = rocky ? 2.4 : 1.3;
     if (z >= bottom && z < bottom + thick) v = 1;
     else if (z >= bottom + thick) v = Math.max(v, 0.75 * Math.exp(-(z - bottom - thick) / 2.5));
+    if (bottom < 30 && Math.abs(z - 2 * bottom) < thick) v = Math.max(v, ECHO_WATER.doubleBottom * (1 - Math.abs(z - 2 * bottom) / (thick * 1.3))); // the pulse bounces twice
     // surface clutter and speckle noise (deterministic per ping/bin; display texture only)
-    if (z < 2.5) v = Math.max(v, 0.35 * (1 - z / 2.5) * hashFloat(pingIndex, i, 7));
+    if (z < bubbleZ) v = Math.max(v, (rough ? ECHO_WATER.bubbles : 0.35) * (1 - z / bubbleZ) * hashFloat(pingIndex, i, 7));
     // sparse speckle: most cells stay dark, a few faint dots
     const n = hashFloat(pingIndex, i, 3);
     v = Math.max(v, spec.noise * Math.pow(n, 8) * 1.6);

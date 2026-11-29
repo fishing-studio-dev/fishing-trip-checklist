@@ -437,6 +437,14 @@ export const MOODS = [
 //   none:   never seen (アマダイ in their burrows).
 // ts: how strongly one fish returns the sound (target strength, relative).
 // サバ have no swim bladder and squid none at all: weak echoes for their numbers.
+// 水そのものの映り（第4期・本作設定）: strengths of what the sounder shows with no fish at all (0〜1).
+export const ECHO_WATER = {
+  dsl: 0.18, // the plankton layer (深海散乱層): deep by day (about 70% of the depth, at most 70 m), 18 m at night
+  thermocline: 0.1, // 水温躍層: a thin line at about 22 m in summer, 30 m in autumn
+  doubleBottom: 0.25, // 二重反射: in water under 30 m the bottom shows again at twice the depth
+  bubbles: 0.45, // 泡: in rough weather the surface clutter reaches down to 7 m
+};
+
 export const ECHO = {
   aji: { kind: 'school', ts: 1 },
   isaki: { kind: 'school', ts: 1 },

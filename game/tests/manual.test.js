@@ -22,6 +22,7 @@ test('every chapter renders without gaps, with the chapter list and the way to t
 test('the sounder chapter shows every echo example; the season chapter lists every fish', () => {
   const s = manualHtml('sounder');
   for (const ex of ECHO_EXAMPLES) assert.ok(s.includes(`data-echo="${ex.id}"`), ex.id);
+  assert.ok(ECHO_EXAMPLES.length >= 20, `${ECHO_EXAMPLES.length} echo examples`);
   const season = manualHtml('season');
   for (const sp of Object.keys(SEASONALITY)) if (!SPECIES[sp].bait) assert.ok(season.includes(SPECIES[sp].name), sp);
   assert.match(manualHtml('oyogase'), /まず一本釣りでアジを釣る/);

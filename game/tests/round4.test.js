@@ -317,3 +317,98 @@ test('落とし込み: bait standing as a column off the bottom hooks and brings
   assert.ok(column.baits > band.baits, `bait taken: column ${column.baits} vs band ${band.baits}`);
   assert.ok(column.buri >= Math.max(2, band.buri * 1.5), `ブリ: column ${column.buri} vs band ${band.buri}`);
 });
+
+// ---------------------------------------------------------------------------
+// Stage 4: the water itself and more echo patterns
+import { EQUIPMENT } from '../src/core/data.js';
+import { ECHO_EXAMPLES } from '../src/ui/echoExamples.js';
+import { TIDE_PERIOD } from '../src/core/data.js';
+
+const ES2 = EQUIPMENT.sounder_es2.sounder;
+const colAt = (x, y, t, { day = 3, conditions = {}, schools = [] } = {}) => {
+  const w = createWorld(1, day, t, { conditions: { tideAmp: 0, windSpeed: 0, waterTemp: 20, ...conditions }, schools });
+  return pingColumn(w, x, y, ES2, 4);
+};
+/** The strongest band (m) of faint echo between 5 m and the bottom, ignoring the bottom itself. */
+const bandCentre = (col) => {
+  let best = 0;
+  let at = null;
+  for (let i = 20; i < Math.floor(col.bottom / col.binSize) - 8; i++) {
+    let v = 0;
+    for (let k = -6; k <= 6; k++) v += col.bins[i + k];
+    if (v > best) {
+      best = v;
+      at = (i + 0.5) * col.binSize;
+    }
+  }
+  return { at, best };
+};
+
+test('魚探の例が25種ある（今の9種の2倍以上）', () => {
+  assert.ok(ECHO_EXAMPLES.length >= 20, `${ECHO_EXAMPLES.length} examples`);
+  assert.equal(new Set(ECHO_EXAMPLES.map((e) => e.id)).size, ECHO_EXAMPLES.length, 'unique ids');
+  for (const e of ECHO_EXAMPLES) assert.ok(e.title && e.text && e.at && Array.isArray(e.schools), e.id);
+});
+
+test('プランクトンの層（DSL）: deep by day, shallow by night, with no fish at all', () => {
+  const day = bandCentre(colAt(1100, 3500, 12 * 3600));
+  const night = bandCentre(colAt(1100, 3500, 23 * 3600));
+  assert.ok(day.at >= 40 && day.at <= 56, `day ${day.at} m`); // 0.7 x 65 m
+  assert.ok(night.at >= 12 && night.at <= 24, `night ${night.at} m`);
+  // a faint layer: well under a fish echo, and none in shallow water
+  assert.ok(day.best / 13 < 0.35 * 255, 'faint');
+  assert.ok(bandCentre(colAt(1100, 500, 12 * 3600)).best / 13 < 0.2 * 255, 'no plankton layer over 15 m');
+});
+
+test('二重反射: over shallow water the bottom shows again at twice the depth', () => {
+  const col = colAt(1100, 500, 9 * 3600);
+  const at = (z) => col.bins[Math.floor(z / col.binSize)];
+  const b2 = 2 * col.bottomCenter;
+  assert.ok(at(b2) > 40, `second bottom at ${b2} m: ${at(b2)}`);
+  assert.ok(at(b2 + 5) < at(b2) * 0.5 && at(b2 - 5) < at(b2) * 0.5, 'a thin line');
+  const deep = colAt(1155, 1700, 9 * 3600);
+  assert.ok(deep.bins[Math.floor((2 * deep.bottomCenter) / deep.binSize)] === undefined || deep.bins[Math.floor((2 * deep.bottomCenter) / deep.binSize)] < 60, 'none over deep water');
+});
+
+test('水温躍層: a thin line at 22 m in summer, none in spring; bubbles reach deeper in rough weather', () => {
+  const z22 = (col) => col.bins[Math.floor(22 / col.binSize)];
+  const summer = colAt(1100, 3500, 9 * 3600, { day: 20 });
+  const spring = colAt(1100, 3500, 9 * 3600, { day: 3 });
+  assert.ok(z22(summer) > z22(spring) + 8, `thermocline ${z22(summer)} vs ${z22(spring)}`);
+  const clutter = (col) => {
+    let n = 0;
+    for (let i = Math.floor(3 / col.binSize); i < Math.floor(7 / col.binSize); i++) n += col.bins[i];
+    return n;
+  };
+  let calm = 0;
+  let rough = 0;
+  for (let k = 0; k < 20; k++) {
+    const w1 = createWorld(1, 3, 9 * 3600, { conditions: { tideAmp: 0, windSpeed: 0, waterTemp: 20 }, schools: [] });
+    const w2 = createWorld(1, 3, 9 * 3600, { conditions: { tideAmp: 0, windSpeed: 0, waterTemp: 20, weather: { kind: 'rough', rough: true } }, schools: [] });
+    calm += clutter(pingColumn(w1, 1000, 900, ES2, k));
+    rough += clutter(pingColumn(w2, 1000, 900, ES2, k));
+  }
+  assert.ok(rough > calm * 1.5, `bubbles ${rough} vs ${calm}`);
+});
+
+test('二枚潮: in a hard stream a reef\'s アジ part into two layers; in slack water they do not', () => {
+  const school = (extra) => [{ id: 'A', species: 'aji', a: { x: 1100, y: 3500 }, counts: { s: 15, m: 50, l: 15 }, sigmaH: 26, sigmaZ: 1.6, fixedOffBottom: 14, activityOverride: 1, orbitR: 0, holdTo: { id: 'x', x: 1100, y: 3500, face: 0 }, ...extra }];
+  const hard = colAt(1100, 3500, 9 * 3600, { conditions: { tideAmp: 0.4, highWater: 9 * 3600 - TIDE_PERIOD / 4 }, schools: school() });
+  const slack = colAt(1100, 3500, 9 * 3600, { conditions: { tideAmp: 0.4, highWater: 9 * 3600 }, schools: school() });
+  const centreRows = (col) => {
+    // the number of separate dense runs between 35 and 60 m, on 1 m averages (the picture is grainy)
+    let runs = 0;
+    let inRun = false;
+    const n = Math.round(1 / col.binSize);
+    for (let i = Math.floor(35 / col.binSize); i + n < Math.floor(60 / col.binSize); i += n) {
+      let m = 0;
+      for (let k = 0; k < n; k++) m += col.bins[i + k];
+      const on = m / n > 140;
+      if (on && !inRun) runs++;
+      inRun = on;
+    }
+    return runs;
+  };
+  assert.ok(centreRows(hard) >= 2, `hard stream: ${centreRows(hard)} layers`);
+  assert.equal(centreRows(slack), 1, 'slack water: one layer');
+});

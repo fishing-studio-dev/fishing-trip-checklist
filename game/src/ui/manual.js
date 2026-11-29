@@ -112,8 +112,17 @@ function feedingTable() {
 
 /** The sounder pictures: a canvas per example, drawn after the manual opens (see drawManualFigures). */
 function echoGallery() {
-  return `<div class="echo-gallery">${ECHO_EXAMPLES.map((ex) => `<figure><canvas class="echo-ex" data-echo="${esc(ex.id)}" width="300" height="150"></canvas><figcaption><b>${esc(ex.title)}</b>${esc(ex.text)}</figcaption></figure>`).join('')}</div>
-  <p class="note">図はゲームの二周波魚探 ES-2 で、毎秒約1.5mで群れの上を通ったときのもの（右端が新しい）。小型魚探 ES-1 はビームが広く、細かい違いがつぶれて見えます。</p>`;
+  // the examples by kind, in the order they first appear
+  const groups = [];
+  for (const ex of ECHO_EXAMPLES) {
+    const name = ex.group || 'その他';
+    let g = groups.find((x) => x.name === name);
+    if (!g) groups.push((g = { name, list: [] }));
+    g.list.push(ex);
+  }
+  const fig = (ex) => `<figure><canvas class="echo-ex" data-echo="${esc(ex.id)}" width="300" height="150"></canvas><figcaption><b>${esc(ex.title)}</b>${esc(ex.text)}</figcaption></figure>`;
+  return `${groups.map((g) => `<h3>${esc(g.name)}</h3><div class="echo-gallery">${g.list.map(fig).join('')}</div>`).join('')}
+  <p class="note">図はゲームの二周波魚探 ES-2 で、毎秒約1.5mで群れの上を通ったときのもの（右端が新しい）。小型魚探 ES-1 はビームが広く、細かい違いがつぶれて見えます。実際の海では、同じ魚でも日・潮・時刻で違って見えます。</p>`;
 }
 
 const methodChapter = (id, what, where, steps, tips) => ({
@@ -158,7 +167,9 @@ export const MANUAL_CHAPTERS = [
     id: 'sounder',
     title: '魚探の読み方',
     body: () => `<p>魚探は船の真下を映し、右端が今、左へ行くほど過去です。いちばん下の太い帯が<b>海底</b>（岩は厚く、砂は薄く映る）。その上の色の塊が<b>魚の反応</b>で、青→緑→黄→赤の順に強くなります。</p>
-    <p>反応の<b>形・高さ・濃さ</b>で、何の魚かの見当がつきます（確実ではありません）。</p>${echoGallery()}`,
+    <p>反応の<b>形・高さ・濃さ</b>で、何の魚かの見当がつきます（確実ではありません）。</p>
+    <ul><li><b>魚がいなくても映るもの</b>：昼は深く夜は浅くなるプランクトンの層、夏〜秋の水温躍層の細い線、浅場の二重の底、時化の泡。魚の反応と間違えないこと（「水の映り」の図）。</li>
+    <li><b>ベイトの形</b>：底から立ち上がる柱は落とし込みでいちばん釣れる。表層の薄い帯や夜に散ったベイトは釣れにくい（「ベイトと青物」の図）。</li></ul>${echoGallery()}`,
   },
   {
     id: 'search',
