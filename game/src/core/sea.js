@@ -205,7 +205,8 @@ export function inBounds(x, y) {
 function gauss2(x, y, f) {
   const dx = x - f.x;
   const dy = y - f.y;
-  return Math.exp(-(dx * dx + dy * dy) / (f.r * f.r));
+  const q = (dx * dx + dy * dy) / (f.r * f.r);
+  return q > 9 ? 0 : Math.exp(-q); // beyond 3 radii the rise is under a thousandth of its height: skip the exp (the sea is large, most features are far)
 }
 
 function smoothstep(a, b, v) {

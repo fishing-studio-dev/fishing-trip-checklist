@@ -148,7 +148,7 @@ export function stepTrollOperation(op, ctx, dt) {
         if (speed < m.minTowSpeed) break;
         const lp = lurePosition(boat, op.gear, line);
         const depth = Math.min(line.lureDepth, Math.max(0.5, depthAt(lp.x, lp.y) - 1));
-        if (!poses) poses = posesAt(world);
+        if (!poses) poses = posesAt(world, world.time, { x: boat.x, y: boat.y, r: 400 });
         const d = densityAt(world, lp.x, lp.y, depth, poses, m.targets || 'sawara');
         if (d.total <= 0 || d.best == null) break;
         const act = activityAt(world, world.schools[d.best], t);

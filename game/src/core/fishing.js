@@ -331,7 +331,7 @@ export function stepOperation(op, ctx, dt) {
           break;
         }
         const sb = method.sabiki;
-        if (!poses) poses = posesAt(world);
+        if (!poses) poses = posesAt(world, world.time, { x: boat.x, y: boat.y, r: 120 });
         const d = densityAt(world, boat.x, boat.y, line.depth, poses, sb.species);
         line.sabikiT += dt;
         if (d.total > 0 && d.best != null) {
@@ -431,7 +431,7 @@ export function stepOperation(op, ctx, dt) {
             }
           }
         }
-        if (!poses) poses = posesAt(world);
+        if (!poses) poses = posesAt(world, world.time, { x: boat.x, y: boat.y, r: 120 });
         let anyFish = false;
         let allFull = true;
         let bolted = false;
@@ -563,7 +563,7 @@ export function stepOperation(op, ctx, dt) {
         }
         line.tana = line.depth;
         const h = line.hooks[0];
-        if (!poses) poses = posesAt(world);
+        if (!poses) poses = posesAt(world, world.time, { x: boat.x, y: boat.y, r: 120 });
         const d = jigDensity(world, poses, method, boat.x, boat.y, line.depth);
         if (d.total > 0 && d.best != null) {
           const act = activityAt(world, world.schools[d.best], t);

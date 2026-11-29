@@ -993,7 +993,7 @@ export const BOATS = {
     windage: 0.018, // heavier hull: the wind pushes it less
     fuelPerKm: 110,
     tradeIn: 180000,
-    range: { maxY: null, label: '沖の瀬まで（港から約4.5km）' },
+    range: { maxY: null, label: '沖の瀬まで、さらに海域のどこでも（七つ曽根まで全速で片道45分ほど）' },
     slots: [
       { id: 'helm_sounder', label: '操舵室（魚探・大型可）', accepts: ['sounder', 'sounder_l'] },
       { id: 'starboard_reel', label: '右舷 竿受け', accepts: ['reel'], rig: '右舷' },

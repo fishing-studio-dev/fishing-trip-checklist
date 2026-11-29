@@ -68,7 +68,7 @@ export function pingColumn(world, x, y, spec, pingIndex) {
     bTop = Math.min(bTop, depthAt(x + Math.cos(a) * rb, y + Math.sin(a) * rb));
   }
   const rocky = bottomIsRocky(x, y);
-  const poses = posesAt(world);
+  const poses = posesAt(world, world.time, { x, y, r: bottom * tanA + 40 });
   // schools that can be inside the beam at all, by how they show
   const clouds = [];
   const singles = [];
@@ -97,6 +97,20 @@ export function pingColumn(world, x, y, spec, pingIndex) {
       clouds.push({ s, p, ts: e.ts, chased });
     }
   }
+  // the seabed under the cone for the reef fish: the depth at the middle and at the cone's rim, between them by a straight line
+  let beamB = null;
+  const beamBottom = (k, z) => {
+    if (k === 0) return bottom;
+    if (!beamB) {
+      beamB = new Float64Array(7);
+      const R = bottom * tanA * 0.6;
+      for (let q = 1; q < 7; q++) {
+        const a = ((q - 1) * Math.PI) / 3;
+        beamB[q] = depthAt(x + Math.cos(a) * R, y + Math.sin(a) * R);
+      }
+    }
+    return bottom + (beamB[k] - bottom) * Math.min(1, z / bottom);
+  };
   const gainN = spec.gainK / 350;
   // the water itself (第4期): plankton layer (DSL) that sinks by day and rises by night, a thin
   // thermocline in summer and autumn, bubbles in rough weather, a second bottom echo in shallow water
@@ -123,8 +137,12 @@ export function pingColumn(world, x, y, spec, pingIndex) {
           px += Math.cos(a) * r;
           py += Math.sin(a) * r;
         }
+        let kb = -1; // the depth at this point of the beam, asked once for all the reef schools
         for (const c of clouds) {
-          let rho = schoolDensity(c.s, c.p, px, py, z) * c.ts;
+          // fish that hug the bottom (根魚) lie within a few metres of it: far above the shallowest bottom in the beam, nothing
+          if (c.s.hug && z < bTop - 14) continue;
+          if (c.s.hug && kb < 0) kb = beamBottom(k, z);
+          let rho = schoolDensity(c.s, c.p, px, py, z, kb) * c.ts;
           if (rho > 0 && c.chased) {
             const u = 0.5 * (noise1(c.s.noiseSeed + 17, px * 0.12 + t / 45) + 1);
             const w = 0.5 * (noise1(c.s.noiseSeed + 29, z * 0.6 + py * 0.1 - t / 70) + 1);

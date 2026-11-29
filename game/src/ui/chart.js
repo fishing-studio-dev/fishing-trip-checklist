@@ -64,22 +64,8 @@ function depthColor(d) {
   return a.map((v, i) => Math.round(v + (b[i] - v) * Math.pow(t, 0.8)));
 }
 
-export function buildStaticMap() {
-  const w = AREA.W / RES;
-  const h = AREA.H / RES;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d');
-  const img = ctx.createImageData(w, h);
-  const depths = new Float32Array(w * h);
-  for (let j = 0; j < h; j++) {
-    for (let i = 0; i < w; i++) {
-      const x = AREA.X0 + (i + 0.5) * RES;
-      const y = AREA.H - (j + 0.5) * RES;
-      depths[j * w + i] = isLand(x, y) ? -1 : baseDepthAt(x, y); // the printed chart: small structures are not on it
-    }
-  }
+/** The printed chart's picture of a depth grid (land, shading, 10 m lines, shore) as image data. */
+function paintStatic(depths, w, h, img) {
   for (let j = 0; j < h; j++) {
     for (let i = 0; i < w; i++) {
       const d = depths[j * w + i];
@@ -100,8 +86,61 @@ export function buildStaticMap() {
       img.data[k + 3] = 255;
     }
   }
+}
+
+export function buildStaticMap() {
+  const w = AREA.W / RES;
+  const h = AREA.H / RES;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(w, h);
+  const depths = new Float32Array(w * h);
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const x = AREA.X0 + (i + 0.5) * RES;
+      const y = AREA.H - (j + 0.5) * RES;
+      depths[j * w + i] = isLand(x, y) ? -1 : baseDepthAt(x, y); // the printed chart: small structures are not on it
+    }
+  }
+  paintStatic(depths, w, h, img);
   ctx.putImageData(img, 0, 0);
   return c;
+}
+
+// The printed chart close up: the whole-sea picture has 40 m cells, which show as blocks in the small chart
+// (1.3 km round the boat). Near the boat the same picture is drawn again with 10 m cells and kept until the boat
+// leaves the window. { canvas, x0, y1, w, h } (world west edge, north edge, size in metres)
+let staticNear = null;
+function nearStatic(cx, cy, halfW) {
+  const NEAR_RES = halfW <= 2000 ? 10 : 20; // finer when closer in; a whole-sea view stays on the 40 m picture
+  const n = staticNear;
+  if (n && n.res === NEAR_RES && Math.abs(cx - n.cx) < n.keep && Math.abs(cy - n.cy) < n.keep) return n;
+  const half = Math.max(halfW * 2, 600); // a window twice the view, so it lasts a few minutes of sailing
+  const x0 = Math.max(AREA.X0, Math.floor((cx - half) / 100) * 100);
+  const x1 = Math.min(AREA.X0 + AREA.W, Math.ceil((cx + half) / 100) * 100);
+  const y0 = Math.max(0, Math.floor((cy - half) / 100) * 100);
+  const y1 = Math.min(AREA.H, Math.ceil((cy + half) / 100) * 100);
+  const w = Math.max(1, Math.round((x1 - x0) / NEAR_RES));
+  const h = Math.max(1, Math.round((y1 - y0) / NEAR_RES));
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(w, h);
+  const depths = new Float32Array(w * h);
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const x = x0 + (i + 0.5) * NEAR_RES;
+      const y = y1 - (j + 0.5) * NEAR_RES;
+      depths[j * w + i] = isLand(x, y) ? -1 : baseDepthAt(x, y);
+    }
+  }
+  paintStatic(depths, w, h, img);
+  ctx.putImageData(img, 0, 0);
+  staticNear = { canvas: c, res: NEAR_RES, x0, y1, w: x1 - x0, h: y1 - y0, cx, cy, keep: Math.max(100, half - halfW - 100) };
+  return staticNear;
 }
 
 // ---- the own depth map (デプスマッピング), shown like a plotter's own-chart
@@ -637,6 +676,12 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
   const [ox, oy] = toPx(AREA.X0, AREA.H);
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(staticMap, ox, oy, AREA.W * scale, AREA.H * scale);
+  if (scale * RES > 1.5 && W / 2 / scale <= 4500) {
+    // zoomed in: the 40 m cells would show as blocks — draw the part round the boat again, finer
+    const nr = nearStatic(cx, cy, W / 2 / scale);
+    const [nx, ny] = toPx(nr.x0, nr.y1);
+    ctx.drawImage(nr.canvas, nx, ny, nr.w * scale, nr.h * scale);
+  }
   if (fullMap) bathy = fullBathy(cx - W / 2 / scale, cy - H / 2 / scale, cx + W / 2 / scale, cy + H / 2 / scale);
   if (bathy) drawDepthMap(ctx, bathy, toPx, scale, W, H);
 

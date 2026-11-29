@@ -205,7 +205,8 @@ export function schoolPose(school, t, world = null) {
   const c = schoolCenter(school, t);
   let memo = BOTTOM_AT.get(school);
   if (!memo) BOTTOM_AT.set(school, (memo = { x: NaN, y: NaN, b: 0 }));
-  if (memo.x !== c.x || memo.y !== c.y) {
+  // (a school that moved less than 1.5 m keeps the depth it had: a slow school asks the seabed only now and then)
+  if (!(Math.abs(memo.x - c.x) < 1.5 && Math.abs(memo.y - c.y) < 1.5)) {
     memo.x = c.x;
     memo.y = c.y;
     memo.b = depthAt(c.x, c.y);
@@ -300,7 +301,7 @@ export function activityAt(world, school, t) {
 }
 
 /** Density (fish / m^3) of one school at (x, y, z) given its pose p (0 beyond 3 sigma). */
-export function schoolDensity(s, p, x, y, z) {
+export function schoolDensity(s, p, x, y, z, bottom = -1) {
   const n = schoolTotal(s);
   if (n <= 0) return 0;
   const dx = x - p.x;
@@ -317,7 +318,7 @@ export function schoolDensity(s, p, x, y, z) {
     return (n / (2 * Math.PI * sh * sh * height)) * Math.exp(-0.5 * (dh2 + dz * dz));
   }
   const sz = p.sz || s.sigmaZ * (p.zs || 1);
-  const pz = s.hug ? Math.max(1, depthAt(x, y) - p.off) : p.z;
+  const pz = s.hug ? Math.max(1, (bottom >= 0 ? bottom : depthAt(x, y)) - p.off) : p.z; // (`bottom`: the caller already knows the depth here)
   if (p.split) {
     // two layers a little above and below the centre, half the fish in each
     const d1 = (z - (pz - p.split)) / sz;
@@ -342,13 +343,15 @@ export function densityAt(world, x, y, z, poses, species = null) {
   let best = null;
   let bestRho = 0;
   const many = Array.isArray(species);
+  let bottom = -1; // the depth here, asked once for all the reef schools
   for (let i = 0; i < world.schools.length; i++) {
     const s = world.schools[i];
     if (species && (many ? !species.includes(s.species) : s.species !== species)) continue;
     // the instruments (no species asked) never see アマダイ in their burrows
     if (!species && SPECIES[s.species].habit === 'burrow') continue;
     const p = poses ? poses[i] : schoolPose(s, world.time, world);
-    const rho = schoolDensity(s, p, x, y, z);
+    if (s.hug && bottom < 0) bottom = depthAt(x, y);
+    const rho = schoolDensity(s, p, x, y, z, bottom);
     if (rho <= 0) continue;
     total += rho;
     if (rho > bestRho) {
@@ -375,8 +378,18 @@ export function echoDensityAt(world, x, y, z, poses) {
   return total;
 }
 
-export function posesAt(world, t = world.time) {
-  return world.schools.map((s) => schoolPose(s, t, world));
+/**
+ * The poses of every school. With `near` ({x, y, r}) only the schools that can reach within r metres of that
+ * point are posed in full; the others get a stub that still has its true x, y (so a horizontal cull keeps
+ * working) but no depth. For callers that look at one spot — the sounder, the hooks — which is most of them.
+ */
+export function posesAt(world, t = world.time, near = null) {
+  if (!near) return world.schools.map((s) => schoolPose(s, t, world));
+  return world.schools.map((s) => {
+    const c = schoolCenter(s, t);
+    if (Math.hypot(c.x - near.x, c.y - near.y) > near.r + 6 * s.sigmaH + 60) return { x: c.x, y: c.y, z: 0, bottom: 0, stub: true };
+    return schoolPose(s, t, world);
+  });
 }
 
 /** Remove one fish from a school (reservation). Picks size by remaining counts. */

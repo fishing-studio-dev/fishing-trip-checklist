@@ -895,8 +895,13 @@ document.addEventListener('keydown', (e) => {
       break;
     case '[':
     case ']':
+    case '「':
+    case '」':
+    case 'q':
+    case 'e':
+      // 棚を1m浅く／深く: [ ] (「」 with a Japanese IME on) or Q E
       if (app.voyage && app.screen === 'sea') {
-        tanaCmd('tanaStep', { dataset: { d: k === ']' ? '1' : '-1' } });
+        tanaCmd('tanaStep', { dataset: { d: k === ']' || k === '」' || k === 'e' ? '1' : '-1' } });
         updateHudStatic();
       }
       break;
@@ -2079,7 +2084,10 @@ function tanaCmd(act, b) {
   }
   const d = Number(b.dataset.d);
   if (pref.mode === 'auto') {
-    toast('今は自動です。「底から」か「上から」を選ぶと、1mずつ変えられます');
+    // from the automatic tana: start fixing it from where the line is now (上から), then 1 m up or down
+    const now = line && line.tana != null ? line.tana : depthNow * 0.5;
+    const p2 = setTanaPref(v, id, { mode: 'top', value: Math.round(now) + d });
+    toast(`棚：上から ${p2.value.toFixed(0)}m に固定しました（自動に戻すには「自動」）`);
     return;
   }
   const [lo, hi] = TANA_RANGE[pref.mode];

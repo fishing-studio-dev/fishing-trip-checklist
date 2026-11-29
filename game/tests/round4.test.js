@@ -412,3 +412,47 @@ test('二枚潮: in a hard stream a reef\'s アジ part into two layers; in slac
   assert.ok(centreRows(hard) >= 2, `hard stream: ${centreRows(hard)} layers`);
   assert.equal(centreRows(slack), 1, 'slack water: one layer');
 });
+
+// ---------------------------------------------------------------------------
+// 軽くした処理が、軽くする前と同じ答えを返すこと
+import { posesAt, densityAt, schoolDensity } from '../src/core/world.js';
+
+test('速さ：近くだけ描く姿勢（posesAt near）は、全部描いたときと同じ密度を返す。遠い群れは深さなしの札になる', () => {
+  let compared = 0;
+  let stubs = 0;
+  for (const d of [3, 20, 41]) {
+    const w = createWorld(77, d, 9 * 3600);
+    const spots = [[2000, 2250], [1500, 1700], [650, 1350], [-2600, 7200], [1500, 26000]];
+    for (const [x, y] of spots) {
+      const full = posesAt(w);
+      const near = posesAt(w, w.time, { x, y, r: 120 });
+      stubs += near.filter((p) => p.stub).length;
+      for (let k = 0; k < 6; k++) {
+        const bottom = depthAt(x, y);
+        const z = Math.max(1, bottom - 0.5 - k * (bottom / 6));
+        const a = densityAt(w, x, y, z, full);
+        const b = densityAt(w, x, y, z, near);
+        assert.ok(Math.abs(a.total - b.total) <= 1e-12 + 1e-9 * a.total, `${d} ${x},${y} z${z.toFixed(1)}: ${a.total} vs ${b.total}`);
+        assert.equal(a.best, b.best);
+        compared++;
+      }
+    }
+  }
+  assert.ok(compared >= 90 && stubs > 200, `${compared} compared, ${stubs} far schools stubbed`);
+});
+
+test('速さ：根魚の密度に深さを渡しても、渡さなくても同じ', () => {
+  const w = createWorld(77, 20, 9 * 3600);
+  const poses = posesAt(w);
+  let n = 0;
+  w.schools.forEach((s, i) => {
+    if (!s.hug) return;
+    const p = poses[i];
+    const bottom = depthAt(p.x, p.y);
+    for (const z of [bottom - 3, bottom - 1, bottom - 0.4]) {
+      assert.equal(schoolDensity(s, p, p.x, p.y, z), schoolDensity(s, p, p.x, p.y, z, bottom));
+      n++;
+    }
+  });
+  assert.ok(n > 30, `${n} samples`);
+});

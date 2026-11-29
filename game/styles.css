@@ -507,7 +507,7 @@ table.market td.down { color: #7fd3ff; }
 .tana-row:first-child .tana-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tana-row:first-child .tana-btn { flex: 0 0 auto; }
 @media (min-width: 901px) and (min-height: 521px) {
-  #hud.op-mode:not(.phone-land):not(.phone-port) .hud-sounder canvas { height: clamp(210px, 34vh, 360px); }
+  #hud.op-mode:not(.phone-land):not(.phone-port) .hud-sounder canvas { height: clamp(140px, calc(100vh - 480px), 360px); }
 }
 @media (min-width: 1500px) and (min-height: 860px) {
   .hud-chart { width: 336px; }
@@ -518,7 +518,12 @@ table.market td.down { color: #7fd3ff; }
   .hud-sonar canvas { width: 320px; height: 320px; }
   .hud-op { width: 336px; font-size: 14px; }
   #hud.op-mode .hud-sounder, #hud.op-mode .hud-op { width: 440px; }
-  #hud.op-mode:not(.phone-land):not(.phone-port) .hud-sounder canvas { width: 424px; height: clamp(300px, 38vh, 440px); }
+  #hud.op-mode:not(.phone-land):not(.phone-port) .hud-sounder canvas { width: 424px; height: clamp(300px, calc(100vh - 500px), 440px); }
   .hud-msgs { width: min(560px, calc(100% - 16px)); }
   .msg { font-size: 14px; }
 }
+
+/* 棚の行 is the first thing in the operation panel (it used to sit below the numbers and scroll out of sight in a short window) */
+#opPanel { display: flex; flex-direction: column; }
+#opPanel > * { flex: 0 0 auto; }
+#tanaBox { order: -1; margin: 0 0 6px; padding: 0 0 4px; border-top: 0; border-bottom: 1px solid rgba(255, 255, 255, 0.14); }
