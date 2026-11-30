@@ -375,6 +375,12 @@ export function densityAt(world, x, y, z, poses, species = null) {
     if (species && (many ? !species.includes(s.species) : s.species !== species)) continue;
     // the instruments (no species asked) never see アマダイ in their burrows
     if (!species && SPECIES[s.species].habit === 'burrow') continue;
+    if (poses && poses[i].stub) continue; // out of reach (see posesAt)
+    const rc = reachOf(s);
+    const lim = rc.R + 6 * s.sigmaH;
+    const ex = x - rc.mx;
+    const ey = y - rc.my;
+    if (ex * ex + ey * ey > lim * lim) continue;
     const p = poses ? poses[i] : schoolPose(s, world.time, world);
     if (s.hug && bottom < 0) bottom = depthAt(x, y);
     const rho = schoolDensity(s, p, x, y, z, bottom);
@@ -398,8 +404,52 @@ export function echoDensityAt(world, x, y, z, poses) {
     const s = world.schools[i];
     const e = ECHO[s.species];
     if (e && e.kind === 'none') continue;
+    if (poses && poses[i].stub) continue; // a school the caller already knows is out of reach
+    // far from this point: no density (a school never leaves its disc, and its spread is at most 2 x 3 sigma)
+    const rc = reachOf(s);
+    const lim = rc.R + 6 * s.sigmaH;
+    const ex = x - rc.mx;
+    const ey = y - rc.my;
+    if (ex * ex + ey * ey > lim * lim) continue;
     const rho = schoolDensity(s, poses ? poses[i] : schoolPose(s, world.time, world), x, y, z);
     if (rho > 0) total += rho * (e ? e.ts : 1);
+  }
+  return total;
+}
+
+/**
+ * The schools that can show on a sounder along a line from (x0, y0) to (x1, y1) (a sonar beam, a side-view strip): those
+ * posed in full (see posesAt) whose spread reaches the line. Each is {s, p, ts}: the school, its pose and how loudly it echoes.
+ * A school's density is zero beyond 3 sigma (at most 2 x for a loose one), so the others cannot show anywhere on the line.
+ */
+export function echoCandidatesAlong(world, poses, x0, y0, x1, y1) {
+  const out = [];
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const len2 = dx * dx + dy * dy || 1;
+  for (let i = 0; i < world.schools.length; i++) {
+    const p = poses[i];
+    if (p.stub) continue;
+    const s = world.schools[i];
+    const e = ECHO[s.species];
+    if (e && e.kind === 'none') continue;
+    const u = Math.max(0, Math.min(1, ((p.x - x0) * dx + (p.y - y0) * dy) / len2));
+    const cx = x0 + u * dx - p.x;
+    const cy = y0 + u * dy - p.y;
+    const lim = 6 * s.sigmaH + 1;
+    if (cx * cx + cy * cy > lim * lim) continue;
+    out.push({ s, p, ts: e ? e.ts : 1 });
+  }
+  return out;
+}
+
+/** The sum of echoes at (x, y, z) from the schools of echoCandidatesAlong (what echoDensityAt gives for them). */
+export function echoDensityFrom(cands, x, y, z, bottom = -1) {
+  let total = 0;
+  for (let i = 0; i < cands.length; i++) {
+    const c = cands[i];
+    const rho = schoolDensity(c.s, c.p, x, y, z, bottom); // (bottom: the caller knows the depth here; the fish that hug it need it)
+    if (rho > 0) total += rho * c.ts;
   }
   return total;
 }
@@ -411,7 +461,7 @@ export function echoDensityAt(world, x, y, z, poses) {
  */
 export function posesAt(world, t = world.time, near = null) {
   if (!near) return world.schools.map((s) => schoolPose(s, t, world));
-  return world.schools.map((s) => {
+  return world.schools.map((s, i) => {
     // a school never leaves the disc around the middle of its day's path (its drift, its circling and its swing between the faces),
     // so the far ones are told apart without working out where they are now
     const rc = reachOf(s);
@@ -419,8 +469,20 @@ export function posesAt(world, t = world.time, near = null) {
     const dx = rc.mx - near.x;
     const dy = rc.my - near.y;
     if (dx * dx + dy * dy > lim * lim) return rc.stub;
-    return schoolPose(s, t, world);
+    return cachedPose(world, s, t, i);
   });
+}
+
+// A school's pose is a pure function of (school, time): the sounder, the side view, the sonar and the hooks all ask for the
+// same schools at the same step, so a pose is worked out once per step and handed out again.
+const POSE_CACHE = new WeakMap();
+function cachedPose(world, s, t, i) {
+  let c = POSE_CACHE.get(world);
+  if (!c || c.t !== t || c.poses.length !== world.schools.length) {
+    c = { t, poses: new Array(world.schools.length).fill(null) };
+    POSE_CACHE.set(world, c);
+  }
+  return c.poses[i] || (c.poses[i] = schoolPose(s, t, world));
 }
 
 // The disc a school stays in: the middle of its path (a to b), widened by half the path, its circling and its face swing.

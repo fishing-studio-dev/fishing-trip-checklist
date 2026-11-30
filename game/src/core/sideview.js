@@ -4,7 +4,7 @@
 // fish close over the bottom show as bright points. The same samples feed the
 // depth map.
 import { depthAt, bottomIsRocky } from './sea.js';
-import { echoDensityAt, posesAt } from './world.js';
+import { echoCandidatesAlong, echoDensityFrom, posesAt } from './world.js';
 import { hashFloat } from './rng.js';
 
 /** World position of a point on a stored side-view line (offset < 0 = port). */
@@ -22,7 +22,9 @@ export function sideColumn(world, x, y, heading, spec, pingIndex) {
   const vals = new Uint8Array(n);
   const depths = new Array(n);
   const offsets = new Array(n);
-  let poses = null;
+  // only the schools the strip can touch are summed (the strip lies within R of the boat)
+  const poses = posesAt(world, world.time, { x, y, r: R + 40 });
+  const cands = echoCandidatesAlong(world, poses, x - rx * R, y - ry * R, x + rx * R, y + ry * R);
   let prev = null;
   for (let k = 0; k < n; k++) {
     const o = -R + k * step; // negative = port
@@ -36,8 +38,7 @@ export function sideColumn(world, x, y, heading, spec, pingIndex) {
     let v = 0.22 + (bottomIsRocky(px, py) ? 0.28 : 0) + Math.max(-0.2, Math.min(0.45, outward * 0.35));
     v *= 0.85 + 0.3 * hashFloat(pingIndex, k, 17);
     // fish just over the bottom (rockfish, schools near the bottom)
-    if (!poses) poses = posesAt(world);
-    const rho = echoDensityAt(world, px, py, Math.max(1, d - 2), poses);
+    const rho = cands.length ? echoDensityFrom(cands, px, py, Math.max(1, d - 2), d) : 0;
     if (rho > 0) v = Math.max(v, Math.min(1, 0.55 + (1 - Math.exp(-rho * spec.gainK)) * 0.9));
     vals[k] = Math.max(0, Math.min(255, Math.round(v * 255)));
     prev = d;

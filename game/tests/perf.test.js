@@ -98,3 +98,84 @@ test('岸：操業中に岸へ流されたら、20秒たつと「仕掛けを上
   assert.ok(v.boat.grounded || v.boat.shoreNear, 'drifted onto the shore');
   assert.ok(v.messages.some((m) => /岸に流されています/.test(m.text)), v.messages.map((m) => m.text).join(' / '));
 });
+
+// ---- ソナー・サイドビューの計算を軽くしたあとも、同じ答え ----
+import { echoDensityAt, echoCandidatesAlong, echoDensityFrom } from '../src/core/world.js';
+import { depthAt } from '../src/core/sea.js';
+
+test('ソナー・サイドビュー：ビームや帯に触れる群れだけを足しても、全部の群れを足したときと同じ値', () => {
+  for (const day of [20, 38, 52]) {
+    const w = createWorld(77, day, 8 * 3600);
+    const full = posesAt(w);
+    for (const [bx, by] of [[2000, 26500], [2000, 2250], [-5000, 27700], [5600, 18800], [-5600, 12400]]) {
+      const near = posesAt(w, w.time, { x: bx, y: by, r: 640 });
+      let checked = 0;
+      let nonzero = 0;
+      for (let a = 0; a < 72; a += 3) {
+        const ang = (a / 72) * Math.PI * 2;
+        const sx = Math.sin(ang);
+        const sy = Math.cos(ang);
+        const cands = echoCandidatesAlong(w, near, bx, by, bx + sx * 600, by + sy * 600);
+        for (let k = 0; k < 40; k += 3) {
+          const r = ((k + 0.5) / 40) * 600;
+          const x = bx + sx * r;
+          const y = by + sy * r;
+          const bottom = depthAt(x, y);
+          for (const f of [0.25, 0.55, 0.85]) {
+            const z = Math.max(1.5, bottom * f);
+            const a1 = echoDensityAt(w, x, y, z, full);
+            const a2 = echoDensityFrom(cands, x, y, z);
+            assert.ok(Math.abs(a1 - a2) <= 1e-12 * Math.max(1, a1), `day ${day} (${bx},${by}) beam ${a} bin ${k}: ${a1} vs ${a2}`);
+            checked++;
+            if (a1 > 0) nonzero++;
+          }
+        }
+      }
+      assert.ok(checked > 500);
+      void nonzero;
+    }
+  }
+});
+
+test('ソナー・サイドビュー：魚のいる場所では、実際に反応が出る（軽くしたあとも空にならない）', () => {
+  let any = 0;
+  for (const day of [20, 38]) {
+    const w = createWorld(77, day, 8 * 3600);
+    for (const s of w.schools) {
+      if (s.species !== 'aji' && s.species !== 'madai') continue;
+      const p = schoolPose(s, w.time, w);
+      const near = posesAt(w, w.time, { x: p.x, y: p.y, r: 100 });
+      const cands = echoCandidatesAlong(w, near, p.x - 50, p.y, p.x + 50, p.y);
+      if (echoDensityFrom(cands, p.x, p.y, p.z) > 0) any++;
+    }
+  }
+  assert.ok(any > 0);
+});
+
+// ---- 1フレームの計算の持ち時間 ----
+import { simHash } from './helpers.js';
+
+test('持ち時間：途中でやめても残りは持ち越され、続きをやると、いっぺんにやったときと同じ結果になる', () => {
+  const make = () => {
+    const p = createProfile({ worldSeed: 77, now: NOW });
+    p.day = 19;
+    const dep = markDeparture(p, NOW);
+    const v = createVoyage(dep, {});
+    advanceVoyage(v, 5);
+    return v;
+  };
+  const a = make();
+  advanceVoyage(a, 60);
+  const b = make();
+  let carry = 0;
+  let calls = 0;
+  let first = true;
+  while (calls < 1000) {
+    calls++;
+    carry = advanceVoyage(b, first ? 60 : 0, carry, Infinity, () => true); // asked every 4 steps: ends after 4 steps
+    first = false;
+    if (carry < 0.1 - 1e-9) break;
+  }
+  assert.ok(calls > 100, `${calls} calls of 4 steps`);
+  assert.equal(simHash(b), simHash(a), 'the same sea after the same game time');
+});

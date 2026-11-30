@@ -216,15 +216,19 @@ export function roomKg(v) {
 /**
  * Advance by an arbitrary amount of game time using fixed steps. The leftover
  * (< one step, or anything beyond maxSteps) is returned as carry so no game
+
  * time is ever lost; the UI passes a per-frame maxSteps to stay responsive.
+ * `stop` (optional) is asked every few steps and may end the call early (a time budget in the UI): the rest stays in the
+ * carry. It decides only how many steps are done in this call, never what a step does, so the sea stays a function of game time.
  */
-export function advanceVoyage(v, gameSeconds, carry = 0, maxSteps = Infinity) {
+export function advanceVoyage(v, gameSeconds, carry = 0, maxSteps = Infinity, stop = null) {
   let acc = carry + gameSeconds;
   let steps = 0;
   while (acc >= SIM.STEP - 1e-9 && steps < maxSteps) {
     stepVoyage(v);
     acc -= SIM.STEP;
     steps++;
+    if (stop && (steps & 3) === 0 && stop()) break;
   }
   return Math.max(0, acc);
 }

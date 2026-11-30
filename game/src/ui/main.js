@@ -2486,7 +2486,11 @@ function frame(now) {
     if (!app.paused && $('modal').hidden) {
       const sit = v.autopilot ? 'auto' : isOperating(v) ? 'operate' : 'sail';
       const scale = TIME.SCALE[sit] * TIME.USER_MULT[app.speedIdx];
-      app.carry = advanceVoyage(v, realDt * scale, app.carry, SIM.MAX_STEPS_PER_ADVANCE);
+      // the simulation gets a slice of each frame (11 ms; 22 ms at 30 fps): on a slow phone at a high speed the game then runs a
+      // little slower than the clock instead of freezing the screen. What is not done stays owed, but never more than a few frames' worth.
+      const budgetEnd = performance.now() + (minFrameMs > 20 ? 22 : 11);
+      app.carry = advanceVoyage(v, realDt * scale, app.carry, SIM.MAX_STEPS_PER_ADVANCE, () => performance.now() > budgetEnd);
+      app.carry = Math.min(app.carry, Math.max(1, realDt * scale * 4));
     }
     const n = consumeEvents(v);
     if (n) newLandings = [n];

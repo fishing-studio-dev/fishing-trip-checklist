@@ -5,7 +5,7 @@
 // column, and hard returns where a small structure stands up off the bottom.
 // It shows where something is — never what species it is.
 import { depthAt, baseDepthAt } from './sea.js';
-import { echoDensityAt, posesAt } from './world.js';
+import { echoCandidatesAlong, echoDensityFrom, posesAt } from './world.js';
 
 export const SONAR_BEAMS = 72; // 5° each
 export const SONAR_BINS = 40;
@@ -21,7 +21,9 @@ export function stepSonar(sonar, world, boat) {
   const ang = boat.heading + rel;
   const sx = Math.sin(ang);
   const sy = Math.cos(ang);
-  const poses = posesAt(world);
+  // only the schools within the sonar's reach are posed, and of those only the ones the beam can touch are summed
+  const poses = posesAt(world, world.time, { x: boat.x, y: boat.y, r: sonar.range + 30 });
+  const cands = echoCandidatesAlong(world, poses, boat.x, boat.y, boat.x + sx * sonar.range, boat.y + sy * sonar.range);
   for (let k = 0; k < SONAR_BINS; k++) {
     const r = ((k + 0.5) / SONAR_BINS) * sonar.range;
     const x = boat.x + sx * r;
@@ -29,7 +31,7 @@ export function stepSonar(sonar, world, boat) {
     const bottom = depthAt(x, y);
     // the water column at three depths
     let rho = 0;
-    for (const f of [0.25, 0.55, 0.85]) rho += echoDensityAt(world, x, y, Math.max(1.5, bottom * f), poses);
+    if (cands.length) for (const f of [0.25, 0.55, 0.85]) rho += echoDensityFrom(cands, x, y, Math.max(1.5, bottom * f), bottom);
     let v = 1 - Math.exp(-(rho / 3) * sonar.gain);
     // hard return from a structure standing up off the bottom
     const relief = baseDepthAt(x, y) - bottom;
