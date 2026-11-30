@@ -3,7 +3,7 @@
 // out before leaving; サワラ come in waves while the water is warm enough.
 // Days covered by SEASON_SCRIPT use scripted fish; later days are procedural.
 // Everything is a pure function of (worldSeed, day) — no stored world state.
-import { SEASON_SCRIPT, SPECIES, MOODS } from './data.js';
+import { SEASON_SCRIPT, SPECIES, MOODS, OFFSHORE } from './data.js';
 import { hashFloat, hashString } from './rng.js';
 import { makeDayConditions, STRUCTURES, FEATURES, BANKS, areaNameAt, depthAt, nanatsuXY } from './sea.js';
 import { abundanceOf, bigShareOf } from './almanac.js';
@@ -926,4 +926,23 @@ export function dayPlan(seed, d) {
 /** The fish added in the second round (本作設定). */
 function secondRound(seed, d) {
   return [...isakiSchools(seed, d), ...masabaSchools(seed, d), ...shiiraSchools(seed, d), ...yokowaSchools(seed, d), ...amadaiSchools(seed, d)];
+}
+
+/**
+ * 沖の当たり外れ（本作設定）: which ground is better today — the far grounds (沖が当たる), the near sea
+ * (近海が当たる) or neither (並) — and by how much each is multiplied. A pure function of the day's
+ * conditions (the seed, the day and the wind): it is in the world, never on a label.
+ */
+export function zoneLuck(cond) {
+  let r = hashFloat(cond.seed || 0, cond.day || 0, 9101);
+  let mode = OFFSHORE.modes[OFFSHORE.modes.length - 1];
+  for (const m of OFFSHORE.modes) {
+    r -= m.p;
+    if (r < 0) {
+      mode = m;
+      break;
+    }
+  }
+  const rough = (cond.windSpeed || 0) >= OFFSHORE.windMin;
+  return { mode: mode.id, near: mode.near, far: mode.far * (rough ? OFFSHORE.windFar : 1), rough };
 }

@@ -1,8 +1,8 @@
 // World state: game time, the day's conditions and fish schools.
 // One shared state feeds the sounder, the catch and the logs (A05).
-import { SPECIES, FEEDING, TIDE_PERIOD, ECHO, BAIT_SHAPES } from './data.js';
+import { SPECIES, FEEDING, TIDE_PERIOD, ECHO, BAIT_SHAPES, OFFSHORE, PORT } from './data.js';
 import { createRng, rngNext, noise1, hashFloat } from './rng.js';
-import { dayPlan } from './season.js';
+import { dayPlan, zoneLuck } from './season.js';
 import { depthAt, makeDayConditions, currentAt, flowAt } from './sea.js';
 import { dayTimes, daylightAt, twilightAt } from './calendar.js';
 
@@ -19,7 +19,10 @@ export function createWorld(worldSeed, day, startTime, scenario = null) {
   if (scenario && scenario.schools) {
     schools = scenario.schools.map((s, i) => normalizeSchool({ ...s, id: s.id || `S${i + 1}` }));
   } else {
-    schools = dayPlan(worldSeed, day).schools.map(normalizeSchool);
+    const plan = dayPlan(worldSeed, day);
+    // the scripted first days teach the basics: they keep their fish; from then on the sea has near and far days
+    if (!plan.scripted) applyZoneLuck(plan.schools, zoneLuck(cond));
+    schools = plan.schools.map(normalizeSchool);
   }
   // fish tied to a reef follow this day's tidal stream from face to face (潮表)
   for (const s of schools) if (s.holdTo && !s.tide) { const h = s.holdTo, f = flowAt(h.x, h.y); s.tide = { hw: cond.highWater, amp: cond.tideAmp * f.k, axis: f.axis }; }
@@ -31,6 +34,28 @@ export function createWorld(worldSeed, day, startTime, scenario = null) {
     rng, // simulation RNG (size draws, bite phases); never used by UI
     nextReservation: 1,
   };
+}
+
+/**
+ * 沖の旨味と当たり外れ: the far schools are bigger and carry bigger fish; today's luck (zoneLuck) multiplies the near
+ * and the far ones. Bait (イワシ) is left as it is. Changes the schools in place.
+ */
+export function applyZoneLuck(schools, luck) {
+  for (const s of schools) {
+    if (SPECIES[s.species] && SPECIES[s.species].bait) continue;
+    const dist = Math.hypot(s.a.x - PORT.dock.x, s.a.y - PORT.dock.y);
+    const w = Math.max(0, Math.min(1, (dist - OFFSHORE.nearR) / (OFFSHORE.farR - OFFSHORE.nearR))); // 0 near .. 1 far
+    const k = (luck.near * (1 - w) + luck.far * OFFSHORE.farBase * w) * 1;
+    const c = s.counts;
+    // far fish run bigger: some of each size count as the next size up
+    const shift = OFFSHORE.sizeShift * w;
+    const sm = Math.round(c.s * shift);
+    const ml = Math.round(c.m * shift);
+    const s2 = c.s - sm;
+    const m2 = c.m - ml + sm;
+    const l2 = c.l + ml;
+    s.counts = { s: Math.round(s2 * k), m: Math.round(m2 * k), l: Math.round(l2 * k) };
+  }
 }
 
 export function normalizeSchool(s) {

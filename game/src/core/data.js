@@ -1101,6 +1101,25 @@ export const TIDE_PERIOD = 44712; // 12.42 h
 
 // ---- Fishing peers (漁師仲間) ----
 /**
+ * 沖の旨味と、日による当たり外れ（本作設定）。港から遠い漁場（沖）は、ふつうの日に群れが大きく、大きい魚が多い。
+ * ただし日ごとに「沖が当たる日」「近海が当たる日」「並」が決まり（天気と、日の種）、風の強い日は沖が落ちる。
+ * 近海（港から nearR 以内）と沖（farR 以上）の間は、距離に応じてなめらかにつなぐ。
+ */
+export const OFFSHORE = {
+  nearR: 4000,
+  farR: 9000,
+  farBase: 1.7, // an ordinary day: the far schools are this much bigger
+  sizeShift: 0.5, // out there, this share of the small fish are the next size up
+  windMin: 6.5, // m/s: from here the far grounds are rough
+  windFar: 0.85,
+  modes: [
+    { id: 'far', p: 0.4, near: 0.8, far: 1.5 }, // 沖が当たる日
+    { id: 'near', p: 0.3, near: 1.35, far: 0.6 }, // 近海が当たる日
+    { id: 'even', p: 0.3, near: 1, far: 1 }, // 並
+  ],
+};
+
+/**
  * 漁師仲間の釣果の目安（本作設定）: what a peer reports is about what a poor player catches — about 40% of what a
  * Lv1 fisher at the right spot (the balance bot) takes in an hour of the same method. Measured with tools/econone.mjs
  * (per operating hour: 一本釣り 25.7尾, 根魚 7.6尾, 泳がせ 6.3尾, ジギング 1尾, 落とし込み 1.6本); the other methods' peers
@@ -1117,6 +1136,7 @@ export const PEERS = {
   oda: { id: 'oda', name: '小田さん', method: 'oyogase', areas: ['北の瀬', '東の駆け上がり', '沖の平場'], desc: '活きアジの泳がせで青物を狙う。ベイトの反応を追いかけて走り回る。', fromDay: 3 },
   nakamura: { id: 'nakamura', name: '中村さん', method: 'jigging', areas: ['北の瀬', '東の駆け上がり', '沖の平場'], desc: 'ジギングで青物を追う若手。ベイトの反応と潮目をよく見ている。サバに泣かされることも多い。', fromDay: 2 },
   iwasaki: { id: 'iwasaki', name: '岩崎さん', method: 'otoshikomi', areas: ['西の大瀬', '島の瀬', '北の瀬', '沖の瀬'], desc: '中型漁船で遠くの瀬まで走る落とし込みの名人。サビキに付いたベイトで大物を狙う。', fromDay: 5 },
+  araki: { id: 'araki', name: '荒木船長', method: 'oyogase', label: '沖回り', areas: ['七つ曽根', '西の大瀬', '島の瀬', '東の曽根', '大瀬戸', '東の大島', '沖の大島'], desc: '中型漁船で遠い漁場を日替わりで回る船長。沖と近海のどちらが当たったかも、ひとこと教えてくれる。', fromDay: 8 },
   yoshimura: { id: 'yoshimura', name: '吉村さん', method: 'ika', areas: ['沖の深み', '北の瀬'], desc: '夕方から集魚灯を点けてイカを釣る。朝の港では前の晩の話をしてくれる。', fromDay: 4 },
 };
 

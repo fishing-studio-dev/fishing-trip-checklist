@@ -196,7 +196,7 @@ function peersCard(profile, today) {
           return `<li><span class="tag">${esc(r.kind === 'rule' ? '経験則' : KIND_LABEL[r.kind])}</span> ${r.kind === 'rule' ? '' : `<b>${esc(l.when)}</b>`}${esc(l.relay)}「${esc(r.text)}」${l.opinion ? `<div class="opinion">${esc(l.opinion)}</div>` : ''}<div class="note">${esc(l.heard)}</div></li>`;
         })
         .join('');
-      return `<div class="peer"><h3>${esc(peer.name)} <span class="note">${esc(METHODS[peer.method].name)}・${esc(peer.areas.join('/'))}</span></h3><p class="note">${esc(peer.desc)}</p><ul class="reports">${list || '<li class="note">今朝は特に話がない</li>'}</ul></div>`;
+      return `<div class="peer"><h3>${esc(peer.name)} <span class="note">${esc(peer.label || METHODS[peer.method].name)}・${esc(peer.areas.join('/'))}</span></h3><p class="note">${esc(peer.desc)}</p><ul class="reports">${list || '<li class="note">今朝は特に話がない</li>'}</ul></div>`;
     })
     .join('');
   return `<div class="card"><h2>仲間の話（${today}日目の朝に港で聞いた）</h2>${blocks}

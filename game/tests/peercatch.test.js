@@ -12,7 +12,8 @@ test('仲間の釣果：一本釣りは1回あたり中央値14尾以下・最�
     for (let d = 7; d <= 66; d++) {
       for (const r of briefingReports(seed, d)) {
         if (r.kind !== 'catch' || r.count == null) continue;
-        if (r.methodId === 'handline') hand.push(r.count);
+        if (r.methodId === 'handline' && r.speaker !== 'araki') hand.push(r.count); // 荒木船長's far grounds run bigger (see offshore.test.js)
+        if (r.speaker === 'araki') assert.ok(r.count <= 28, `荒木 ${r.count}`);
         if (r.methodId === 'otoshikomi') oto.push(r.count);
       }
     }

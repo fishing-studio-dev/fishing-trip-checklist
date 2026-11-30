@@ -6,7 +6,7 @@
 // from observations (handover §7.2).
 import { PEERS, SPECIES, BRIEFING_T, METHODS, PEER_CATCH } from './data.js';
 import { createWorld, schoolPose, schoolTotal, activityAt, offBottomAt, tidePhase } from './world.js';
-import { HABITATS, SAWARA_ZONES, MADAI_GROUNDS } from './season.js';
+import { HABITATS, SAWARA_ZONES, MADAI_GROUNDS, zoneLuck } from './season.js';
 import { dayTimes, daylightAt } from './calendar.js';
 import { areaNameAt, fmtClock, makeDayConditions, forecastOf, tideClass, compass8, CHART_LABELS, weatherOf, currentAt } from './sea.js';
 import { hashFloat } from './rng.js';
@@ -438,6 +438,76 @@ function morningPass(seed, d, who, x, y, t, label, idBase) {
   });
 }
 
+// 荒木船長's far grounds (his habit, not a fish lookup): where he runs on a given day, and what he fishes there
+const ARAKI_GROUNDS = [
+  { name: '七つ曽根', x: 2000, y: 27000 },
+  { name: '西の大瀬', x: -2450, y: 7050 },
+  { name: '島の瀬', x: 1450, y: 13300 },
+  { name: '東の曽根', x: 5600, y: 9500 },
+  { name: '大瀬戸', x: -7600, y: 12600 },
+  { name: '東の大島', x: 7000, y: 15000 },
+  { name: '沖の大島', x: -5000, y: 27700 },
+];
+const ARAKI_FISH = [
+  { species: ['aji'], methodId: 'handline', verb: 'アジを', unit: '尾', div: 14, lo: 3, hi: 70, k: () => PEER_CATCH.handline },
+  { species: ['buri', 'hiramasa', 'kanpachi'], methodId: 'oyogase', verb: '青物を', unit: '本', div: 7, lo: 0, hi: 6, k: () => PEER_CATCH.otoshikomi },
+  { species: ['madai'], methodId: 'longline', verb: 'マダイを', unit: '枚', div: 14, lo: 1, hi: 15, k: () => PEER_CATCH.otoshikomi },
+];
+
+/**
+ * 荒木船長 runs a medium boat to one of the far grounds. He says what he got there and, from the day he lived,
+ * whether the far sea or the near sea was the better one (the day's zoneLuck — a thing seen on the day, told a day later).
+ */
+function arakiFarTrip(seed, od, t, idBase) {
+  const w = worldFor(seed, od);
+  const start = Math.floor(hashFloat(seed, od, 571) * ARAKI_GROUNDS.length);
+  const g = ARAKI_GROUNDS[start];
+  const originId = `O${od}-araki-${idBase}`;
+  // what he fishes: he tries up to three of his grounds in turn and stays at the first where one of his three kinds of fish
+  // shows on the sounder (the biggest school there)
+  let hit = null;
+  let at = g;
+  for (let k = 0; k < 3 && !hit; k++) {
+    const gk = ARAKI_GROUNDS[(start + k) % ARAKI_GROUNDS.length];
+    for (const f of ARAKI_FISH) {
+      for (const s of w.schools) {
+        if (!f.species.includes(s.species) || schoolTotal(s) <= 0) continue;
+        const pose = schoolPose(s, t, w);
+        const dist = Math.hypot(pose.x - gk.x, pose.y - gk.y);
+        if (dist <= 600 && (!hit || schoolTotal(s) > schoolTotal(hit.school))) {
+          hit = { school: s, pose, f };
+          at = gk;
+        }
+      }
+    }
+  }
+  const luck = zoneLuck(w.cond);
+  const verdict = luck.mode === 'far' ? '今日は沖が当たりだった。近場よりだいぶいい。' : luck.mode === 'near' ? '沖は渋かった。今日は近場のほうが良かったと思う。' : '沖も近場も、同じくらいだったんじゃないか。';
+  const verdictMiss = luck.mode === 'far' ? 'ここは外したが、ほかの船は沖で大きい群れに当たっていた。沖は当たりの日だったらしい。' : luck.mode === 'near' ? '沖はどこも渋かったらしい。近場のほうが良かったんじゃないか。' : '沖も近場も、並の日だったようだ。';
+  const opinionKind = '見立て';
+  if (!hit) {
+    return report({
+      originId, speaker: 'araki', kind: 'none', species: null, methodId: null,
+      area: g.name, place: placeLabel(g.x, g.y), spot: roundPt(g), obsDay: od, obsT: t,
+      text: `${placeLabel(g.x, g.y)}まで走ったが、魚探に目立つ反応がなかった。${luck.rough ? '風も強かった。' : ''}`,
+      opinion: verdictMiss, opinionKind,
+    });
+  }
+  const { f } = hit;
+  const act = activityAt(w, hit.school, t);
+  const raw = Math.max(f.lo, Math.min(f.hi, Math.round((schoolTotal(hit.school) * act) / f.div)));
+  const count = raw > 0 ? Math.max(1, Math.round(raw * f.k())) : 0;
+  const place = placeLabel(hit.pose.x, hit.pose.y);
+  const name = SPECIES[hit.school.species].name;
+  return report({
+    originId, speaker: 'araki', kind: count > 0 ? 'catch' : 'echo', species: hit.school.species, methodId: f.methodId,
+    area: hit.school.area || at.name, place, spot: roundPt(hit.pose), obsDay: od, obsT: t, count,
+    layer: layerText(hit.school, t, hit.pose, w), sizeLabel: sizeLabel(hit.school),
+    text: count > 0 ? `${place}まで走って、${name}を${count}${f.unit}（${sizeLabel(hit.school)}）。${remarkText(biteRemark(w, hit.school, t))}` : `${place}で${name}の反応はあったが、食わなかった。`,
+    opinion: verdict, opinionKind,
+  });
+}
+
 /** Rules of thumb (経験則): tied to today's forecast, never to hidden fish. */
 function rules(seed, d, hadSawara) {
   const fc = forecastOf(makeDayConditions(seed, d));
@@ -465,6 +535,14 @@ function rules(seed, d, hadSawara) {
       out.push(report({ originId: `O${d}-oda-rule-bait`, speaker: 'oda', kind: 'rule', methodId: 'oyogase', obsDay: d, obsT: BRIEFING_T, text: '表層にベイトがいて曳縄に食わん日は、まず一本釣りでアジを釣って生け簀に入れとく。ベイトの下に太い山形の反応が出たら、そこで止めて泳がせだ。' }));
     } else {
       out.push(report({ originId: `O${d}-oda-rule-face`, speaker: 'oda', kind: 'rule', methodId: 'oyogase', obsDay: d, obsT: BRIEFING_T, text: '瀬や大きな根に潮が当たると、その面にエサが溜まってイワシが寄る。青物はその下だ。潮表でベイトの反応を探して、潮が動いとるうちに活きアジを落とせ。潮が止まったら食わん。' }));
+    }
+  }
+  if (d >= PEERS.araki.fromDay) {
+    // 沖か近海か: the wind and the sea are the forecast's; which one is the better today is not told
+    if (fc.windSpeed >= 6.5) {
+      out.push(report({ originId: `O${d}-araki-rule-wind`, speaker: 'araki', kind: 'rule', methodId: null, obsDay: d, obsT: BRIEFING_T, text: 'こう風が強いと、沖は荒れて魚も落ち着かない。今日は近場にしておけ。' }));
+    } else if (hashFloat(seed, d, 574) < 0.6) {
+      out.push(report({ originId: `O${d}-araki-rule-far`, speaker: 'araki', kind: 'rule', methodId: null, obsDay: d, obsT: BRIEFING_T, text: '沖は大きい群れがいて当たれば大きいが、燃料も時間もかかる。日によっては近場のほうがよく釣れる。昨日の沖の話と、近場の話を見比べるといい。' }));
     }
   }
   if (hashFloat(seed, d, 535) < 0.35) {
@@ -505,6 +583,7 @@ export function briefingReports(seed, d) {
   if (d >= PEERS.oda.fromDay && d - 1 >= 1) out.push(odaOyogase(seed, d - 1, round10min((6 + hashFloat(seed, d, 532) * 3) * 3600), 'y'));
   if (d >= PEERS.nakamura.fromDay && d - 1 >= 1) out.push(nakamuraJigging(seed, d - 1, round10min((6 + hashFloat(seed, d, 552) * 4) * 3600), 'y'));
   if (d >= PEERS.yoshimura.fromDay && d - 1 >= 1) out.push(yoshimuraIka(seed, d - 1, 'y'));
+  if (d >= PEERS.araki.fromDay && d - 1 >= 1 && !stormYesterday) out.push(arakiFarTrip(seed, d - 1, round10min((8 + hashFloat(seed, d, 572) * 3) * 3600), 'y'));
   // this morning: 源さん passes another reef, 浜田さん the slope on the way out
   const reefs = REEF_HABITATS.filter((id) => id !== genSpot(seed, d));
   const pass = habitat(reefs[Math.floor(hashFloat(seed, d, 303) * reefs.length)]);
@@ -541,6 +620,7 @@ export function radioReports(seed, d) {
   if (d >= PEERS.kuroki.fromDay) out.push(kurokiNegyo(seed, d, round10min((8.5 + hashFloat(seed, d, 523) * 2) * 3600), 'r'));
   if (d >= PEERS.oda.fromDay) out.push(odaOyogase(seed, d, round10min((7 + hashFloat(seed, d, 533) * 2) * 3600), 'r'));
   if (d >= PEERS.nakamura.fromDay) out.push(nakamuraJigging(seed, d, round10min((6.5 + hashFloat(seed, d, 553) * 2) * 3600), 'r'));
+  if (d >= PEERS.araki.fromDay) out.push(arakiFarTrip(seed, d, round10min((8.5 + hashFloat(seed, d, 573) * 2) * 3600), 'r'));
   return out.map((r, i) => ({ ...r, via: 'radio', id: `W${d}-${i}-${r.speaker}`, deliverAt: r.obsT + 600 }));
 }
 

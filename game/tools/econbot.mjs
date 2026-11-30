@@ -6,7 +6,8 @@ const V = await import(G + 'voyage.js');
 const { settleVoyage } = await import(G + 'economy.js');
 const { schoolCenter, schoolTotal } = await import(G + 'world.js');
 const { currentAt, STRUCTURES, depthAt } = await import(G + 'sea.js');
-const { PROGRESSION, TIME } = await import(G + 'data.js');
+const { PROGRESSION, TIME, OFFSHORE } = await import(G + 'data.js');
+if (process.env.OFFSHORE_JSON) Object.assign(OFFSHORE, JSON.parse(process.env.OFFSHORE_JSON)); // for tuning runs
 
 const NOW = '2026-11-24T00:00:00.000Z';
 const SPECIES_ROAM = ['buri', 'hiramasa', 'kanpachi'];
