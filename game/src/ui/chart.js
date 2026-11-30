@@ -1,6 +1,7 @@
 // 2D chart (GPS plotter). Shows fixed geography and what the player has
 // observed (track, marks, operation spots). Fish are only drawn in dev mode,
 // clearly labelled, and never in normal play.
+import { isShown } from './shown.js';
 import { AREA, PORT, BOATS } from '../core/data.js';
 import { baseDepthAt, depthAt, inBounds, isLand, CHART_LABELS, fmtClock, STRUCTURES, STRUCTURE_LABEL } from '../core/sea.js';
 import { schoolCenter, schoolTotal } from '../core/world.js';
@@ -663,7 +664,7 @@ function drawLongline(ctx, line, toPx, label) {
  * Draw the chart at sea. opts: { big, dev, reports: [{r, label}], route: {points, live}, hint, line, lineLabel }
  */
 export function drawChart(canvas, staticMap, v, { big = false, span = null, dev = false, reports = [], route = null, hint = '', line = null, lineLabel = '', lines = null, bathy = null, saved = [], selected = null, fullMap = false, smallSpan = 1300 } = {}) {
-  if (!canvas.getClientRects().length) return; // not on screen (display:none): its size would read as 0
+  if (!isShown(canvas)) return; // not on screen (display:none): its size would read as 0
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const cssW = canvas.clientWidth || canvas.width;
   const cssH = canvas.clientHeight || canvas.height;
@@ -697,6 +698,7 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
   ctx.fillStyle = 'rgba(255,255,255,0.75)';
   for (const l of CHART_LABELS) {
     const [px, py] = toPx(l.x, l.y);
+    if (px < -80 || px > W + 80 || py < -14 || py > H + 14) continue; // off the picture: shaping the text is the costly part
     ctx.fillText(l.name, px, py);
   }
   drawRangeLimit(ctx, v.modelId, toPx, W, !big);
@@ -881,7 +883,7 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
 
 /** Port briefing chart: whole area, candidates, peers' observations and own operation spots. */
 export function drawBriefingChart(canvas, staticMap, { candidates = [], reports = [], boatModel = null, bathy = null, marks = [], selected = null, fullMap = false }) {
-  if (!canvas.getClientRects().length) return; // not on screen (display:none): its size would read as 0
+  if (!isShown(canvas)) return; // not on screen (display:none): its size would read as 0
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const cssW = canvas.clientWidth || canvas.width;
   const cssH = canvas.clientHeight || canvas.height;

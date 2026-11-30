@@ -89,17 +89,42 @@ export function stepBoat(boat, model, cond, t, dt, mode) {
   const k = anchored ? 0.25 : 1;
   const vx = Math.sin(boat.heading) * boat.speed + (c.x + w.x * model.windage) * k;
   const vy = Math.cos(boat.heading) * boat.speed + (c.y + w.y * model.windage) * k;
-  const nx = boat.x + vx * dt;
-  const ny = boat.y + vy * dt;
+  let nx = boat.x + vx * dt;
+  let ny = boat.y + vy * dt;
   boat.grounded = false;
   boat.outOfBounds = false;
   if (isLand(nx, ny)) {
-    boat.grounded = true;
-    boat.speed = 0;
-    boat.vx = 0;
-    boat.vy = 0;
-    return;
-  }
+    // the shore ahead: a drifting boat slides along it (the stream and wind rarely push straight in) instead of
+    // stopping dead (it used to sit there until the line was brought in)
+    // (turn the push away from the land a little at a time, to the side it slid to last; give up when nothing is free)
+    const sign = boat.slideSign || 1;
+    let slid = false;
+    for (const a of [0.6, 1.0, 1.4]) {
+      for (const sg of [sign, -sign]) {
+        const cs = Math.cos(a * sg);
+        const sn = Math.sin(a * sg);
+        const f = Math.max(0.35, Math.cos(a));
+        const tx = boat.x + (vx * cs - vy * sn) * dt * f;
+        const ty = boat.y + (vx * sn + vy * cs) * dt * f;
+        if (!isLand(tx, ty)) {
+          nx = tx;
+          ny = ty;
+          boat.slideSign = sg;
+          slid = true;
+          break;
+        }
+      }
+      if (slid) break;
+    }
+    if (!slid) {
+      boat.grounded = true;
+      boat.speed = 0;
+      boat.vx = 0;
+      boat.vy = 0;
+      return;
+    }
+    boat.shoreNear = true;
+  } else boat.shoreNear = false;
   const m = 20;
   boat.x = Math.max(AREA.X0 + m, Math.min(AREA.X0 + AREA.W - m, nx));
   boat.y = Math.max(m, Math.min(AREA.H - m, ny));

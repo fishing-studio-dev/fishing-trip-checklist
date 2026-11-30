@@ -1,5 +1,6 @@
 // Renders the sounder history (newest ping at the right edge).
 // Reads obs.cols only; drawing or hiding the panel never affects pings.
+import { isShown } from './shown.js';
 
 const STOPS = [
   [0.0, [7, 23, 53]],
@@ -39,7 +40,7 @@ export function createSounderView(canvas) {
     return range;
   }
   function draw(obs, opts = {}) {
-    if (!canvas.getClientRects().length) return; // not on screen (display:none): its size would read as 0
+    if (!isShown(canvas)) return; // not on screen (display:none): its size would read as 0
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const cssW = canvas.clientWidth || canvas.width;
     const cssH = canvas.clientHeight || canvas.height;

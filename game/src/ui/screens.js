@@ -107,6 +107,15 @@ export function titleScreen({ storageNote, fullMap = false }) {
 </div>`;
 }
 
+/** 表示の軽さ: the picture quality (auto / light / lightest) and a small readout of the frame work, for a phone that stutters. */
+export function perfCard(app) {
+  const pf = app.perf || { quality: 'auto', show: false };
+  const q = (id, label) => `<button type="button" class="btn small${pf.quality === id ? ' primary' : ''}" data-act="perfQuality" data-q="${id}">${label}</button>`;
+  return `<div class="card perf"><h2>表示の軽さ</h2>
+    <p class="note">動きがカクつくときは、画質を下げると軽くなります（次に出港するとき、または今すぐ効きます）。「性能表示」を入にすると、海の上で画面の左上にコマ数などの数字が出ます（重いときの報告に使えます）。</p>
+    <div class="actions">${q('auto', '自動')}${q('light', '軽い')}${q('lowest', 'いちばん軽い')}<button type="button" class="btn small${pf.show ? ' primary' : ''}" data-act="perfShow">性能表示：${pf.show ? '入' : '切'}</button></div></div>`;
+}
+
 /** 日付を選ぶ（試遊）: choose any day of the calendar; the player's own progress is kept aside. */
 export function datePickCard(app) {
   const c = calendarOf(app.profile.day + 1);
@@ -370,6 +379,7 @@ export function portScreen(app) {
   ${app.notice ? `<div class="card" style="margin-bottom:12px;border-color:var(--warn)"><p>${esc(app.notice)}</p></div>` : ''}
   ${!p.logs.length && !app.guideOff ? firstDayCard() : ''}
   ${datePickCard(app)}
+  ${perfCard(app)}
   <div class="card full brief"><h2>今日の海図 — 狙いの候補</h2>
     <div class="brief-grid">
       <div class="brief-chart"><canvas id="portChart" width="380" height="380"></canvas>

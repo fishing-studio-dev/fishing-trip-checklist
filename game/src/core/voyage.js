@@ -252,6 +252,14 @@ export function stepVoyage(v) {
 
   const mode = isOperating(v) && METHODS[v.op.methodId].drift ? (METHODS[v.op.methodId].lights ? 'anchor' : 'drift') : 'manual';
   stepBoat(v.boat, model, w.cond, w.time, dt, mode);
+  // drifting onto a shore: say so (once in a while) so the line can be brought in and the boat set up-stream again
+  if (mode !== 'manual' && (v.boat.grounded || v.boat.shoreNear)) {
+    v.shoreT = (v.shoreT || 0) + dt;
+    if (v.shoreT > 20 && w.time - (v.shoreSaidAt ?? -1e9) > 600) {
+      v.shoreSaidAt = w.time;
+      say(v, '岸に流されています。仕掛けを上げて、潮上へ回って流し直しましょう（R）', 'warn');
+    }
+  } else if (v.shoreT) v.shoreT = 0;
 
   // the sonar turns one bearing per step (display only; it reads the world, never changes it)
   if (v.sonar) stepSonar(v.sonar, w, v.boat);

@@ -547,3 +547,6 @@ table.market td.down { color: #7fd3ff; }
   .ctl-group { padding: 4px; }
   ol.steps li { padding: 2px 0; }
 }
+
+/* 性能表示（港の「表示の軽さ」で入にする）: 重いときの数字を伝えるための小さな表示 */
+.perf-box { position: fixed; left: 4px; top: 4px; z-index: 50; background: rgba(0,0,0,.72); color: #9fffb0; font: 11px/1.35 ui-monospace, Menlo, Consolas, monospace; padding: 3px 6px; border-radius: 4px; pointer-events: none; white-space: pre; }

@@ -1228,6 +1228,19 @@ document.addEventListener('click', (e) => {
       modal(null);
       show('market');
       break;
+    case 'perfQuality':
+      app.perf.quality = b.dataset.q;
+      savePerf();
+      pixelStep = Math.max(PIXEL_STEPS.findIndex((r) => r <= Math.min(window.devicePixelRatio || 1, 2)), app.perf.quality === 'auto' ? 0 : pixelStep);
+      applyPerf();
+      show('port');
+      break;
+    case 'perfShow':
+      app.perf.show = !app.perf.show;
+      savePerf();
+      $('perfBox').hidden = !app.perf.show;
+      show('port');
+      break;
     case 'datePick':
       datePick();
       break;
@@ -1729,9 +1742,19 @@ function updateHudStatic() {
  * chart is tucked away behind a button. The operation panel is fitted into
  * the free band so it never covers the controls.
  */
+// The window's size is read once when it changes: reading innerWidth/innerHeight in the middle of a frame (after the HUD was
+// written) makes the browser lay the page out on the spot, and the HUD asks several times a frame.
+let viewW = window.innerWidth;
+let viewH = window.innerHeight;
+function readViewport() {
+  viewW = window.innerWidth;
+  viewH = window.innerHeight;
+}
+window.addEventListener('resize', readViewport);
+window.addEventListener('orientationchange', readViewport);
 function hudMode() {
-  const W = window.innerWidth;
-  const H = window.innerHeight;
+  const W = viewW;
+  const H = viewH;
   const land = H <= 520 && W > H;
   const port = !land && W <= 900 && H >= W;
   const opMode = !!(app.voyage && isOperating(app.voyage));
@@ -1743,6 +1766,7 @@ function hudMode() {
 
 /** Lay the HUD out; the operation panel keeps where it was scrolled (the layout resets its size, which would send it to the top). */
 function layoutHud() {
+  readViewport(); // a layout pass is the one place that may ask the browser for the size
   const op = $('opPanel');
   const top = op.scrollTop;
   layoutHudNow();
@@ -2001,7 +2025,7 @@ function updateHud(now) {
   const opMode = isOperating(v);
   let html = chip(`${v.day}日目`, fmtClockNight(v.world.time), late ? 'warn' : '');
   // narrow phones: fewer, shorter chips so the top bar stays clear of the operation panel and the controls
-  const narrow = window.innerWidth < 380;
+  const narrow = viewW < 380;
   // heading: an arrow that turns with the bow (north up, like the chart); while drifting on a narrow phone the chart shows it
   if (!(narrow && opMode)) html += chip('船首', `<svg class="hdg-arrow" viewBox="0 0 10 10" style="transform:rotate(${hdg}deg)" aria-hidden="true"><path d="M5 0.5 L9 9.5 L5 7 L1 9.5 Z"/></svg>${String(hdg).padStart(3, '0')}° ${compass8(Math.sin(b.heading), Math.cos(b.heading))}`, 'hdg');
   if (!opMode) html += chip('対地', `${(sog * 1.944).toFixed(1)}kt ${sog > 0.05 ? compass8(b.vx, b.vy) : ''}`);
@@ -2018,13 +2042,13 @@ function updateHud(now) {
   else if (v.world.cond.weather && v.world.cond.weather.rough) html += chip('海況', `やや時化（風${v.world.cond.windSpeed.toFixed(0)}m/s）`, 'warn');
   if (!narrow || app.paused) html += chip('時間', `×${scale}${app.paused ? ' 停止中' : ''}`, app.paused ? 'warn' : ''); // the speed button shows it too
   if (hudMode().tuck) html += '<button type="button" class="chip chip-btn" data-act="chart">海図を見る</button>';
-  if (b.grounded) html += chip('注意', '浅瀬・陸', 'warn');
+  if (b.grounded) html += chip('注意', opMode ? '岸に流された（仕掛けを上げてR）' : '浅瀬・陸', 'warn');
   if (b.outOfBounds) html += chip('注意', '漁場の外', 'warn');
   if (b.atRangeLimit) html += chip('注意', '航行区域の境（この船はここまで）', 'warn');
   if (DEV) html += chip('DEV', `${Math.round(b.x)},${Math.round(b.y)}`, 'warn');
   // the chips change slowly: write them at most 4 times a second and only when the text changed (a rewrite costs a layout)
   const hudTopEl = $('hudTop');
-  if (hudTopEl.dataset.html !== html && (now - hudTopAt >= 250 || hudTopEl.dataset.html == null)) {
+  if (hudTopEl.dataset.html !== html && (now - hudTopAt >= 500 || hudTopEl.dataset.html == null)) {
     hudTopAt = now;
     hudTopEl.innerHTML = html;
     hudTopEl.dataset.html = html;
@@ -2038,7 +2062,7 @@ function updateHud(now) {
     set innerHTML(h) {
       if (dynEl.dataset.html === h) return;
       // the numbers in it move every game second: write at most 4 times a second (each write is a layout)
-      if (dynEl.dataset.html != null && now - dynAt < 250) return;
+      if (dynEl.dataset.html != null && now - dynAt < 400) return;
       dynAt = now;
       const top = panel.scrollTop;
       dynEl.innerHTML = h;
@@ -2161,7 +2185,7 @@ function updateHud(now) {
   }
   // the layout reads sizes (a forced reflow): redo it when what it depends on changed, else twice a second
   const nowMs = performance.now();
-  const sig = `${window.innerWidth}x${window.innerHeight}|${app.chartBig}|${app.sonarOpen}|${app.sounderOpen}|${app.sideOpen}|${app.seaView}|${app.moreOpen}|${isOperating(v)}|${lastId}|${$('guide').hidden}|${$('hudTop').dataset.html ? $('hudTop').dataset.html.length : 0}`;
+  const sig = `${viewW}x${viewH}|${app.chartBig}|${app.sonarOpen}|${app.sounderOpen}|${app.sideOpen}|${app.seaView}|${app.moreOpen}|${isOperating(v)}|${lastId}|${$('guide').hidden}|${$('hudTop').dataset.html ? $('hudTop').dataset.html.length : 0}`;
   if (sig !== layoutSig || nowMs - layoutAt > 500) {
     layoutSig = sig;
     layoutAt = nowMs;
@@ -2274,8 +2298,81 @@ const PIXEL_STEPS = [2, 1.5, 1.25, 1, 0.75, 0.6];
 let pixelStep = PIXEL_STEPS.findIndex((r) => r <= Math.min(window.devicePixelRatio || 1, 2));
 let slowFor = 0;
 let fastFor = 0;
-function adaptQuality(realDt) {
+// 表示の軽さ: the player's choice for a phone that stutters (a UI preference kept in this browser, not in the save)
+const PERF_KEY = 'ryoshi-game:perf';
+function loadPerf() {
+  try {
+    const o = JSON.parse(window.localStorage.getItem(PERF_KEY) || '{}');
+    return { quality: ['auto', 'light', 'lowest'].includes(o.quality) ? o.quality : 'auto', show: !!o.show };
+  } catch {
+    return { quality: 'auto', show: false };
+  }
+}
+app.perf = loadPerf();
+function savePerf() {
+  try {
+    window.localStorage.setItem(PERF_KEY, JSON.stringify(app.perf));
+  } catch {
+    /* not kept */
+  }
+}
+/** The lowest picture step the choice allows: the picture is never sharper than this (the adaption may go lower). */
+function perfFloorStep() {
+  const base = PIXEL_STEPS.findIndex((r) => r <= Math.min(window.devicePixelRatio || 1, 2));
+  if (app.perf.quality === 'light') return Math.max(base, PIXEL_STEPS.indexOf(1));
+  if (app.perf.quality === 'lowest') return PIXEL_STEPS.length - 1;
+  return base;
+}
+function applyPerf() {
+  if (!scene || !scene.setPixelRatio) return;
+  pixelStep = Math.max(pixelStep, perfFloorStep());
+  scene.setPixelRatio(PIXEL_STEPS[pixelStep]);
+  if (app.perf.quality === 'lowest') {
+    minFrameMs = 30;
+    capSince = Infinity; // fixed: not retried
+  } else if (minFrameMs > 20 && capSince === Infinity) minFrameMs = 12;
+  $('perfBox').hidden = !app.perf.show;
+}
+// what the last seconds cost, for the readout
+const perfStat = { js: [], dts: [], long: [], at: 0 };
+try {
+  new window.PerformanceObserver((l) => {
+    for (const e of l.getEntries()) perfStat.long.push([e.startTime, e.duration]);
+  }).observe({ entryTypes: ['longtask'] });
+} catch {
+  /* not supported */
+}
+function perfSample(jsMs, realDt, now) {
+  if (!app.perf.show) return;
+  perfStat.js.push(jsMs);
+  perfStat.dts.push(realDt * 1000);
+  if (now - perfStat.at < 500) return;
+  perfStat.at = now;
+  const n = perfStat.dts.length;
+  if (!n) return;
+  const avgDt = perfStat.dts.reduce((a, b) => a + b, 0) / n;
+  const avgJs = perfStat.js.reduce((a, b) => a + b, 0) / n;
+  const maxJs = Math.max(...perfStat.js);
+  perfStat.js.length = 0;
+  perfStat.dts.length = 0;
+  perfStat.long = perfStat.long.filter(([s]) => now - s < 10000);
+  const worst = perfStat.long.reduce((a, [, d]) => Math.max(a, d), 0);
+  const info = scene && scene.info ? scene.info() : null;
+  $('perfBox').textContent = `${(1000 / avgDt).toFixed(0)}fps  処理${avgJs.toFixed(1)}ms(最大${maxJs.toFixed(0)})\n解像度×${PIXEL_STEPS[pixelStep]}  上限${minFrameMs > 20 ? 30 : 60}fps  質:${app.perf.quality}\n長い処理 10秒に${perfStat.long.length}回(最大${worst.toFixed(0)}ms)${info ? `\n描画${info.calls}回・${(info.triangles / 1000).toFixed(0)}k三角形・${info.width}x${info.height}` : ''}`;
+}
+
+// Frame pacing: a 90/120 Hz screen asks for a frame every 8-11 ms, twice the work for no gain (the picture is slow water and a
+// chart). The page works at most every ~14 ms (60 a second). If even the smallest picture cannot keep up, it works every 30 ms
+// (an even 30 a second looks smoother than a ragged 25), and tries 60 again after a minute.
+let minFrameMs = 12;
+let capSince = 0;
+let lastRunAt = 0;
+function adaptQuality(realDt, now) {
   if (!scene || !scene.setPixelRatio || realDt <= 0) return;
+  if (minFrameMs > 20) {
+    if (now - capSince > 60000) minFrameMs = 12; // try 60 again
+    return;
+  }
   // below about 35 frames a second for a second and a half: draw fewer pixels (the picture is the heaviest part on a phone)
   if (realDt > 0.029) {
     slowFor += realDt;
@@ -2284,11 +2381,15 @@ function adaptQuality(realDt) {
     fastFor += realDt;
     slowFor = 0;
   }
-  const base = PIXEL_STEPS.findIndex((r) => r <= Math.min(window.devicePixelRatio || 1, 2));
+  const base = perfFloorStep();
   if (slowFor > 1.5 && pixelStep < PIXEL_STEPS.length - 1) {
     pixelStep += 1;
     slowFor = 0;
     scene.setPixelRatio(PIXEL_STEPS[pixelStep]);
+  } else if (slowFor > 1.5 && pixelStep >= PIXEL_STEPS.length - 1) {
+    minFrameMs = 30;
+    capSince = now;
+    slowFor = 0;
   } else if (fastFor > 15 && pixelStep > base) {
     pixelStep -= 1;
     fastFor = 0;
@@ -2357,6 +2458,12 @@ let sideAt = 0;
 let lastFrame = performance.now();
 let realTime = 0;
 function frame(now) {
+  if (now - lastRunAt < minFrameMs) {
+    requestAnimationFrame(frame);
+    return;
+  }
+  lastRunAt = now;
+  const jsT0 = performance.now();
   const realDt = Math.min(0.1, Math.max(0, (now - lastFrame) / 1000));
   lastFrame = now;
   realTime += realDt;
@@ -2364,7 +2471,7 @@ function frame(now) {
   let newLandings = [];
   chartSkip = false;
   heavyDrawn = false; // at most one big picture (chart, sounder, sonar, depth map) is painted in a frame: the others wait for the next
-  adaptQuality(realDt);
+  adaptQuality(realDt, now);
   if (!(app.screen === 'sea' && v)) sound.update({ atSea: false }); // in port: only the harbour's soft sea
   if (app.screen === 'sea' && v) {
     // rudder from held keys / buttons
@@ -2549,12 +2656,14 @@ function frame(now) {
     });
     snapCamera = false;
   }
+  perfSample(performance.now() - jsT0, realDt, now);
   requestAnimationFrame(frame);
 }
 
 // ---------------------------------------------------------------- boot
 async function boot() {
   await initScene();
+  applyPerf();
   const res = loadSave(store);
   app.loadResult = res;
   if (res.status === 'none') {

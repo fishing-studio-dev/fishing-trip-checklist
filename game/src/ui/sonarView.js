@@ -1,5 +1,6 @@
 // The sonar picture: seen from above, bow up, the boat in the middle.
 // Reads v.sonar only (built by the simulation one bearing per step).
+import { isShown } from './shown.js';
 import { SONAR_BEAMS, SONAR_BINS } from '../core/sonar.js';
 
 const STOPS = [
@@ -27,7 +28,7 @@ let img = null;
 
 /** marks: [{x, y}] in world coordinates (shown as small triangles). */
 export function drawSonar(canvas, sonar, boat, marks = []) {
-  if (!canvas.getClientRects().length) return; // not on screen (display:none): its size would read as 0
+  if (!isShown(canvas)) return; // not on screen (display:none): its size would read as 0
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const W = canvas.clientWidth || canvas.width;
   const H = canvas.clientHeight || canvas.height;

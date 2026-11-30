@@ -1117,6 +1117,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await pg.waitForSelector('#portChart');
     const dpBack = await st();
     check('日付を選ぶ: 「自分の進行に戻す」 brings back the own day and funds', dpBack.day === dayBefore && dpBack.funds === own.funds, `${dpBack.day} vs ${dayBefore}`);
+    // 表示の軽さ: the lightest choice draws fewer pixels; the readout can be switched on; both are remembered, and 自動 brings the picture back
+    await pg.click('[data-act=perfQuality][data-q=lowest]');
+    const prLow = await pg.evaluate(() => window.__ryoshi.renderInfo().pixelRatio);
+    await pg.click('[data-act=perfShow]');
+    const boxOn = await pg.evaluate(() => !document.getElementById('perfBox').hidden);
+    const kept = await pg.evaluate(() => JSON.parse(localStorage.getItem('ryoshi-game:perf') || '{}'));
+    check('表示の軽さ: 「いちばん軽い」 draws the picture at ×0.6, the readout comes on, both are remembered', prLow <= 0.75 && boxOn && kept.quality === 'lowest' && kept.show === true, JSON.stringify({ prLow, boxOn, kept }));
+    await pg.click('[data-act=perfShow]');
+    await pg.click('[data-act=perfQuality][data-q=auto]');
+    const prAuto = await pg.evaluate(() => window.__ryoshi.renderInfo().pixelRatio);
+    check('表示の軽さ: 「自動」 gives the sharper picture back', prAuto > prLow, `${prAuto} > ${prLow}`);
   } catch (e) {
     check('段2 playthrough', false, e.message);
     await shot('99-stage2-failure').catch(() => {});
