@@ -189,6 +189,22 @@ async function layout(page) {
         check(`${name}: landscape: chart, sounder${lo.sonar ? ', sonar' : ''} and the panel side by side, none under the lever or the controls`, lo.chart && lo.sounder && apart && cols.every((c) => !overlap(c, lo.lever) && !overlap(c, lo.controls) && c.right <= lo.vw + 1), JSON.stringify({ cols, lever: lo.lever }));
       }
       check(`${name}: the chart stays on screen while fishing, clear of the sounder, panel and controls`, lo.chart && lo.chart.left >= 0 && lo.chart.top >= 0 && !overlap(lo.chart, lo.sounder) && !overlap(lo.chart, lo.op) && !overlap(lo.chart, lo.controls), JSON.stringify({ chart: lo.chart, op: lo.op }));
+      // the instrument panels must not blink: once they were hidden by one pass and shown by the next
+      const blink = await page.evaluate(() => new Promise((res) => {
+        const seen = {};
+        const t0 = window.performance.now();
+        const f = () => {
+          for (const id of ['sounderPanel', 'chartPanel', 'sonarPanel']) {
+            const e = document.getElementById(id);
+            const r = e.getBoundingClientRect();
+            (seen[id] = seen[id] || new Set()).add(`${e.hidden}:${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)}`);
+          }
+          if (window.performance.now() - t0 < 2500) window.requestAnimationFrame(f);
+          else res(Object.fromEntries(Object.entries(seen).map(([k, v]) => [k, v.size])));
+        };
+        window.requestAnimationFrame(f);
+      }));
+      check(`${name}: the sounder, chart and sonar panels stay put (no blinking) while fishing`, blink.sounderPanel === 1 && blink.chartPanel === 1 && blink.sonarPanel === 1, JSON.stringify(blink));
       await page.screenshot({ path: path.join(outDir, `${slug}-3-operating.png`) });
       await page.tap('#btnPort');
       await page.evaluate(() => window.__ryoshi.fastForward(4000));

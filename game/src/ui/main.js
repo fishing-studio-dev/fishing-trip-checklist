@@ -1703,15 +1703,18 @@ function updateHudStatic() {
   $('btnPause').textContent = app.paused ? '再開' : '停止';
   $('btnPause').classList.toggle('active', app.paused);
   $('btnView').textContent = compact ? { deck: '作業', walk: '歩く', helm: '操船' }[app.view] : { deck: '作業視点', walk: '甲板を歩く', helm: '操船視点' }[app.view];
-  $('sounderPanel').hidden = !app.sounderOpen;
-  $('sounderOpen').hidden = app.sounderOpen;
+  // the instrument layout (phone held sideways) always shows the sounder and the sonar: say so here too, or the panels
+  // would blink off between two layout passes
+  const instOn = hudMode().inst;
+  $('sounderPanel').hidden = !(app.sounderOpen || instOn);
+  $('sounderOpen').hidden = app.sounderOpen || instOn;
   $('chartPanel').classList.toggle('big', app.chartBig);
   $('chartFoot').hidden = !app.chartBig;
   if (!app.chartBig) $('chartTitle').textContent = '海図（GPSプロッター）';
   $('chartToggle').textContent = app.chartBig ? '閉じる' : '拡大';
   $('sounderTitle').textContent = EQUIPMENT[v.equip.sounderId].name;
-  $('btnSonar').hidden = !v.sonar || hudMode().inst; // the instrument layout always shows the sonar
-  $('sonarPanel').hidden = !(v.sonar && app.sonarOpen);
+  $('btnSonar').hidden = !v.sonar || instOn; // the instrument layout always shows the sonar
+  $('sonarPanel').hidden = !(v.sonar && (app.sonarOpen || instOn));
   if (v.sonar) $('sonarRange').textContent = `${v.sonar.range}m`;
   const sideCap = !!v.equip.sounder.side;
   $('sideToggle').hidden = !sideCap;

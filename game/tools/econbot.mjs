@@ -45,7 +45,16 @@ const upTide = (v, x, y, d) => {
   const s = Math.hypot(c.x, c.y) || 1;
   return { x: x - (c.x / s) * d, y: y - (c.y / s) * d };
 };
-const inZone = (v, p) => V.inRange(v, p) && p.y > 300;
+// ECON_ZONES=near (within 4 km of the port) | far (more than 9 km): to compare the two kinds of ground for one method
+const PORT_AT = { x: 1500, y: 85 };
+const zoneOk = (p) => {
+  const z = process.env.ECON_ZONES;
+  const d = Math.hypot(p.x - PORT_AT.x, p.y - PORT_AT.y);
+  if (z === 'near') return d < 4000;
+  if (z === 'far') return d > 9000;
+  return true;
+};
+const inZone = (v, p) => V.inRange(v, p) && p.y > 300 && zoneOk(p);
 const best = (v, pred) => v.world.schools.filter((s) => pred(s) && schoolTotal(s) > 0).map((s) => ({ s, c: schoolCenter(s, v.world.time) })).filter((o) => inZone(v, o.c)).sort((a, b) => schoolTotal(b.s) - schoolTotal(a.s))[0];
 
 const PLAYS = {
