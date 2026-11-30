@@ -36,6 +36,7 @@ import { reviewDue, markReviewed } from '../core/review.js';
 import { ECHO_EXAMPLES, exampleObservation } from './echoExamples.js';
 import * as S from './screens.js';
 import { PLAYTEST_SAVE } from './playtestSave.js';
+import { setCanvasDprCap } from './canvasDpr.js';
 import { snapshotVoyageRaw, restoreVoyage } from '../core/voyageSnapshot.js';
 
 const params = new URLSearchParams(location.search);
@@ -1585,8 +1586,63 @@ const staticMap = buildStaticMap();
 const sounderView = createSounderView($('sounder'));
 let snapCamera = true;
 
-function chip(k, v, cls = '') {
-  return `<span class="chip ${cls}"><span class="k">${k}</span><b>${v}</b></span>`;
+/**
+ * Keep the chips of a bar as elements and write only what changed: one chip's text, its class, or the order. (Writing the whole
+ * bar with innerHTML every time made the browser build and lay out all of it again.)
+ * items: [{id, k, v (html), cls, tag, act, title, text}]
+ */
+function renderChips(el, items) {
+  const st = el._chips || (el._chips = { map: new Map(), order: '' });
+  const seen = new Set();
+  for (const it of items) {
+    seen.add(it.id);
+    let c = st.map.get(it.id);
+    if (!c) {
+      const node = document.createElement(it.tag || 'span');
+      if (it.tag === 'button') node.type = 'button';
+      if (it.act) node.dataset.act = it.act;
+      if (it.title) node.title = it.title;
+      let kEl = null;
+      let bEl = null;
+      if (it.text == null) {
+        kEl = document.createElement('span');
+        kEl.className = 'k';
+        bEl = document.createElement('b');
+        node.append(kEl, bEl);
+      }
+      c = { node, kEl, bEl, k: null, v: null, cls: null, text: null };
+      st.map.set(it.id, c);
+    }
+    const cls = `chip ${it.cls || ''}`;
+    if (c.cls !== cls) {
+      c.node.className = cls;
+      c.cls = cls;
+    }
+    if (it.text != null) {
+      if (c.text !== it.text) {
+        c.node.textContent = it.text;
+        c.text = it.text;
+      }
+    } else {
+      if (c.k !== it.k) {
+        c.kEl.textContent = it.k;
+        c.k = it.k;
+      }
+      if (c.v !== it.v) {
+        c.bEl.innerHTML = it.v;
+        c.v = it.v;
+      }
+    }
+  }
+  for (const [id, c] of st.map) if (!seen.has(id)) {
+    c.node.remove();
+    st.map.delete(id);
+  }
+  const order = items.map((x) => x.id).join('|');
+  if (order !== st.order) {
+    st.order = order;
+    el.replaceChildren(...items.map((x) => st.map.get(x.id).node));
+  }
 }
 
 // ---- 前進・後進のレバー（R15）: drag the knob or tap a notch; up is ahead, down is astern ----
@@ -2023,35 +2079,36 @@ function updateHud(now) {
   const scale = TIME.SCALE[sit] * TIME.USER_MULT[app.speedIdx];
   const late = v.world.time >= (v.warnT || TIME.WARN);
   const opMode = isOperating(v);
-  let html = chip(`${v.day}日目`, fmtClockNight(v.world.time), late ? 'warn' : '');
+  const items = [];
+  const add = (id, k, val, cls = '') => items.push({ id, k, v: val, cls });
+  add('day', `${v.day}日目`, fmtClockNight(v.world.time), late ? 'warn' : '');
   // narrow phones: fewer, shorter chips so the top bar stays clear of the operation panel and the controls
   const narrow = viewW < 380;
   // heading: an arrow that turns with the bow (north up, like the chart); while drifting on a narrow phone the chart shows it
-  if (!(narrow && opMode)) html += chip('船首', `<svg class="hdg-arrow" viewBox="0 0 10 10" style="transform:rotate(${hdg}deg)" aria-hidden="true"><path d="M5 0.5 L9 9.5 L5 7 L1 9.5 Z"/></svg>${String(hdg).padStart(3, '0')}° ${compass8(Math.sin(b.heading), Math.cos(b.heading))}`, 'hdg');
-  if (!opMode) html += chip('対地', `${(sog * 1.944).toFixed(1)}kt ${sog > 0.05 ? compass8(b.vx, b.vy) : ''}`);
-  html += chip('水深', last ? `${last.bottom.toFixed(1)}m` : '--');
-  html += `<button type="button" class="chip chip-btn" data-act="tideGraph" title="タイドグラフ（潮位と潮流）"><span class="k">潮</span><b>${tideLabel(v, narrow)}</b></button>`;
-  if (!(narrow && opMode)) html += chip('場所', S.esc(areaNameAt(b.x, b.y)));
+  if (!(narrow && opMode)) add('hdg', '船首', `<svg class="hdg-arrow" viewBox="0 0 10 10" style="transform:rotate(${hdg}deg)" aria-hidden="true"><path d="M5 0.5 L9 9.5 L5 7 L1 9.5 Z"/></svg>${String(hdg).padStart(3, '0')}° ${compass8(Math.sin(b.heading), Math.cos(b.heading))}`, 'hdg');
+  if (!opMode) add('sog', '対地', `${(sog * 1.944).toFixed(1)}kt ${sog > 0.05 ? compass8(b.vx, b.vy) : ''}`);
+  add('depth', '水深', last ? `${last.bottom.toFixed(1)}m` : '--');
+  items.push({ id: 'tide', k: '潮', v: tideLabel(v, narrow), cls: 'chip-btn', tag: 'button', act: 'tideGraph', title: 'タイドグラフ（潮位と潮流）' });
+  if (!(narrow && opMode)) add('place', '場所', S.esc(areaNameAt(b.x, b.y)));
   if (!opMode) {
-    html += chip('漁法', METHODS[v.method].name);
-    html += chip('魚倉', `${v.hold.kg.toFixed(1)}/${v.capacityKg}kg`, v.hold.kg > v.capacityKg * 0.9 ? 'warn' : '');
+    add('method', '漁法', METHODS[v.method].name);
+    add('hold', '魚倉', `${v.hold.kg.toFixed(1)}/${v.capacityKg}kg`, v.hold.kg > v.capacityKg * 0.9 ? 'warn' : '');
   }
-  if (v.crew) html += chip('手', `2人（${CREW.label}）`);
+  if (v.crew) add('crew', '手', `2人（${CREW.label}）`);
   const vis = visibilityAt(v.world.cond, v.world.time);
-  if (vis < 1500) html += chip('霧', `視界 約${Math.round(vis / 50) * 50}m`, 'warn');
-  else if (v.world.cond.weather && v.world.cond.weather.rough) html += chip('海況', `やや時化（風${v.world.cond.windSpeed.toFixed(0)}m/s）`, 'warn');
-  if (!narrow || app.paused) html += chip('時間', `×${scale}${app.paused ? ' 停止中' : ''}`, app.paused ? 'warn' : ''); // the speed button shows it too
-  if (hudMode().tuck) html += '<button type="button" class="chip chip-btn" data-act="chart">海図を見る</button>';
-  if (b.grounded) html += chip('注意', opMode ? '岸に流された（仕掛けを上げてR）' : '浅瀬・陸', 'warn');
-  if (b.outOfBounds) html += chip('注意', '漁場の外', 'warn');
-  if (b.atRangeLimit) html += chip('注意', '航行区域の境（この船はここまで）', 'warn');
-  if (DEV) html += chip('DEV', `${Math.round(b.x)},${Math.round(b.y)}`, 'warn');
-  // the chips change slowly: write them at most 4 times a second and only when the text changed (a rewrite costs a layout)
+  if (vis < 1500) add('fog', '霧', `視界 約${Math.round(vis / 50) * 50}m`, 'warn');
+  else if (v.world.cond.weather && v.world.cond.weather.rough) add('sea', '海況', `やや時化（風${v.world.cond.windSpeed.toFixed(0)}m/s）`, 'warn');
+  if (!narrow || app.paused) add('time', '時間', `×${scale}${app.paused ? ' 停止中' : ''}`, app.paused ? 'warn' : ''); // the speed button shows it too
+  if (hudMode().tuck) items.push({ id: 'chartBtn', text: '海図を見る', cls: 'chip-btn', tag: 'button', act: 'chart' });
+  if (b.grounded) add('ground', '注意', opMode ? '岸に流された（仕掛けを上げてR）' : '浅瀬・陸', 'warn');
+  if (b.outOfBounds) add('oob', '注意', '漁場の外', 'warn');
+  if (b.atRangeLimit) add('range', '注意', '航行区域の境（この船はここまで）', 'warn');
+  if (DEV) add('dev', 'DEV', `${Math.round(b.x)},${Math.round(b.y)}`, 'warn');
+  // the chips change slowly: look at them at most twice a second, and write only the pieces whose text changed (a rewrite costs a layout)
   const hudTopEl = $('hudTop');
-  if (hudTopEl.dataset.html !== html && (now - hudTopAt >= 500 || hudTopEl.dataset.html == null)) {
+  if (now - hudTopAt >= 500 || !hudTopEl._chips) {
     hudTopAt = now;
-    hudTopEl.innerHTML = html;
-    hudTopEl.dataset.html = html;
+    renderChips(hudTopEl, items);
   }
 
   // operation panel
@@ -2183,10 +2240,12 @@ function updateHud(now) {
     box.dataset.last = String(lastId);
     box.innerHTML = recent.map((m) => `<div class="msg ${m.level}"><span class="t">${fmtClock(m.t)}</span>${S.esc(m.text)}</div>`).join('');
   }
-  // the layout reads sizes (a forced reflow): redo it when what it depends on changed, else twice a second
+  // the layout reads sizes (a forced reflow): redo it when what it depends on changed (the inputs below, or a panel that
+  // changed its size), never on a clock
   const nowMs = performance.now();
-  const sig = `${viewW}x${viewH}|${app.chartBig}|${app.sonarOpen}|${app.sounderOpen}|${app.sideOpen}|${app.seaView}|${app.moreOpen}|${isOperating(v)}|${lastId}|${$('guide').hidden}|${$('hudTop').dataset.html ? $('hudTop').dataset.html.length : 0}`;
-  if (sig !== layoutSig || nowMs - layoutAt > 500) {
+  const sig = `${viewW}x${viewH}|${app.chartBig}|${app.sonarOpen}|${app.sounderOpen}|${app.sideOpen}|${app.seaView}|${app.moreOpen}|${isOperating(v)}|${lastId}|${$('guide').hidden}|${$('hudTop').textContent.length}`;
+  if (sig !== layoutSig || (layoutDirty && nowMs - layoutAt > 250)) {
+    layoutDirty = false;
     layoutSig = sig;
     layoutAt = nowMs;
     layoutHud();
@@ -2194,6 +2253,17 @@ function updateHud(now) {
 }
 let layoutSig = '';
 let layoutAt = 0;
+let layoutDirty = true;
+// a panel whose size changes by itself (a longer message, the operation panel with another method) asks for a new layout
+if (typeof window.ResizeObserver !== 'undefined') {
+  const ro = new window.ResizeObserver(() => {
+    layoutDirty = true;
+  });
+  for (const id of ['hudTop', 'opPanel', 'msgs', 'tanaBox', 'guide']) {
+    const el = document.getElementById(id);
+    if (el) ro.observe(el);
+  }
+} else window.setInterval(() => { layoutDirty = true; }, 500);
 
 // ---- 棚の設定 (第4期): one row of buttons for 一本釣り・泳がせ・落とし込み ----
 const TANA_METHODS = ['handline', 'oyogase', 'otoshikomi'];
@@ -2331,6 +2401,7 @@ function applyPerf() {
     minFrameMs = 30;
     capSince = Infinity; // fixed: not retried
   } else if (minFrameMs > 20 && capSince === Infinity) minFrameMs = 12;
+  setCanvasDprCap(app.perf.quality === 'auto' ? 1.5 : 1); // the 2D instruments: a phone's 2.6-3x ratio is drawn at 1.5x (1x when asked for light)
   $('perfBox').hidden = !app.perf.show;
 }
 // what the last seconds cost, for the readout
@@ -2367,6 +2438,7 @@ function perfSample(jsMs, realDt, now) {
 let minFrameMs = 12;
 let capSince = 0;
 let lastRunAt = 0;
+let frameNo = 0;
 function adaptQuality(realDt, now) {
   if (!scene || !scene.setPixelRatio || realDt <= 0) return;
   if (minFrameMs > 20) {
@@ -2530,7 +2602,7 @@ function frame(now) {
     const many = v.equip.lineCount > 1;
     const chartLines = (v.lines || []).filter((l) => l.state !== 'aboard').map((l) => ({ line: l, label: `${many ? `${lineNo(v, l)}番 ` : ''}${longlineLabel(l, l === v.line ? v.op : null, v.world.time)}` }));
     updateGuide(v, now);
-    if (now - bathyAt > 1000 && !heavyDrawn) {
+    if (now - bathyAt > 4000 && !heavyDrawn) { // (the colour layer and contours of the measured depths: rebuilt when the cells changed, at most every 4 s)
       bathyAt = now;
       heavyDrawn = true;
       bathyNow = bathyCanvas(ownCells(), v.bathy && v.bathy.cells);
@@ -2555,12 +2627,12 @@ function frame(now) {
       const t = ph.land || ph.port ? `海図 ${fmtClock(v.world.time)}・水深${v.obs.cols.length ? v.obs.cols[v.obs.cols.length - 1].bottom.toFixed(0) : '--'}m・${areaNameAt(v.boat.x, v.boat.y)}` : '海図（GPSプロッター）';
       if ($('chartTitle').textContent !== t) $('chartTitle').textContent = t;
     }
-    if (now - chartAt >= (app.chartBig ? 50 : 100) && !heavyDrawn) {
+    if (now - chartAt >= (app.chartBig ? 50 : 200) && !heavyDrawn) {
       chartAt = now;
       heavyDrawn = true;
     } else chartSkip = true;
     if (!chartSkip) drawChart($('chart'), staticMap, v, { big: app.chartBig, span: CHART_SPANS[app.chartSpanIdx], dev: DEV, reports: reps, route, hint, lines: chartLines, bathy: bathyNow, saved: app.profile.marks, selected: app.markSel, fullMap: app.fullMap, smallSpan: SMALL_SPANS[app.smallSpanIdx] });
-    if ((app.sonarOpen || hudMode().inst) && v.sonar && now - sonarAt > 150 && !heavyDrawn) {
+    if ((app.sonarOpen || hudMode().inst) && v.sonar && now - sonarAt > 200 && !heavyDrawn) {
       sonarAt = now;
       heavyDrawn = true;
       const marks = [...(app.profile.marks || []), ...v.obs.marks.filter((m) => m.kind !== 'auto')];
@@ -2583,7 +2655,11 @@ function frame(now) {
     if (v.phase === 'docked') arriveAndSettle();
   }
   // while the enlarged chart covers the view, the 3D only needs a slow refresh
-  const skip3d = app.chartBig && app.screen === 'sea' && now - last3d < 100 && !newLandings.length;
+  frameNo++;
+  // when the player asked for a lighter picture (or the page had to fall back to 30 frames a second) the sea is drawn every
+  // other frame; a fish coming aboard is always drawn
+  const halfRate = app.screen === 'sea' && (app.perf.quality !== 'auto' || minFrameMs > 20) && (frameNo & 1) === 1;
+  const skip3d = ((app.chartBig && app.screen === 'sea' && now - last3d < 100) || halfRate) && !newLandings.length;
   if (scene && !skip3d) {
     last3d = now;
     const atSea = app.screen === 'sea' && v;

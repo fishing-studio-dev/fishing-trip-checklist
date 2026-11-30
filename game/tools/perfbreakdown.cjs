@@ -11,7 +11,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ ...devices['Pixel 7 landscape'] });
   const page = await ctx.newPage();
-  await page.addInitScript(() => { localStorage.setItem('ryoshi-game:perf', JSON.stringify({ quality: 'auto', show: true })); });
+  // PERF_QUALITY=auto|light|lowest picks the 表示の軽さ
+  await page.addInitScript((q) => { localStorage.setItem('ryoshi-game:perf', JSON.stringify({ quality: q, show: true })); }, process.env.PERF_QUALITY || 'auto');
   await page.goto(`http://localhost:${port}/?dev=1&seed=77`);
   await page.click('[data-act=newGame]'); await page.click('[data-act=startDiff][data-diff=easy]');
   await page.waitForSelector('#portChart');

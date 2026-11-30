@@ -1,6 +1,7 @@
 // The sonar picture: seen from above, bow up, the boat in the middle.
 // Reads v.sonar only (built by the simulation one bearing per step).
 import { isShown } from './shown.js';
+import { canvasDpr } from './canvasDpr.js';
 import { SONAR_BEAMS, SONAR_BINS } from '../core/sonar.js';
 
 const STOPS = [
@@ -23,47 +24,61 @@ for (let i = 0; i < 256; i++) {
   for (let c = 0; c < 3; c++) LUT[i * 3 + c] = Math.round(ca[c] + (cb[c] - ca[c]) * t);
 }
 
-let off = null;
-let img = null;
+// the sonar colours as one 32-bit pixel each (little-endian: alpha, blue, green, red)
+const LUT32 = new Uint32Array(256);
+for (let i = 0; i < 256; i++) LUT32[i] = (255 << 24) | (LUT[i * 3 + 2] << 16) | (LUT[i * 3 + 1] << 8) | LUT[i * 3];
 
-/** marks: [{x, y}] in world coordinates (shown as small triangles). */
-export function drawSonar(canvas, sonar, boat, marks = []) {
-  if (!isShown(canvas)) return; // not on screen (display:none): its size would read as 0
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const W = canvas.clientWidth || canvas.width;
-  const H = canvas.clientHeight || canvas.height;
-  if (canvas.width !== Math.round(W * dpr)) {
-    canvas.width = Math.round(W * dpr);
-    canvas.height = Math.round(H * dpr);
-  }
-  const N = 160; // picture resolution
-  if (!off) {
-    off = document.createElement('canvas');
-    off.width = N;
-    off.height = N;
-    img = off.getContext('2d').createImageData(N, N);
-  }
+// Which sonar cell (beam x bin) each pixel of the picture shows (-1 outside the circle). The picture is always the same
+// shape, so this is worked out once, not with atan2 and hypot on every pixel of every redraw.
+export const SONAR_PICTURE_N = 160;
+export const PIXEL_INDEX = new Int32Array(SONAR_PICTURE_N * SONAR_PICTURE_N);
+{
+  const N = SONAR_PICTURE_N;
   const c = N / 2;
   for (let py = 0; py < N; py++) {
     for (let px = 0; px < N; px++) {
       const dx = px + 0.5 - c;
       const dy = py + 0.5 - c;
       const r = Math.hypot(dx, dy) / c;
-      const p = (py * N + px) * 4;
       if (r > 1) {
-        img.data[p + 3] = 0;
+        PIXEL_INDEX[py * N + px] = -1;
         continue;
       }
       let ang = Math.atan2(dx, -dy); // from the bow, clockwise
       if (ang < 0) ang += Math.PI * 2;
       const b = Math.floor((ang / (Math.PI * 2)) * SONAR_BEAMS) % SONAR_BEAMS;
       const k = Math.min(SONAR_BINS - 1, Math.floor(r * SONAR_BINS));
-      const v = sonar.data[b * SONAR_BINS + k];
-      img.data[p] = LUT[v * 3];
-      img.data[p + 1] = LUT[v * 3 + 1];
-      img.data[p + 2] = LUT[v * 3 + 2];
-      img.data[p + 3] = 255;
+      PIXEL_INDEX[py * N + px] = b * SONAR_BINS + k;
     }
+  }
+}
+
+let off = null;
+let img = null;
+let img32 = null;
+
+/** marks: [{x, y}] in world coordinates (shown as small triangles). */
+export function drawSonar(canvas, sonar, boat, marks = []) {
+  if (!isShown(canvas)) return; // not on screen (display:none): its size would read as 0
+  const dpr = canvasDpr();
+  const W = canvas.clientWidth || canvas.width;
+  const H = canvas.clientHeight || canvas.height;
+  if (canvas.width !== Math.round(W * dpr)) {
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+  }
+  const N = SONAR_PICTURE_N; // picture resolution
+  if (!off) {
+    off = document.createElement('canvas');
+    off.width = N;
+    off.height = N;
+    img = off.getContext('2d').createImageData(N, N);
+    img32 = new Uint32Array(img.data.buffer);
+  }
+  const data = sonar.data;
+  for (let p = 0; p < PIXEL_INDEX.length; p++) {
+    const ix = PIXEL_INDEX[p];
+    img32[p] = ix < 0 ? 0 : LUT32[data[ix]];
   }
   off.getContext('2d').putImageData(img, 0, 0);
   const ctx = canvas.getContext('2d');

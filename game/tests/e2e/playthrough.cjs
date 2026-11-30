@@ -114,7 +114,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await press(']');
       const t1 = await page.evaluate(() => window.__ryoshi.app.voyage.tanaPref.handline);
       await sleep(400);
-      const rowText = await page.textContent('#opPanel');
+      const rowText = (await sleep(600), await page.textContent('#opPanel'));
       check('棚: 「底から」を選び ] を3回押すと、底からの距離が3m増える（操業中の行に出る）', t0.mode === 'bottom' && t1.value === t0.value + 3 && new RegExp(`底から ${t1.value}m`).test(rowText), `${JSON.stringify(t0)} -> ${JSON.stringify(t1)} / ${rowText.slice(0, 160)}`);
       await page.click('[data-act=tanaMode][data-mode=auto]');
     }
@@ -645,6 +645,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await waitFor((x) => x.voyage.autopilot === 'route', 'route to 沖の瀬');
     for (let i = 0; i < 80 && (await st()).voyage.autopilot; i++) await ff(20);
     s5 = await st();
+    // the status chips are written at most twice a second: give them a moment to show the new place
+    await pg.waitForFunction(() => /沖の瀬/.test(document.querySelector('#hudTop').textContent), null, { timeout: 3000 }).catch(() => {});
     const area5 = await pg.textContent('#hudTop');
     check('M5: the medium boat runs out to 沖の瀬 (beyond the small boat\'s zone)', s5.voyage.boat.y > 3500 && /沖の瀬/.test(area5), `y ${Math.round(s5.voyage.boat.y)}`);
     await shot('24-okinose');
@@ -664,7 +666,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await ff(60);
     // the operation panel is written at most four times a second: give it a moment to show the new state
     await pg.waitForFunction(() => /揚げ縄機で巻き上げています/.test(document.querySelector('#opPanel').textContent), null, { timeout: 3000 }).catch(() => {});
-    const opText5 = await pg.textContent('#opPanel');
+    const opText5 = (await sleep(600), await pg.textContent('#opPanel'));
     check('M5: the line hauler winds the line (shown in the panel)', /揚げ縄機で巻き上げています/.test(opText5), opText5.slice(0, 80));
     await shot('25-hauler');
     await ff(2400);
@@ -853,13 +855,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     for (let i = 0; i < 8 && !(await caught()).length; i++) {
       for (let k = 0; k < 8 && !(await caught()).length; k++) {
         await ff(20);
-        if ((await st()).voyage.operating) opN = await pg.textContent('#opPanel');
+        if ((await st()).voyage.operating) opN = (await sleep(600), await pg.textContent('#opPanel'));
       }
       if ((await caught()).length) break;
       await press('r');
       await waitFor((x) => x.voyage.operating, 'drifting again after 流し直し', 60000);
     }
-    if ((await st()).voyage.operating) opN = await pg.textContent('#opPanel');
+    if ((await st()).voyage.operating) opN = (await sleep(600), await pg.textContent('#opPanel'));
     const landedN = await caught();
     check('根魚: over the 漁礁 the rig is kept just off the bottom and rockfish come up', /根魚釣り/.test(opN) && /底を切/.test(opN) && landedN.some((sp) => ['kasago', 'kijihata', 'ara'].includes(sp)), `${landedN} | ${opN.slice(0, 80)}`);
     await shot('30-negyo');
@@ -960,7 +962,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await ff(120);
     // the operation panel is written at most 2.5 times a second: give it a moment to show the new state
     await pg.waitForFunction(() => /活きアジ残り/.test(document.querySelector('#opPanel').textContent), null, { timeout: 3000 }).catch(() => {});
-    const opO = await pg.textContent('#opPanel');
+    const opO = (await sleep(600), await pg.textContent('#opPanel'));
     const ajiLeft = await pg.evaluate(() => { const c = window.__ryoshi.app.voyage.hold.counts.aji; return c.s + c.m + c.l; });
     check('泳がせ: a live アジ from the hold goes on the hook (the hold count drops, shown in the panel)', ajiN > 0 && ajiLeft === ajiN - 1 && /泳がせ釣り/.test(opO) && /活きアジ残り/.test(opO), `アジ ${ajiN} → ${ajiLeft} | ${opO.slice(0, 70)}`);
     await shot('31-oyogase');
@@ -1015,7 +1017,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await press('Space');
     await waitFor((x) => x.voyage.operating, 'イカ釣り started');
     for (let i = 0; i < 26; i++) await ff(600);
-    const opI = await pg.textContent('#opPanel');
+    const opI = (await sleep(600), await pg.textContent('#opPanel'));
     const ika = await pg.evaluate(() => ({ gathered: window.__ryoshi.app.voyage.op ? window.__ryoshi.app.voyage.op.stats.gathered : 0, landed: window.__ryoshi.app.voyage.op ? window.__ryoshi.app.voyage.op.landedCount : 0 }));
     check('イカ: after dark the lamp draws squid in under the boat and they are jigged up', ika.gathered > 5 && ika.landed > 0 && /集魚灯 点灯中/.test(opI), JSON.stringify(ika));
     await shot('33-ika-night');
@@ -1065,7 +1067,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // 泳がせ: the checklist says to catch アジ first (the hold is empty)
     for (let i = 0; i < 8 && (await st()).voyage.method !== 'oyogase'; i++) await press('t');
     await ff(30);
-    const oyoPanel = await pg.textContent('#opPanel');
+    // the operation panel is written at most 2.5 times a second: give it a moment to show the new method's steps
+    await pg.waitForFunction(() => /泳がせ釣りの手順/.test(document.querySelector('#opPanel').textContent), null, { timeout: 3000 }).catch(() => {});
+    const oyoPanel = (await sleep(600), await pg.textContent('#opPanel'));
     check('段2: the 泳がせ checklist says to catch アジ first when there are none', /泳がせ釣りの手順/.test(oyoPanel) && /一本釣りでアジを釣る/.test(oyoPanel), oyoPanel.slice(0, 120));
     // ジギング at the nearest 根 (dev: the structure's place, read only to head there)
     // the lever (R15): a click on a notch sets the throttle; back to 中立
@@ -1084,7 +1088,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await press('Space');
     await waitFor((x) => x.voyage.operating, 'ジギング started');
     await ff(300);
-    const jigPanel = await pg.textContent('#opPanel');
+    const jigPanel = (await sleep(600), await pg.textContent('#opPanel'));
     check('段2: ジギング runs by itself — the jig is jerked up and dropped again', /ジギング/.test(jigPanel) && /しゃくり/.test(jigPanel) && /しゃくり上げる範囲/.test(jigPanel), jigPanel.slice(0, 160));
     await shot('35-jigging');
     // the manual (R10) opens at the chapter for what is being done, with the sounder pictures drawn

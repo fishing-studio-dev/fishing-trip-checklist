@@ -2,6 +2,7 @@
 // observed (track, marks, operation spots). Fish are only drawn in dev mode,
 // clearly labelled, and never in normal play.
 import { isShown } from './shown.js';
+import { canvasDpr } from './canvasDpr.js';
 import { AREA, PORT, BOATS } from '../core/data.js';
 import { baseDepthAt, depthAt, inBounds, isLand, CHART_LABELS, fmtClock, STRUCTURES, STRUCTURE_LABEL } from '../core/sea.js';
 import { schoolCenter, schoolTotal } from '../core/world.js';
@@ -665,7 +666,7 @@ function drawLongline(ctx, line, toPx, label) {
  */
 export function drawChart(canvas, staticMap, v, { big = false, span = null, dev = false, reports = [], route = null, hint = '', line = null, lineLabel = '', lines = null, bathy = null, saved = [], selected = null, fullMap = false, smallSpan = 1300 } = {}) {
   if (!isShown(canvas)) return; // not on screen (display:none): its size would read as 0
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = canvasDpr();
   const cssW = canvas.clientWidth || canvas.width;
   const cssH = canvas.clientHeight || canvas.height;
   if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
@@ -884,7 +885,7 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
 /** Port briefing chart: whole area, candidates, peers' observations and own operation spots. */
 export function drawBriefingChart(canvas, staticMap, { candidates = [], reports = [], boatModel = null, bathy = null, marks = [], selected = null, fullMap = false }) {
   if (!isShown(canvas)) return; // not on screen (display:none): its size would read as 0
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = canvasDpr();
   const cssW = canvas.clientWidth || canvas.width;
   const cssH = canvas.clientHeight || canvas.height;
   canvas.width = Math.round(cssW * dpr);

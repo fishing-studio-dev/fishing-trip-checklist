@@ -240,3 +240,33 @@ test('空間索引：集魚灯のイカ（毎ステップ動く群れ）や、�
     assert.ok(away[i].stub, 'and far from a point 5 km away');
   }
 });
+
+// ---- 段2：ソナーの絵の対応表 ----
+import { PIXEL_INDEX, SONAR_PICTURE_N } from '../src/ui/sonarView.js';
+import { SONAR_BEAMS, SONAR_BINS } from '../src/core/sonar.js';
+
+test('ソナーの絵：画素とデータの対応表が、これまでの式（hypot・atan2）と全画素で一致する', () => {
+  const N = SONAR_PICTURE_N;
+  assert.equal(PIXEL_INDEX.length, N * N);
+  const c = N / 2;
+  let inside = 0;
+  for (let py = 0; py < N; py++) {
+    for (let px = 0; px < N; px++) {
+      const dx = px + 0.5 - c;
+      const dy = py + 0.5 - c;
+      const r = Math.hypot(dx, dy) / c;
+      const got = PIXEL_INDEX[py * N + px];
+      if (r > 1) {
+        assert.equal(got, -1);
+        continue;
+      }
+      let ang = Math.atan2(dx, -dy);
+      if (ang < 0) ang += Math.PI * 2;
+      const b = Math.floor((ang / (Math.PI * 2)) * SONAR_BEAMS) % SONAR_BEAMS;
+      const k = Math.min(SONAR_BINS - 1, Math.floor(r * SONAR_BINS));
+      assert.equal(got, b * SONAR_BINS + k);
+      inside++;
+    }
+  }
+  assert.ok(inside > 19000 && inside < 20200, `${inside} pixels inside the circle`);
+});

@@ -1,6 +1,7 @@
 // The side-view strip of a mapping sounder: port on the left, starboard on
 // the right, newest line at the top (a waterfall). Reads obs.side only.
 import { isShown } from './shown.js';
+import { canvasDpr } from './canvasDpr.js';
 const LUT = new Uint8Array(256 * 3);
 for (let i = 0; i < 256; i++) {
   const v = i / 255;
@@ -27,7 +28,7 @@ export function sideViewHit(canvas, side, px, py, range = 60) {
 
 export function drawSideView(canvas, side, range = 60) {
   if (!isShown(canvas)) return; // not on screen (display:none): its size would read as 0
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = canvasDpr();
   const W = canvas.clientWidth || canvas.width;
   const H = canvas.clientHeight || canvas.height;
   if (canvas.width !== Math.round(W * dpr)) {
