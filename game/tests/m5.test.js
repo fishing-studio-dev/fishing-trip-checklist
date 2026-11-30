@@ -89,7 +89,7 @@ test('fish on 沖の瀬: bigger アジ schools with more large fish than the coa
           farN += n;
           farL += s.counts.l;
           farDays += 1;
-        } else if (s.species === 'aji' && !HABITATS.find((h) => h.id === s.habitat).far) { // 第5期: compared with the coastal grounds only (the far banks are rich too)
+        } else if (s.species === 'aji' && HABITATS.find((h) => h.id === s.habitat) && !HABITATS.find((h) => h.id === s.habitat).far) { // (the open-sea schools of 第5期 have no habitat of their own) // 第5期: compared with the coastal grounds only (the far banks are rich too)
           nearN += n;
           nearL += s.counts.l;
           nearCount += 1;

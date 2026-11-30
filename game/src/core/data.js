@@ -1120,6 +1120,20 @@ export const OFFSHORE = {
 };
 
 /**
+ * 沖の群れの数（本作設定）: out beyond the coastal reefs the open sea is wide, and a boat that runs for an hour should still
+ * meet fish now and then. Each day the sea is cut into `cell`-sized squares; a square beyond `nearR` of the port holds, with
+ * a chance that grows with the distance (to `pMax` at `fullR`), one school of アジ・マダイ・青物 in the water over the flats.
+ * `mix`: the share of each kind. Measured with tools/encounter.mjs (the distance from a point of the sea to the nearest school).
+ */
+export const OPEN_SEA = {
+  nearR: 4000,
+  fullR: 11000,
+  cell: 2400,
+  pMax: 0.55,
+  mix: { aji: 0.4, madai: 0.25, blue: 0.35 },
+};
+
+/**
  * 漁師仲間の釣果の目安（本作設定）: what a peer reports is about what a poor player catches — about 40% of what a
  * Lv1 fisher at the right spot (the balance bot) takes in an hour of the same method. Measured with tools/econone.mjs
  * (per operating hour: 一本釣り 25.7尾, 根魚 7.6尾, 泳がせ 6.3尾, ジギング 1尾, 落とし込み 1.6本); the other methods' peers

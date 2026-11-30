@@ -3,9 +3,9 @@
 // out before leaving; サワラ come in waves while the water is warm enough.
 // Days covered by SEASON_SCRIPT use scripted fish; later days are procedural.
 // Everything is a pure function of (worldSeed, day) — no stored world state.
-import { SEASON_SCRIPT, SPECIES, MOODS, OFFSHORE } from './data.js';
+import { SEASON_SCRIPT, SPECIES, MOODS, OFFSHORE, OPEN_SEA, PORT } from './data.js';
 import { hashFloat, hashString } from './rng.js';
-import { makeDayConditions, STRUCTURES, FEATURES, BANKS, areaNameAt, depthAt, nanatsuXY } from './sea.js';
+import { makeDayConditions, STRUCTURES, FEATURES, BANKS, areaNameAt, depthAt, isLand, nanatsuXY } from './sea.js';
 import { abundanceOf, bigShareOf } from './almanac.js';
 import { calendarOf } from './calendar.js';
 
@@ -919,8 +919,59 @@ export function dayPlan(seed, d) {
   schools.push(...blueSchools(seed, d));
   schools.push(...squidSchools(seed, d));
   schools.push(...secondRound(seed, d));
+  schools.push(...openSeaSchools(seed, d));
   for (const s of schools) s.mood = moodOf(seed, d, s.id);
   return { schools, scripted: false };
+}
+
+/**
+ * 沖の群れ（OPEN_SEA）: schools over the flats of the open sea, one square at a time (a pure function of seed and day).
+ * They are ordinary schools of the three kinds that roam or sit over a flat bottom; how many there are follows the season's
+ * abundance, and the day's luck (zoneLuck) multiplies them with the rest.
+ */
+function openSeaSchools(seed, d) {
+  const out = [];
+  const C = OPEN_SEA.cell;
+  const aA = abundanceOf(seed, 'aji', d);
+  const aM = abundanceOf(seed, 'madai', d);
+  for (let ix = Math.floor(-10500 / C); ix * C < 13500; ix++) {
+    for (let iy = 0; iy * C < 36000; iy++) {
+      const r = (j) => hashFloat(seed, ix * 1000 + iy, d, j, 951);
+      const x = ix * C + r(1) * C;
+      const y = iy * C + r(2) * C;
+      const dist = Math.hypot(x - PORT.dock.x, y - PORT.dock.y);
+      if (dist < OPEN_SEA.nearR || isLand(x, y)) continue;
+      const w = Math.min(1, (dist - OPEN_SEA.nearR) / (OPEN_SEA.fullR - OPEN_SEA.nearR));
+      if (r(3) > OPEN_SEA.pMax * w) continue;
+      const depth = depthAt(x, y);
+      if (depth < 22 || depth > 130) continue;
+      // which fish: by the mix, and by how plentiful each is this season
+      const mixA = OPEN_SEA.mix.aji * Math.min(1, aA);
+      const mixM = OPEN_SEA.mix.madai * Math.min(1, aM);
+      const mixB = OPEN_SEA.mix.blue;
+      const pick = r(4) * (mixA + mixM + mixB);
+      const key = `${ix}_${iy}`;
+      const base = { habitat: `open-${key}`, area: areaNameAt(x, y), a: { x, y }, orbitR: 30 + r(5) * 60, orbitPeriod: (40 + r(6) * 50) * 60, orbitPhase: r(7) * Math.PI * 2, noiseSeed: Math.floor(r(8) * 1e9) };
+      if (pick < mixA) {
+        const n = Math.round((220 + r(9) * 360) * (0.4 + 0.6 * Math.min(1, aA)));
+        const big = Math.min(0.6, 0.3 + (r(10) - 0.4) * 0.2);
+        const ang = r(11) * Math.PI * 2;
+        const run = 150 + r(12) * 250;
+        out.push({ ...base, id: `D${d}-open-aji-${key}`, species: 'aji', b: { x: x + Math.sin(ang) * run, y: y + Math.cos(ang) * run }, moveStart: (6.5 + r(13) * 2) * 3600, moveEnd: (10 + r(14) * 2.5) * 3600, sigmaH: 40 + r(15) * 30, sigmaZ: 2.5 + r(16) * 1.5, offBottomBias: (r(17) - 0.4) * 1.4, counts: splitCounts(n, big, Math.max(0.05, 0.5 - big - r(18) * 0.2)) });
+      } else if (pick < mixA + mixM) {
+        const n = Math.round((60 + r(9) * 70) * (0.45 + 0.55 * Math.min(1, aM)));
+        const ang = r(11) * Math.PI * 2;
+        const run = 80 + r(12) * 180;
+        out.push({ ...base, id: `D${d}-open-madai-${key}`, species: 'madai', b: { x: x + Math.sin(ang) * run, y: y + Math.cos(ang) * run }, moveStart: (6 + r(13) * 2) * 3600, moveEnd: (13 + r(14) * 3) * 3600, sigmaH: 120 + r(15) * 70, sigmaZ: 1.6 + r(16) * 0.6, offBottomBias: r(17) - 0.5, counts: splitCounts(n, 0.15, 0.3) });
+      } else {
+        const sp = blueSpecies(seed, d, 4000 + ix * 100 + iy, false);
+        if (!sp) continue;
+        const n = Math.round(6 + r(9) * 9);
+        out.push({ ...base, id: `D${d}-open-blue-${key}`, species: sp, b: { x, y }, orbitR: 80 + r(5) * 80, sigmaH: 45 + r(15) * 25, sigmaZ: 8, depthFrac: sp === 'kanpachi' ? 0.7 + r(17) * 0.15 : 0.5 + r(17) * 0.25, counts: splitCounts(n, Math.min(0.6, 0.25 * bigShareOf(sp, d)), 0.35) });
+      }
+    }
+  }
+  return out;
 }
 
 /** The fish added in the second round (本作設定). */
