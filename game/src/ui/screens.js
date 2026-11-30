@@ -107,6 +107,14 @@ export function titleScreen({ storageNote, fullMap = false }) {
 </div>`;
 }
 
+/** 日付を選ぶ（試遊）: choose any day of the calendar; the player's own progress is kept aside. */
+export function datePickCard(app) {
+  const c = calendarOf(app.profile.day + 1);
+  return `<div class="card datepick"><h2>日付を選ぶ（試遊）</h2>
+    <p class="note">いまは<b>${esc(c.label)}</b>（${app.profile.day + 1}日目）。好きな日付へ切り替えて、季節ごとの海・魚・潮を確かめられます。${app.inPlaytest ? '' : '今の進行は別に残し、あとで「自分の進行に戻す」で戻せます。'}</p>
+    <div class="actions"><button type="button" class="btn" data-act="datePick">日付を選ぶ</button>${app.inPlaytest ? '<button type="button" class="btn" data-act="playtestRestore">自分の進行に戻す</button>' : ''}</div></div>`;
+}
+
 /** The playtest save's funds in words (e.g. 「200万G」). */
 export const playtestFundsLabel = () => `${(ECONOMY.playtestFunds / 10000).toLocaleString('ja-JP')}万${ECONOMY.currency}`;
 
@@ -361,6 +369,7 @@ export function portScreen(app) {
   <p class="lead">仲間の話・自分の日誌・今日の予報から狙いを決め、海では魚探で確かめて場所を決めます。候補は自分が聞いた・記録した情報だけから作っています。候補以外の場所へ行くのも自由です。</p>
   ${app.notice ? `<div class="card" style="margin-bottom:12px;border-color:var(--warn)"><p>${esc(app.notice)}</p></div>` : ''}
   ${!p.logs.length && !app.guideOff ? firstDayCard() : ''}
+  ${datePickCard(app)}
   <div class="card full brief"><h2>今日の海図 — 狙いの候補</h2>
     <div class="brief-grid">
       <div class="brief-chart"><canvas id="portChart" width="380" height="380"></canvas>

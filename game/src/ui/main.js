@@ -1,6 +1,6 @@
 // App controller: boot, screens, input, main loop.
 import { TIME, BOATS, PORT, EQUIPMENT, METHODS, SIM, SPECIES, CREW, GUIDES, ECONOMY } from '../core/data.js';
-import { createProfile, markDeparture, resolveInterruptedVoyage, restDay } from '../core/profile.js';
+import { createProfile, markDeparture, resolveInterruptedVoyage, restDay, profileAtDay } from '../core/profile.js';
 import { settleVoyage, purchaseEquipment, purchasePreview, equipFromStorage, unmountToStorage, sellStored, buyBoat, planBoatPurchase, purchaseExtraLine } from '../core/economy.js';
 import { loadSave, writeSave, exportSave, checkImport, memoryStorage, KEYS } from '../core/save.js';
 import {
@@ -1228,6 +1228,12 @@ document.addEventListener('click', (e) => {
       modal(null);
       show('market');
       break;
+    case 'datePick':
+      datePick();
+      break;
+    case 'datePickConfirm':
+      datePickConfirm();
+      break;
     case 'playtestLoad':
       playtestLoad();
       break;
@@ -1482,6 +1488,48 @@ function playtestLoadConfirm() {
   app.notice = `試遊用セーブ（資金${ECONOMY.playtestFunds.toLocaleString('ja-JP')}G）に切り替えました。港の「船の買い替え」から試せます。`;
   show('market');
   toast(`試遊用セーブ（資金${ECONOMY.playtestFunds.toLocaleString('ja-JP')}G）に切り替えました`);
+}
+
+// ---------------------------------------------------------------- 日付を選ぶ（試遊）
+function datePick() {
+  if (!app.profile || app.profile.activeVoyage) return;
+  const c = calendarOf(app.profile.day + 1);
+  const yr = (c.year);
+  const opt = (v, label, sel) => `<option value="${v}"${sel ? ' selected' : ''}>${label}</option>`;
+  modal(`<div class="card"><h2>日付を選ぶ</h2><p>1年は60日（春・夏・秋・冬が15日ずつ）。選んだ日の朝の港から始めます。海・魚・潮は、その日の暦で決まります。</p>
+  <div class="actions" style="gap:8px;flex-wrap:wrap">
+    <label>年 <select id="dpYear">${Array.from({ length: 20 }, (_, i) => opt(i + 1, `${i + 1}年目`, i + 1 === yr)).join('')}</select></label>
+    <label>季節 <select id="dpSeason">${['春（4〜6月）', '夏（7〜9月）', '秋（10〜12月）', '冬（1〜3月）'].map((n, i) => opt(i, n, i === c.seasonIndex)).join('')}</select></label>
+    <label>季節の何日目 <select id="dpDay">${Array.from({ length: 15 }, (_, i) => opt(i + 1, `${i + 1}日目`, i + 1 === c.dayOfSeason)).join('')}</select></label>
+  </div>
+  ${app.inPlaytest ? '' : '<p class="note">今の自分の進行は別に残します。「自分の進行に戻す」でいつでも戻せます（選んだ日で進めた分はなくなります）。</p>'}
+  <div class="actions"><button type="button" class="btn primary" data-act="datePickConfirm">この日にする</button><button type="button" class="btn" data-act="closeModal">やめる</button></div></div>`);
+}
+
+function datePickConfirm() {
+  const y = Number($('dpYear').value);
+  const s = Number($('dpSeason').value);
+  const d = Number($('dpDay').value);
+  if (![y, s, d].every(Number.isFinite)) return;
+  const day = (y - 1) * 60 + s * 15 + d;
+  modal(null);
+  // keep the player's own progress aside (once: a second pick keeps the original)
+  const raw = readKey(KEYS.main);
+  if (raw != null && readKey(KEYS.beforePlaytest) == null) {
+    try {
+      store.setItem(KEYS.beforePlaytest, raw);
+    } catch {
+      toast('今の進行を残せなかったため、切り替えを中止しました');
+      return;
+    }
+    if (readKey(KEYS.beforePlaytest) !== raw) {
+      toast('今の進行を残せなかったため、切り替えを中止しました');
+      return;
+    }
+  }
+  commit(profileAtDay(app.profile, day), '日付を選んだ');
+  app.notice = `${calendarOf(day).label}（${day}日目）に切り替えました。自分の進行は別に残してあります（「自分の進行に戻す」で戻せます）。`;
+  show('port');
 }
 
 function playtestRestore() {

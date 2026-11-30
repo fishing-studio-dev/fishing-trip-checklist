@@ -1100,6 +1100,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await pg.click('[data-act=playtestRestoreConfirm]');
     await pg.waitForSelector('#portChart');
     check('back to the own progress after the 段2 playtest', (await st()).funds === own.funds);
+    // 日付を選ぶ（試遊）: pick 冬の5日目 of year 2; the port shows it; the own progress comes back
+    const dayBefore = (await st()).day;
+    await pg.click('[data-act=datePick]');
+    await pg.selectOption('#dpYear', '2');
+    await pg.selectOption('#dpSeason', '3');
+    await pg.selectOption('#dpDay', '5');
+    await pg.click('[data-act=datePickConfirm]');
+    await pg.waitForSelector('#portChart');
+    const dpText = await pg.textContent('#screen');
+    check('日付を選ぶ: the chosen day (冬 5日目, year 2) is the morning in port, with the own progress kept aside', /冬 5日目/.test(dpText) && /自分の進行に戻す/.test(dpText) && (await st()).day === 60 + 45 + 5 - 1, dpText.slice(0, 120));
+    await pg.click('[data-act=playtestRestore]');
+    await pg.click('[data-act=playtestRestoreConfirm]');
+    await pg.waitForSelector('#portChart');
+    const dpBack = await st();
+    check('日付を選ぶ: 「自分の進行に戻す」 brings back the own day and funds', dpBack.day === dayBefore && dpBack.funds === own.funds, `${dpBack.day} vs ${dayBefore}`);
   } catch (e) {
     check('段2 playthrough', false, e.message);
     await shot('99-stage2-failure').catch(() => {});

@@ -2,6 +2,7 @@
 // The live sea (WorldState) is NOT part of this; it is regenerated per voyage.
 import { START_PROFILE, BOATS, EQUIPMENT, METHODS, DIFFICULTY, fits } from './data.js';
 import { emptyBathy } from './bathy.js';
+import { yearOf, YEAR_DAYS } from './calendar.js';
 
 export const PROFILE_SCHEMA = 13;
 
@@ -204,6 +205,24 @@ export function markDeparture(profile, now = new Date().toISOString(), plan = nu
   const p = clone(profile);
   p.day += 1;
   p.activeVoyage = { id: `V${p.day}`, day: p.day, departedAt: now, snapshot: null, plan, crew: crew ? 1 : 0, night: night ? 1 : 0 };
+  return p;
+}
+
+/**
+ * 日付を選ぶ（試遊）: a copy of the progress whose next morning is `day` (any day, before or after
+ * today). The sea, the fish and the tide of that day are what the world makes of it; what the player
+ * has (funds, boat, gear, marks, logs, records) stays. The peers' talk starts again from that morning,
+ * the accepted orders are cleared (their days belong to another date) and no year review is shown.
+ * Never mutates the input.
+ */
+export function profileAtDay(profile, day) {
+  if (profile.activeVoyage) throw new Error('航海中です。');
+  const d = Math.max(1, Math.min(YEAR_DAYS * 50, Math.floor(day)));
+  const p = clone(profile);
+  p.day = d - 1;
+  p.knowledge = { reports: [], briefedDay: 0 };
+  p.orders = [];
+  p.years = { ...(p.years || {}), reviewed: Math.max(0, yearOf(d) - 1) };
   return p;
 }
 
