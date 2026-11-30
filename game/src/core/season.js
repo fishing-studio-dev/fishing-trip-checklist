@@ -944,30 +944,41 @@ function openSeaSchools(seed, d) {
       const w = Math.min(1, (dist - OPEN_SEA.nearR) / (OPEN_SEA.fullR - OPEN_SEA.nearR));
       if (r(3) > OPEN_SEA.pMax * w) continue;
       const depth = depthAt(x, y);
-      if (depth < 22 || depth > 130) continue;
-      // which fish: by the mix, and by how plentiful each is this season
-      const mixA = OPEN_SEA.mix.aji * Math.min(1, aA);
-      const mixM = OPEN_SEA.mix.madai * Math.min(1, aM);
-      const mixB = OPEN_SEA.mix.blue;
-      const pick = r(4) * (mixA + mixM + mixB);
+      // which fish: by the mix, by how plentiful each is this season, and by the depth each lives over
+      const aK = abundanceOf(seed, 'kensaki', d);
+      const aY = abundanceOf(seed, 'yari', d);
+      const within = (k) => depth >= OPEN_SEA.depth[k][0] && depth <= OPEN_SEA.depth[k][1];
+      const wA = within('aji') ? OPEN_SEA.mix.aji * Math.min(1, aA) : 0;
+      const wM = within('madai') ? OPEN_SEA.mix.madai * Math.min(1, aM) : 0;
+      const wB = within('blue') ? OPEN_SEA.mix.blue : 0;
+      const squidK = aK + aY;
+      const wS = within('squid') ? OPEN_SEA.mix.squid * Math.min(1, squidK) : 0;
+      const total = wA + wM + wB + wS;
+      if (total <= 0) continue;
+      const pick = r(4) * total;
       const key = `${ix}_${iy}`;
       const base = { habitat: `open-${key}`, area: areaNameAt(x, y), a: { x, y }, orbitR: 30 + r(5) * 60, orbitPeriod: (40 + r(6) * 50) * 60, orbitPhase: r(7) * Math.PI * 2, noiseSeed: Math.floor(r(8) * 1e9) };
-      if (pick < mixA) {
+      if (pick < wA) {
         const n = Math.round((220 + r(9) * 360) * (0.4 + 0.6 * Math.min(1, aA)));
         const big = Math.min(0.6, 0.3 + (r(10) - 0.4) * 0.2);
         const ang = r(11) * Math.PI * 2;
         const run = 150 + r(12) * 250;
         out.push({ ...base, id: `D${d}-open-aji-${key}`, species: 'aji', b: { x: x + Math.sin(ang) * run, y: y + Math.cos(ang) * run }, moveStart: (6.5 + r(13) * 2) * 3600, moveEnd: (10 + r(14) * 2.5) * 3600, sigmaH: 40 + r(15) * 30, sigmaZ: 2.5 + r(16) * 1.5, offBottomBias: (r(17) - 0.4) * 1.4, counts: splitCounts(n, big, Math.max(0.05, 0.5 - big - r(18) * 0.2)) });
-      } else if (pick < mixA + mixM) {
+      } else if (pick < wA + wM) {
         const n = Math.round((60 + r(9) * 70) * (0.45 + 0.55 * Math.min(1, aM)));
         const ang = r(11) * Math.PI * 2;
         const run = 80 + r(12) * 180;
         out.push({ ...base, id: `D${d}-open-madai-${key}`, species: 'madai', b: { x: x + Math.sin(ang) * run, y: y + Math.cos(ang) * run }, moveStart: (6 + r(13) * 2) * 3600, moveEnd: (13 + r(14) * 3) * 3600, sigmaH: 120 + r(15) * 70, sigmaZ: 1.6 + r(16) * 0.6, offBottomBias: r(17) - 0.5, counts: splitCounts(n, 0.15, 0.3) });
-      } else {
+      } else if (pick < wA + wM + wB) {
         const sp = blueSpecies(seed, d, 4000 + ix * 100 + iy, false);
         if (!sp) continue;
         const n = Math.round(6 + r(9) * 9);
         out.push({ ...base, id: `D${d}-open-blue-${key}`, species: sp, b: { x, y }, orbitR: 80 + r(5) * 80, sigmaH: 45 + r(15) * 25, sigmaZ: 8, depthFrac: sp === 'kanpachi' ? 0.7 + r(17) * 0.15 : 0.5 + r(17) * 0.25, counts: splitCounts(n, Math.min(0.6, 0.25 * bigShareOf(sp, d)), 0.35) });
+      } else {
+        // イカ: the deep water (the same make as squidSchools)
+        const sp = r(19) * squidK < aK ? 'kensaki' : 'yari';
+        const n = Math.round((600 + r(9) * 900) * (0.5 + 0.5 * Math.min(1, sp === 'kensaki' ? aK : aY)));
+        out.push({ ...base, id: `D${d}-open-ika-${key}`, species: sp, b: { x: x + (r(11) - 0.5) * 300, y: y + (r(12) - 0.5) * 300 }, moveStart: 8 * 3600, moveEnd: 20 * 3600, orbitR: 40 + r(5) * 60, orbitPeriod: (60 + r(6) * 60) * 60, sigmaH: 120 + r(15) * 80, sigmaZ: 4, counts: splitCounts(n, 0.2, 0.35) });
       }
     }
   }

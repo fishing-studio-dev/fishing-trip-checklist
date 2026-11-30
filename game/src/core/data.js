@@ -1128,10 +1128,12 @@ export const OFFSHORE = {
 export const OPEN_SEA = {
   nearR: 4000,
   minY: 3300, // beyond the small boat's navigation zone (y 3000): its sea is as it was
-  fullR: 11000,
-  cell: 2400,
-  pMax: 0.55,
-  mix: { aji: 0.4, madai: 0.25, blue: 0.35 },
+  fullR: 9000,
+  cell: 1700,
+  pMax: 0.6,
+  // by kind: the share, and the depths (m) it lives over. アジ・マダイ sit over the flats; 青物 roam over any depth; イカ keep to the deep water
+  mix: { aji: 0.4, madai: 0.25, blue: 0.35, squid: 0.5 },
+  depth: { aji: [22, 130], madai: [22, 110], blue: [25, 400], squid: [90, 400] },
 };
 
 /**
