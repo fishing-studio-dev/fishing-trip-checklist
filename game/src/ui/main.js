@@ -1746,12 +1746,14 @@ function layoutHudNow() {
     cp.style.bottom = `${aboveControls}px`;
     cp.style.left = phone ? '4px' : '8px';
     cp.style.right = `${right}px`;
-    // PC: the sonar stays on screen over the corner of the big chart (the sounder and the 棚 row are in the column at the right)
+    // PC: the sonar gets its own column between the chart and the sounder column (the chart gives the room up)
     const sp = $('sonarPanel');
     if (!phone && !sp.hidden) {
-      sp.style.left = '18px';
-      sp.style.top = `${topY + 48}px`;
-      sp.style.zIndex = '8';
+      const sw = sp.getBoundingClientRect().width || 256;
+      sp.style.left = 'auto';
+      sp.style.right = `${right}px`;
+      sp.style.top = `${topY}px`;
+      cp.style.right = `${right + sw + 8}px`;
     }
   } else cp.style.top = cp.style.bottom = cp.style.left = cp.style.right = '';
   // the guide card: under the status chips (PC, landscape), just above the messages on a portrait phone
