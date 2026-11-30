@@ -1127,6 +1127,7 @@ export const OFFSHORE = {
  */
 export const OPEN_SEA = {
   nearR: 4000,
+  minY: 3300, // beyond the small boat's navigation zone (y 3000): its sea is as it was
   fullR: 11000,
   cell: 2400,
   pMax: 0.55,

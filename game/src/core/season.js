@@ -940,7 +940,7 @@ function openSeaSchools(seed, d) {
       const x = ix * C + r(1) * C;
       const y = iy * C + r(2) * C;
       const dist = Math.hypot(x - PORT.dock.x, y - PORT.dock.y);
-      if (dist < OPEN_SEA.nearR || isLand(x, y)) continue;
+      if (dist < OPEN_SEA.nearR || y < OPEN_SEA.minY || isLand(x, y)) continue; // (the small boat's zone keeps the fish it had)
       const w = Math.min(1, (dist - OPEN_SEA.nearR) / (OPEN_SEA.fullR - OPEN_SEA.nearR));
       if (r(3) > OPEN_SEA.pMax * w) continue;
       const depth = depthAt(x, y);

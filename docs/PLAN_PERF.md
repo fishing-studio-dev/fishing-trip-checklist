@@ -171,6 +171,10 @@ oyogase    day 12 op false  sim c3e0a972  sonar 162889162  side 679223915  hold 
 | 4 | 3Dの描画を間引く（軽い画質・30fps固定時） | Sonnet 5.5 | medium |
 | 5 | 測定・記録・公開 | Sonnet 5.5 | medium |
 
+## 追記：指紋の基準が変わった（2026-11-30、沖の群れの追加のあと）
+
+世界に群れが増えた（C255）ので、`simgolden` の `sim` の値だけが変わった。新しい基準：`handline 2fb425c1`・`negyo 1f846ed4`・`otoshikomi 79473d53`・`oyogase 311148f0`（`sonar`・`side` は前と同じ）。
+
 ## 段1で実際にやったこと（Sonnet・記録）
 
 - 計画どおり。違いは次のとおり。

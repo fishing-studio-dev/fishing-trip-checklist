@@ -96,3 +96,47 @@ test('沖の情報：風が強い日の朝は「近場にしておけ」の経�
   }
   assert.ok(found > 0);
 });
+
+// ---- 沖の群れの数（OPEN_SEA）----
+import { OPEN_SEA } from '../src/core/data.js';
+import { isLand, depthAt } from '../src/core/sea.js';
+
+test('沖の群れ：近海と小型和船の海は元のまま、沖には群れが増える。どれも海の上・水深22〜130m', () => {
+  let open = 0;
+  const kinds = new Set();
+  for (let d = 7; d <= 66; d++) {
+    const ids = new Set(dayPlan(77, d).schools.map((s) => s.id));
+    for (const s of dayPlan(77, d).schools) {
+      if (!s.id.includes('-open-')) continue;
+      open++;
+      kinds.add(s.species);
+      const dist = Math.hypot(s.a.x - PORT.dock.x, s.a.y - PORT.dock.y);
+      assert.ok(dist >= OPEN_SEA.nearR && s.a.y >= OPEN_SEA.minY, `${s.id} is beyond the coastal sea (${dist.toFixed(0)} m, y ${s.a.y.toFixed(0)})`);
+      assert.ok(!isLand(s.a.x, s.a.y) && depthAt(s.a.x, s.a.y) >= 22 && depthAt(s.a.x, s.a.y) <= 130, s.id);
+      assert.ok(s.counts.s + s.counts.m + s.counts.l > 0);
+    }
+    assert.equal(ids.size, dayPlan(77, d).schools.length, 'ids are unique');
+  }
+  assert.ok(open / 60 > 25, `${(open / 60).toFixed(0)} open-sea schools a day`);
+  assert.ok(kinds.has('aji') && kinds.has('madai') && [...kinds].some((k) => ['buri', 'hiramasa', 'kanpachi'].includes(k)), [...kinds].join(','));
+  // the first days' script is untouched
+  for (const d of [1, 3, 5]) if (dayPlan(77, d).scripted) assert.ok(!dayPlan(77, d).schools.some((s) => s.id.includes('-open-')));
+});
+
+test('沖の群れ：沖（9km以上）の点から、使える群れの縁までの距離の中央値が 1.8km 以内（以前は 3km）', () => {
+  const pts = [];
+  for (let x = -9000; x <= 12000; x += 3000) for (let y = 6000; y <= 33000; y += 3000) if (!isLand(x, y) && depthAt(x, y) > 6 && Math.hypot(x - PORT.dock.x, y - PORT.dock.y) >= 9000) pts.push([x, y]);
+  const dists = [];
+  for (const d of [20, 38, 52]) {
+    const w = createWorld(77, d, 8 * 3600);
+    const usable = w.schools.filter((s) => ['aji', 'buri', 'hiramasa', 'kanpachi', 'madai', 'isaki'].includes(s.species) && schoolTotal(s) >= 5);
+    for (const [x, y] of pts) {
+      let best = 1e9;
+      for (const s of usable) best = Math.min(best, Math.hypot(s.a.x - x, s.a.y - y) - 2 * s.sigmaH);
+      dists.push(Math.max(0, best));
+    }
+  }
+  dists.sort((a, b) => a - b);
+  const med = dists[Math.floor(dists.length / 2)];
+  assert.ok(med <= 1800, `median ${med.toFixed(0)} m`);
+});

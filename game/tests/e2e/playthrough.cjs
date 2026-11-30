@@ -512,7 +512,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     s4 = await st();
     check('T switches to 延縄 (the gear on board)', s4.voyage.method === 'longline', s4.voyage.method);
     // run to the south side of the マダイ, then lay the line north through them (chart click = where the line goes)
-    const md = (await pg.evaluate(() => window.__ryoshi.schoolCenters())).filter((x) => x.id.includes('madai')).sort((a, b) => b.total - a.total)[0];
+    const md = (await pg.evaluate(() => window.__ryoshi.schoolCenters())).filter((x) => x.id.includes('madai') && x.y < 2800).sort((a, b) => b.total - a.total)[0]; // (inside the small boat's zone: the open sea beyond has マダイ too)
     // move there along a route drawn on the chart (G), not by steering
     await press('c');
     await sleep(200);
@@ -564,6 +564,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await press('v');
     await press('p');
     await ff(1500);
+    await ff(2400); // soak about 45 minutes in all: a catch that does not depend on how long the real-time waits above took
     // 揚げ縄: L runs to the nearer buoy and hauls
     // L asks first (an accidental press must not end the soak); Space cannot answer it
     await press('l');
@@ -579,7 +580,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await ff(3000);
     s4 = await st();
     const madaiN = s4.voyage.hold.counts.madai.s + s4.voyage.hold.counts.madai.m + s4.voyage.hold.counts.madai.l;
-    check('L hauls the line (going to the buoy first); マダイ come aboard', s4.voyage.line.state === 'aboard' && madaiN > 0, `${madaiN} madai`);
+    check('L hauls the line (going to the buoy first); マダイ come aboard', s4.voyage.line.state === 'aboard' && madaiN > 0, `${madaiN} madai; line ${JSON.stringify({ state: s4.voyage.line.state, soakS: s4.voyage.line.soakS, hooked: s4.voyage.line.hooked && s4.voyage.line.hooked.length, bait: s4.voyage.line.baitLeft })}; boat ${Math.round(s4.voyage.boat.x)},${Math.round(s4.voyage.boat.y)}; md ${JSON.stringify(md)}`);
     s4 = await returnAndLand('M3');
     const rc = await pg.textContent('#screen');
     check('landing: マダイ sold, 延縄 experience', /マダイ/.test(rc) && /延縄/.test(rc) && s4.saveStatus.ok);
