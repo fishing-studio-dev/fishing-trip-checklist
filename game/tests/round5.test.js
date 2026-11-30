@@ -1,7 +1,9 @@
 // Fifth round: the new seabed (五島〜壱岐をもとにした地形). Stage 1 tests; later stages append their own.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { depthAt, baseDepthAt, isLand, areaNameAt, ISLANDS, BANKS, CHART_LABELS, bottomIsRocky } from '../src/core/sea.js';
+import { depthAt, baseDepthAt, isLand, areaNameAt, ISLANDS, BANKS, CHART_LABELS, bottomIsRocky, currentAt, flowAt, makeDayConditions } from '../src/core/sea.js';
+import { createBoatRuntime, stepBoat } from '../src/core/boat.js';
+import { BOATS, TIDE_PERIOD } from '../src/core/data.js';
 
 test('起伏：港の周り以外の海で、50m離れた2点の水深の差の平均が1.1m以上（第4期は約0.7m）', () => {
   let sum = 0;
@@ -104,4 +106,73 @@ test('決まった形：同じ座標は何度測っても同じ水深（シー�
   const a = pts.map(([x, y]) => depthAt(x, y));
   const b = pts.map(([x, y]) => depthAt(x, y));
   assert.deepEqual(a, b);
+});
+
+// ---- 段2：場所で変わる海流 ----
+
+// a spring-tide day of autumn/summer found by search, with its flood running at t
+function dayWith(pred) {
+  for (let d = 1; d < 400; d++) {
+    const c = makeDayConditions(7, d);
+    if (pred(c)) return c;
+  }
+  throw new Error('no day');
+}
+const strongest = (cond) => cond.highWater + TIDE_PERIOD / 4; // sin(phase)=1
+
+test('海流：大瀬戸の潮は、港の沖の2倍以上の速さ', () => {
+  const cond = dayWith((c) => c.tideAmp >= 0.3);
+  const t = strongest(cond);
+  const a = currentAt(cond, t, -7900, 12600);
+  const b = currentAt(cond, t, 1500, 2500);
+  const va = Math.hypot(a.x - 0.03, a.y);
+  const vb = Math.hypot(b.x - 0.03, b.y);
+  assert.ok(va >= 2 * vb, `大瀬戸 ${va.toFixed(3)} vs 港の沖 ${vb.toFixed(3)}`);
+});
+
+test('海流：沖の潮止まりでも、北東へ0.08 m/s以上の背景の流れ。港の沖は0.06 m/s未満', () => {
+  const cond = dayWith((c) => c.tideAmp >= 0.2);
+  const slack = cond.highWater; // sin(phase)=0
+  const off = currentAt(cond, slack, -4000, 25000);
+  assert.ok(off.x > 0 && off.y > 0 && Math.hypot(off.x, off.y) >= 0.08, `${off.x.toFixed(3)},${off.y.toFixed(3)}`);
+  const near = currentAt(cond, slack, 1500, 2500);
+  assert.ok(Math.hypot(near.x, near.y) < 0.06, `${Math.hypot(near.x, near.y).toFixed(3)}`);
+});
+
+test('海流：背景の流れは夏が冬より強い', () => {
+  const summer = dayWith((c) => c.seasonIndex === 1);
+  const winter = dayWith((c) => c.seasonIndex === 3);
+  const s = currentAt(summer, summer.highWater, -4000, 25000);
+  const w = currentAt(winter, winter.highWater, -4000, 25000);
+  assert.ok(Math.hypot(s.x, s.y) > Math.hypot(w.x, w.y) * 1.2, `${Math.hypot(s.x, s.y).toFixed(3)} vs ${Math.hypot(w.x, w.y).toFixed(3)}`);
+});
+
+test('海流：大瀬戸の潮は、水路に沿って（100°か280°から±15°）流れる', () => {
+  const cond = dayWith((c) => c.tideAmp >= 0.3);
+  const f = flowAt(-7900, 12600);
+  for (const sgn of [1, -1]) {
+    const t = cond.highWater + sgn * TIDE_PERIOD / 4;
+    const c = currentAt(cond, t, -7900, 12600);
+    // remove the 0.03 bias and the background (a small kuro term at this place)
+    const kuroFree = { x: c.x - 0.03 - Math.sin(0.79) * f.kuro * 1.25, y: c.y - Math.cos(0.79) * f.kuro * 1.25 };
+    let deg = (Math.atan2(kuroFree.x, kuroFree.y) * 180) / Math.PI;
+    if (deg < 0) deg += 360;
+    const target = sgn > 0 ? 100 : 280;
+    const diff = Math.abs(((deg - target + 540) % 360) - 180);
+    assert.ok(diff <= 15, `${deg.toFixed(1)}° vs ${target}°`);
+  }
+});
+
+test('海流：船を流すと、大瀬戸のほうが港の沖より1.5倍以上遠くへ流される', () => {
+  const cond = dayWith((c) => c.tideAmp >= 0.3);
+  const model = BOATS.skiff_1;
+  const drift = (x, y) => {
+    const b = createBoatRuntime(model, x, y, 0);
+    let t = cond.highWater + TIDE_PERIOD / 4 - 600; // around the strongest stream
+    for (let i = 0; i < 6000; i++, t += 0.1) stepBoat(b, model, cond, t, 0.1, 'drift');
+    return Math.hypot(b.x - x, b.y - y);
+  };
+  const a = drift(-7900, 12600);
+  const b = drift(1500, 2500);
+  assert.ok(a >= 1.5 * b, `大瀬戸 ${a.toFixed(0)} m vs 港の沖 ${b.toFixed(0)} m`);
 });

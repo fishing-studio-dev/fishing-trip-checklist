@@ -55,15 +55,14 @@ export function surfaceCues(world, t = world.time) {
     if (p.z < 4 && act > 0.95) cues.push({ id: `nabura-${s.id}`, kind: 'nabura', x: p.x, y: p.y, strength: Math.round(Math.min(1, act - 0.6) * 100) / 100 });
   }
   // 潮目: when the tide runs hard, a line forms along the slopes, pushed a little downstream
-  const c = currentAt(world.cond, t);
-  const sp = Math.hypot(c.x, c.y);
-  if (sp > 0.18) {
-    for (const l of SHIOME_LINES) {
-      const shift = 250 * Math.min(1, sp / 0.3);
-      const ox = (c.x / sp) * shift;
-      const oy = (c.y / sp) * shift * 0.5;
-      cues.push({ id: `shiome-${l.id}`, kind: 'shiome', name: l.name, a: { x: l.a.x + ox, y: l.a.y + oy }, b: { x: l.b.x + ox, y: l.b.y + oy }, x: (l.a.x + l.b.x) / 2 + ox, y: (l.a.y + l.b.y) / 2 + oy, strength: Math.round(Math.min(1, (sp - 0.18) / 0.12) * 100) / 100 });
-    }
+  for (const l of SHIOME_LINES) {
+    const c = currentAt(world.cond, t, (l.a.x + l.b.x) / 2, (l.a.y + l.b.y) / 2);
+    const sp = Math.hypot(c.x, c.y);
+    if (sp <= 0.18) continue;
+    const shift = 250 * Math.min(1, sp / 0.3);
+    const ox = (c.x / sp) * shift;
+    const oy = (c.y / sp) * shift * 0.5;
+    cues.push({ id: `shiome-${l.id}`, kind: 'shiome', name: l.name, a: { x: l.a.x + ox, y: l.a.y + oy }, b: { x: l.b.x + ox, y: l.b.y + oy }, x: (l.a.x + l.b.x) / 2 + ox, y: (l.a.y + l.b.y) / 2 + oy, strength: Math.round(Math.min(1, (sp - 0.18) / 0.12) * 100) / 100 });
   }
   return cues;
 }

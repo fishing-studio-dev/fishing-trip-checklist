@@ -3,7 +3,7 @@
 import { SPECIES, FEEDING, TIDE_PERIOD, ECHO, BAIT_SHAPES } from './data.js';
 import { createRng, rngNext, noise1, hashFloat } from './rng.js';
 import { dayPlan } from './season.js';
-import { depthAt, makeDayConditions, currentAt } from './sea.js';
+import { depthAt, makeDayConditions, currentAt, flowAt } from './sea.js';
 import { dayTimes, daylightAt, twilightAt } from './calendar.js';
 
 export { HABITATS } from './season.js';
@@ -22,7 +22,7 @@ export function createWorld(worldSeed, day, startTime, scenario = null) {
     schools = dayPlan(worldSeed, day).schools.map(normalizeSchool);
   }
   // fish tied to a reef follow this day's tidal stream from face to face (潮表)
-  for (const s of schools) if (s.holdTo && !s.tide) s.tide = { hw: cond.highWater, amp: cond.tideAmp, axis: cond.axis };
+  for (const s of schools) if (s.holdTo && !s.tide) { const h = s.holdTo, f = flowAt(h.x, h.y); s.tide = { hw: cond.highWater, amp: cond.tideAmp * f.k, axis: f.axis }; }
   return {
     time: startTime,
     step: 0,
@@ -112,9 +112,10 @@ export function sunOf(world) {
  * The phase of the tidal stream at time t, as weights that add up to 1:
  * slack (潮止まり), starting (動き始め), running (効いている), easing (緩み始め).
  * Read from the closed-form stream, so the tide table and the current meter
- * show the same thing the fish feel. `speed` is the stream in m/s.
+ * show the same thing the fish feel. `speed` is the stream in m/s at (x, y)
+ * (the place's own strength; without a place, off the port).
  */
-export function tidePhase(cond, t) {
+export function tidePhase(cond, t, x, y) {
   const phase = (2 * Math.PI * (t - cond.highWater)) / TIDE_PERIOD;
   const sn = Math.sin(phase);
   const a = Math.abs(sn);
@@ -122,7 +123,7 @@ export function tidePhase(cond, t) {
   const slack = 1 - smooth(0.1, 0.35, a);
   const running = smooth(0.65, 0.9, a);
   const mid = Math.max(0, 1 - slack - running);
-  const c = currentAt(cond, t);
+  const c = currentAt(cond, t, x, y);
   return { slack, starting: rising ? mid : 0, running, easing: rising ? 0 : mid, a, rising, speed: Math.hypot(c.x, c.y) };
 }
 
@@ -136,7 +137,7 @@ export function offBottomAt(school, t, world = null) {
   if (sp.habit === 'burrow') return 0.3;
   const sun = world ? sunOf(world) : { sunrise: 5.5 * 3600, sunset: 18.5 * 3600 };
   const tw = twilightAt({ rise: sun.sunrise, set: sun.sunset }, t);
-  const tp = world ? tidePhase(world.cond, t) : { slack: 0, running: 0 };
+  const tp = world ? tidePhase(world.cond, t, school.a.x, school.a.y) : { slack: 0, running: 0 };
   // マダイ（本作設定）: hugs the bottom; in the 乗っ込み mornings it stands up well off it
   if (school.species === 'madai') {
     const up = school.nokkomi ? 9 * tw.dawn : 0;
@@ -180,7 +181,7 @@ export function baitShapeAt(school, t, world = null) {
   if (!SPECIES[school.species] || !SPECIES[school.species].bait) return null;
   if (school.shapeOverride) return school.shapeOverride;
   if (school.holdTo) {
-    const tp = world ? tidePhase(world.cond, t) : { running: 0, starting: 0, speed: 0 };
+    const tp = world ? tidePhase(world.cond, t, school.holdTo.x, school.holdTo.y) : { running: 0, starting: 0, speed: 0 };
     if (tp.running > 0.5 && tp.speed > 0.25) return 'pressed';
     if (tp.running > 0.3 || tp.starting > 0.5) return 'column';
     return 'cloud';
@@ -257,7 +258,7 @@ export function schoolPose(school, t, world = null) {
   const z = Math.max(school.hug ? 1 : 3, bottom - off);
   // 二枚潮 (第4期): in a hard stream the layers of a reef's アジ・イサキ part in two, one above the other
   let split = 0;
-  if (school.holdTo && world && (school.species === 'aji' || school.species === 'isaki') && world.cond.tideAmp >= 0.25 && tidePhase(world.cond, t).running > 0.6) split = 2 * school.sigmaZ;
+  if (school.holdTo && world && (school.species === 'aji' || school.species === 'isaki') && world.cond.tideAmp >= 0.25 && tidePhase(world.cond, t, school.holdTo.x, school.holdTo.y).running > 0.6) split = 2 * school.sigmaZ;
   return { x: c.x, y: c.y, z, bottom, off, zs: looseness(school, t, world), split };
 }
 
@@ -273,7 +274,7 @@ export function activityAt(world, school, t) {
   const F = FEEDING[school.species] || FEEDING.aji;
   const cond = world.cond;
   const mood = school.mood || NORMAL_MOOD;
-  const tp = tidePhase(cond, t);
+  const tp = tidePhase(cond, t, school.holdTo ? school.holdTo.x : school.a.x, school.holdTo ? school.holdTo.y : school.a.y);
   let T = F.tide;
   if (mood.id === 'contrary') T = [T[2], T[3], T[0], T[1]];
   else if (mood.id === 'hot') {

@@ -335,7 +335,7 @@ export function stepOperation(op, ctx, dt) {
         const d = densityAt(world, boat.x, boat.y, line.depth, poses, sb.species);
         line.sabikiT += dt;
         if (d.total > 0 && d.best != null) {
-          const tp = tidePhase(world.cond, t);
+          const tp = tidePhase(world.cond, t, boat.x, boat.y);
           const stream = 1 + Math.min(1, tp.speed / sb.fastStream);
           // how the bait stands: a column rising from the bottom hooks best, a thin band or scattered bait poorly
           const shape = poses[d.best] && poses[d.best].shape;

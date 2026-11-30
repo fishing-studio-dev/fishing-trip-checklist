@@ -1279,7 +1279,7 @@ document.addEventListener('click', (e) => {
       const hours = dayTimes(tv.day);
       const t0 = tv.night ? hours.night.depart : hours.depart;
       const t1 = tv.night ? hours.night.end : hours.end;
-      modal(`<div class="card"><h2>タイドグラフ（${tv.day}日目）</h2>${S.tideGraphSvg(tv.world.cond, t0, t1, tv.world.time)}
+      modal(`<div class="card"><h2>タイドグラフ（${tv.day}日目）</h2>${S.tideGraphSvg(tv.world.cond, t0, t1, tv.world.time, tv.boat)}
         <p class="note">白い線が潮位、青い棒が潮流の速さ。潮流は満潮と干潮の間で速く、満潮・干潮の前後で止まる（潮止まり）。今は ${S.esc(tideLabel(tv))}。</p>
         <div class="actions"><button type="button" class="btn" data-act="closeModal">閉じる</button></div></div>`);
       break;
@@ -1916,8 +1916,8 @@ function bigNums(items) {
 /** 潮（R: 潮表）: where the stream runs, how fast, and its phase — what the fish on a reef answer to. */
 function tideLabel(v, compact = false) {
   const t = v.world.time;
-  const c = currentAt(v.world.cond, t);
-  const tp = tidePhase(v.world.cond, t);
+  const c = currentAt(v.world.cond, t, v.boat.x, v.boat.y);
+  const tp = tidePhase(v.world.cond, t, v.boat.x, v.boat.y);
   const kt = Math.hypot(c.x, c.y) * 1.944;
   const phase = tp.slack > 0.5 ? '止まり' : tp.running > 0.5 ? '効いている' : tp.rising ? '動き始め' : '緩み始め';
   if (tp.slack > 0.5) return `潮止まり ${kt.toFixed(1)}kt`;
@@ -2604,7 +2604,7 @@ function devApi() {
     },
     current() {
       const v = app.voyage;
-      return v ? currentAt(v.world.cond, v.world.time) : null;
+      return v ? currentAt(v.world.cond, v.world.time, v.boat.x, v.boat.y) : null;
     },
     /** Fast-forward the same fixed-step simulation (equivalent to waiting). */
     fastForward(gameSeconds) {

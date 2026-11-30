@@ -58,8 +58,9 @@ function layerText(school, t, pose, world = null) {
 function biteRemark(w, school, t) {
   const now = activityAt(w, school, t);
   const before = activityAt(w, school, t - 5400);
-  const tpNow = tidePhase(w.cond, t);
-  const tpBefore = tidePhase(w.cond, t - 5400);
+  const at = school.holdTo || school.a;
+  const tpNow = tidePhase(w.cond, t, at.x, at.y);
+  const tpBefore = tidePhase(w.cond, t - 5400, at.x, at.y);
   if (before < 0.4 && now > before * 2.2) {
     if (tpBefore.slack > 0.5 && tpNow.slack < 0.5) return '潮が止まっている間は反応ばかりで全然食わなかった。潮が動き出したら急に食い始めた';
     if (tpBefore.running > 0.5 && tpNow.running < 0.5) return '潮が速いうちは食わなかったが、緩んできたら食い出した';
@@ -80,8 +81,8 @@ function biteRemark(w, school, t) {
  */
 function faceRemark(w, school, t) {
   if (!school.holdTo) return null;
-  const c = currentAt(w.cond, t);
-  if (tidePhase(w.cond, t).slack > 0.5 || Math.hypot(c.x, c.y) < 0.01) return '潮止まりで、群れは瀬の上に散っていた';
+  const c = currentAt(w.cond, t, school.holdTo.x, school.holdTo.y);
+  if (tidePhase(w.cond, t, school.holdTo.x, school.holdTo.y).slack > 0.5 || Math.hypot(c.x, c.y) < 0.01) return '潮止まりで、群れは瀬の上に散っていた';
   return `潮が${compass8(c.x, c.y)}へ流れていて、瀬の潮が当たる側（${compass8(-c.x, -c.y)}側）に付いていた`;
 }
 

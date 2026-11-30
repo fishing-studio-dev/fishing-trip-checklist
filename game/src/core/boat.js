@@ -84,7 +84,7 @@ export function stepBoat(boat, model, cond, t, dt, mode) {
   const turnFactor = Math.max(0.15, Math.min(1, Math.abs(boat.speed) / 3));
   const rudder = mode === 'drift' ? 0 : boat.rudder;
   boat.heading = wrapAngle(boat.heading + rudder * model.maxTurn * turnFactor * dt * Math.sign(boat.speed || 1));
-  const c = currentAt(cond, t);
+  const c = currentAt(cond, t, boat.x, boat.y);
   const w = windAt(cond, t);
   const k = anchored ? 0.25 : 1;
   const vx = Math.sin(boat.heading) * boat.speed + (c.x + w.x * model.windage) * k;

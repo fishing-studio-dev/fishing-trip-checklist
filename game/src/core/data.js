@@ -1095,6 +1095,8 @@ export const TIDE_CYCLE = [
   ['中潮', 0.21], ['中潮', 0.24], ['中潮', 0.27], ['大潮', 0.34], ['大潮', 0.34],
 ];
 export const TIDE_OFFSET = 10; // day d uses TIDE_CYCLE[(d + TIDE_OFFSET) % 15]
+/** 対馬暖流 background strength by season index (spring, summer, autumn, winter). */
+export const KURO_SEASON = [1.0, 1.25, 1.15, 0.8];
 export const TIDE_PERIOD = 44712; // 12.42 h
 
 // ---- Fishing peers (漁師仲間) ----

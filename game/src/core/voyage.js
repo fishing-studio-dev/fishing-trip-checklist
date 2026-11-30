@@ -447,7 +447,7 @@ export function hunchNow(v) {
   if (!state) return null;
   let cause = '';
   if (level >= 8) {
-    const p = tidePhase(v.world.cond, t);
+    const p = tidePhase(v.world.cond, t, v.boat.x, v.boat.y);
     if (state === 'dull' && p.slack > 0.5) cause = '潮が止まっているせいか。動き出しを待つか、潮の緩い時間に強い根魚に切り替えるのも手だ';
     else if (state === 'dull' && p.running > 0.5 && p.speed > 0.28) cause = '潮が速すぎるのかもしれない';
     else if (state === 'on' && p.starting > 0.5) cause = '潮が動き出した';
@@ -515,7 +515,7 @@ export function liveBaitSteps(v) {
   const face = reefFace(v, rock);
   steps.push(face ? { id: 'face', ...face } : { id: 'face', ok: false, text: '瀬や大きな根へ（潮が当たる側＝潮表にエサが溜まり、青物が付く）。海図の瀬・自分の印・ソナーが手掛かり' });
   // the stream: 青物 feed while it runs; at slack they stop
-  const tp = tidePhase(v.world.cond, v.world.time);
+  const tp = tidePhase(v.world.cond, v.world.time, v.boat.x, v.boat.y);
   steps.push({ id: 'tide', ok: tp.slack < 0.5, text: tp.slack < 0.5 ? `潮が動いている（${tp.running > 0.5 ? '効いている' : tp.rising ? '動き始め' : '緩み始め'}）` : '今は潮止まり：反応があっても食いにくい。潮が動き出すまで待つか、その間にアジを釣っておく' });
   steps.push({ id: 'echo', ok: echo, text: echo ? '魚探に中層の反応（ベイトの団子か、その下の青物）がある' : 'ベイトの団子や、その下・横の太い「へ」の字を探す（ソナー・鳥山も手掛かり）' });
   const stopped = Math.abs(v.boat.speed) <= m.maxStartSpeed;
@@ -531,7 +531,7 @@ export function liveBaitSteps(v) {
  */
 export function reefFace(v, rockNow = false) {
   const t = v.world.time;
-  const c = currentAt(v.world.cond, t);
+  const c = currentAt(v.world.cond, t, v.boat.x, v.boat.y);
   const sp = Math.hypot(c.x, c.y);
   let best = null;
   for (const h of Object.values(HOLDS)) {
@@ -543,7 +543,7 @@ export function reefFace(v, rockNow = false) {
   if (!best) return null;
   const name = best.h.area || '大きな根';
   // the same phase as the 潮 chip at the top of the screen
-  if (tidePhase(v.world.cond, t).slack > 0.5 || sp < 0.01) return { ok: false, text: `${name}にいる。今は潮止まり（潮が動き出すと、潮が当たる側にエサと魚が寄る）` };
+  if (tidePhase(v.world.cond, t, v.boat.x, v.boat.y).slack > 0.5 || sp < 0.01) return { ok: false, text: `${name}にいる。今は潮止まり（潮が動き出すと、潮が当たる側にエサと魚が寄る）` };
   const up = -((v.boat.x - best.h.x) * c.x + (v.boat.y - best.h.y) * c.y) / sp;
   const side = compass8(-c.x, -c.y);
   if (up > best.h.face * 0.3) return { ok: true, text: `${name}の潮表（潮が当たる${side}側）にいる` };
@@ -1141,7 +1141,7 @@ export function endReasonText(r) {
 
 export function conditionsSnapshot(v) {
   const t = v.world.time;
-  const c = currentAt(v.world.cond, t);
+  const c = currentAt(v.world.cond, t, v.boat.x, v.boat.y);
   const w = windAt(v.world.cond, t);
   return {
     t,

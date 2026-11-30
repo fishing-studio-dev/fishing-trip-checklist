@@ -45,8 +45,8 @@ const labelHtml = (l) => `<span class="tag ${LABEL_CLASS[l] || ''}">${esc(l)}</s
  * stream's strength (bars, labelled with where it runs), with high and low water
  * and, at sea, a marker at the present time.
  */
-export function tideGraphSvg(cond, t0, t1, now = null) {
-  const pts = tideCurve(cond, t0, t1, 600);
+export function tideGraphSvg(cond, t0, t1, now = null, at = null) {
+  const pts = tideCurve(cond, t0, t1, 600, at && at.x, at && at.y);
   const W = 320;
   const H = 130;
   const x = (t) => 28 + ((t - t0) / (t1 - t0)) * (W - 40);

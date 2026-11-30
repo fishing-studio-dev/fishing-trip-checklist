@@ -1,6 +1,6 @@
 // Fixed geography of the fictional sea area and the day's sea conditions.
 // Coordinates: metres, x = east, y = north. Port is on the south coast.
-import { AREA, PORT, TIDE_CYCLE, TIDE_PERIOD, TIDE_OFFSET, SEASON_SCRIPT } from './data.js';
+import { AREA, PORT, TIDE_CYCLE, TIDE_PERIOD, TIDE_OFFSET, SEASON_SCRIPT, KURO_SEASON } from './data.js';
 import { hashFloat, noise1 } from './rng.js';
 import { YEAR_DAYS, yearPos, yearDay, calendarOf, dayTimes } from './calendar.js';
 
@@ -686,6 +686,7 @@ export function makeDayConditions(worldSeed, day) {
     windSpeed,
     waterTemp: Math.round(waterTemp * 10) / 10,
     axis,
+    seasonIndex: si,
     seed: worldSeed,
     season: seasonOf(worldSeed, day),
     sun: dayTimes(day),
@@ -721,14 +722,54 @@ export function windBand(speed) {
   return '強';
 }
 
-/** Tidal current vector (m/s) at time t (seconds since midnight). */
-export function currentAt(cond, t) {
+// Where the tide runs harder or turns (本作設定): the straits between the island chain
+// speed the stream up and bend it along the channel; the shallows speed it a little;
+// far offshore a steady warm current (対馬暖流) runs toward the NE all day, stronger in summer.
+const STRAITS = [
+  { id: 'oseto', x: -7900, y: 12600, r: 1500, k: 2.4, axisDeg: 100 },
+  { id: 'kitaseto', x: -6700, y: 19000, r: 1400, k: 2.0, axisDeg: 95 },
+];
+const FLOW_BASE_AXIS = (40 * Math.PI) / 180;
+const FLOW_TILE = 500;
+const flowTiles = new Map();
+function flowRaw(x, y) {
+  let k = 1;
+  let axis = FLOW_BASE_AXIS;
+  for (const st of STRAITS) {
+    const w = Math.exp(-((x - st.x) ** 2 + (y - st.y) ** 2) / (st.r * st.r));
+    k += (st.k - 1) * w;
+    axis += ((st.axisDeg * Math.PI) / 180 - FLOW_BASE_AXIS) * w;
+  }
+  const d = baseDepthAt(x, y) || 1.5;
+  k *= Math.max(0.85, Math.min(1.6, Math.sqrt(90 / Math.max(15, d))));
+  const s = y - coastY(x);
+  const near = Math.max(0, Math.min(1, islandDistAll(x, y) / 3000));
+  const kuro = 0.16 * Math.max(0, Math.min(1, (s - 2000) / 7000)) * (0.4 + 0.6 * near);
+  return { k, axis, kuro };
+}
+/** Local flow character at (x, y): k (tide strength factor), axis (flood direction, rad), kuro (background warm current, m/s). */
+export function flowAt(x, y) {
+  const key = Math.round(x / FLOW_TILE) * 100000 + Math.round(y / FLOW_TILE);
+  let f = flowTiles.get(key);
+  if (!f) {
+    f = flowRaw(Math.round(x / FLOW_TILE) * FLOW_TILE, Math.round(y / FLOW_TILE) * FLOW_TILE);
+    flowTiles.set(key, f);
+  }
+  return f;
+}
+
+/**
+ * Current vector (m/s) at time t (seconds since midnight) at (x, y): the tide (strength and direction
+ * depend on the place) plus the warm current in the offshore. Without a place: off the port.
+ */
+export function currentAt(cond, t, x = PORT.dock.x, y = PORT.dock.y + 1500) {
   const phase = (2 * Math.PI * (t - cond.highWater)) / TIDE_PERIOD;
-  // flood flows NE for half the cycle, ebb SW; slack at turning points
-  const s = cond.tideAmp * Math.sin(phase);
+  const f = flowAt(x, y);
+  const s = cond.tideAmp * Math.sin(phase) * f.k;
+  const kuro = f.kuro * (KURO_SEASON[cond.seasonIndex ?? 0] ?? 1);
   return {
-    x: Math.sin(cond.axis) * s + 0.03,
-    y: Math.cos(cond.axis) * s,
+    x: Math.sin(f.axis) * s + 0.03 + Math.sin(0.79) * kuro,
+    y: Math.cos(f.axis) * s + Math.cos(0.79) * kuro,
   };
 }
 
@@ -743,10 +784,10 @@ export function tideHeightAt(cond, t) {
 }
 
 /** Samples for a tide graph from t0 to t1: { t, h (m), speed (m/s), dir } every `step` s. */
-export function tideCurve(cond, t0, t1, step = 600) {
+export function tideCurve(cond, t0, t1, step = 600, x, y) {
   const out = [];
   for (let t = t0; t <= t1 + 1; t += step) {
-    const c = currentAt(cond, t);
+    const c = currentAt(cond, t, x, y);
     out.push({ t, h: tideHeightAt(cond, t), speed: Math.hypot(c.x, c.y), dir: compass8(c.x, c.y) });
   }
   return out;
