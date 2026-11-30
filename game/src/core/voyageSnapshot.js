@@ -17,14 +17,28 @@ function decodeCol(c) {
   return { ...c, bins: Uint8Array.from(c.bins) };
 }
 
-/** A JSON-ready copy of the voyage (with a checksum). */
-export function snapshotVoyage(v, savedAt = new Date().toISOString()) {
+/** The voyage as the plain object that is written out (the instrument history packed, the track in whole metres, the depths as tiles). */
+function snapshotBody(v) {
   const obs = { ...v.obs, cols: v.obs.cols.slice(-KEEP_COLS).map(encodeCol), side: (v.obs.side || []).slice(-KEEP_COLS).map((c) => ({ t: c.t, vals: Array.from(c.vals), x: c.x, y: c.y, h: c.h })) };
   // the track is only drawn on the chart: whole metres are enough
   const track = v.track.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y), t: Math.round(p.t) }));
   // measured depths: packed as map tiles (compact)
   const bathy = { tiles: mergeBathy(null, (v.bathy && v.bathy.cells) || {}).tiles };
-  const data = JSON.parse(JSON.stringify({ ...v, obs, track, bathy }));
+  return { ...v, obs, track, bathy };
+}
+
+/**
+ * The stored text of the voyage, made with one JSON pass (the page saves every few seconds, and each extra copy of a
+ * 250 KB voyage is a hitch on a phone). Same content as snapshotVoyage; the checksum is of the same data text.
+ */
+export function snapshotVoyageRaw(v, savedAt = new Date().toISOString()) {
+  const body = JSON.stringify(snapshotBody(v));
+  return `{"format":"ryoshi-game-voyage","version":${SNAPSHOT_VERSION},"voyageId":${JSON.stringify(v.id)},"day":${JSON.stringify(v.day)},"savedAt":${JSON.stringify(savedAt)},"checksum":${JSON.stringify(hashString(body))},"data":${body}}`;
+}
+
+/** A JSON-ready copy of the voyage (with a checksum). */
+export function snapshotVoyage(v, savedAt = new Date().toISOString()) {
+  const data = JSON.parse(JSON.stringify(snapshotBody(v)));
   const body = JSON.stringify(data);
   return { format: 'ryoshi-game-voyage', version: SNAPSHOT_VERSION, voyageId: v.id, day: v.day, savedAt, checksum: hashString(body), data };
 }

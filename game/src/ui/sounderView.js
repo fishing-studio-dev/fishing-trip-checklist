@@ -22,10 +22,16 @@ for (let i = 0; i < 256; i++) {
   for (let c = 0; c < 3; c++) LUT[i * 3 + c] = Math.round(ca[c] + (cb[c] - ca[c]) * t);
 }
 
+// the same colours as one 32-bit pixel each (little-endian: alpha, blue, green, red)
+const LUT32 = new Uint32Array(256);
+for (let i = 0; i < 256; i++) LUT32[i] = (255 << 24) | (LUT[i * 3 + 2] << 16) | (LUT[i * 3 + 1] << 8) | LUT[i * 3];
+
 export function createSounderView(canvas) {
   let range = 40;
   let img = null;
+  let img32 = null;
   let off = null;
+  const drawn = { valid: false, ping: 0, w: 0, h: 0, r: 0, last: null }; // what the offscreen picture shows now
   function chooseRange(bottom, cap = 100) {
     // down to the deepest the sounder can see (the sea reaches about 200 m in the far trench)
     const want = Math.max(20, Math.min(cap, Math.ceil((bottom + 8) / 10) * 10));
@@ -51,30 +57,47 @@ export function createSounderView(canvas) {
       off.width = plotW;
       off.height = plotH;
       img = off.getContext('2d').createImageData(plotW, plotH);
+      img32 = new Uint32Array(img.data.buffer);
+      drawn.valid = false;
     }
     const last = cols[cols.length - 1];
     const r = chooseRange(last ? last.bottom : 30, last ? Math.round(last.bins.length * last.binSize) : 100);
-    const data = img.data;
-    data.fill(0);
-    // normally the newest pings at the right edge; opts.fit squeezes the whole history in (examples)
-    const n = opts.fit ? cols.length : Math.min(cols.length, plotW);
-    for (let c = 0; c < plotW; c++) {
-      const colIdx = opts.fit ? Math.floor((c * cols.length) / plotW) : cols.length - plotW + c;
-      const col = colIdx >= 0 ? cols[colIdx] : null;
+    // only the pings that arrived since the last picture are painted: the rest of the picture slides left
+    const px32 = img32;
+    const paintCol = (c, col) => {
+      if (!col) {
+        const v0 = LUT32[0];
+        for (let yPx = 0; yPx < plotH; yPx++) px32[yPx * plotW + c] = v0;
+        return;
+      }
+      const bins = col.bins;
+      const nb = bins.length;
+      const step = r / plotH / col.binSize;
       for (let yPx = 0; yPx < plotH; yPx++) {
-        const k = (yPx * plotW + c) * 4;
-        let val = 0;
-        if (col) {
-          const z = ((yPx + 0.5) / plotH) * r;
-          const bi = Math.floor(z / col.binSize);
-          val = bi < col.bins.length ? col.bins[bi] : 0;
-        }
-        data[k] = LUT[val * 3];
-        data[k + 1] = LUT[val * 3 + 1];
-        data[k + 2] = LUT[val * 3 + 2];
-        data[k + 3] = 255;
+        const bi = Math.floor((yPx + 0.5) * step);
+        px32[yPx * plotW + c] = LUT32[bi < nb ? bins[bi] : 0];
+      }
+    };
+    const fresh = obs.pingCount - drawn.ping;
+    const slide = !opts.fit && drawn.valid && drawn.w === plotW && drawn.h === plotH && drawn.r === r && fresh >= 0 && fresh < plotW && fresh <= cols.length;
+    const n = opts.fit ? cols.length : Math.min(cols.length, plotW);
+    if (slide && (fresh > 0 || drawn.last === last)) {
+      if (fresh > 0) {
+        for (let yPx = 0; yPx < plotH; yPx++) px32.copyWithin(yPx * plotW, yPx * plotW + fresh, (yPx + 1) * plotW);
+        for (let c = plotW - fresh; c < plotW; c++) paintCol(c, cols[cols.length - plotW + c] || null);
+      }
+    } else {
+      for (let c = 0; c < plotW; c++) {
+        const colIdx = opts.fit ? Math.floor((c * cols.length) / plotW) : cols.length - plotW + c;
+        paintCol(c, colIdx >= 0 ? cols[colIdx] : null);
       }
     }
+    drawn.valid = !opts.fit;
+    drawn.ping = obs.pingCount;
+    drawn.w = plotW;
+    drawn.h = plotH;
+    drawn.r = r;
+    drawn.last = last;
     off.getContext('2d').putImageData(img, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#05122b';

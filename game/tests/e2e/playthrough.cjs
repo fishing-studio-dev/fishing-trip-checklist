@@ -662,6 +662,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await pg.click('[data-act=haulConfirm]');
     await waitFor((x) => x.voyage.line && x.voyage.line.state === 'hauling', 'hauling with the machine', 60000);
     await ff(60);
+    // the operation panel is written at most four times a second: give it a moment to show the new state
+    await pg.waitForFunction(() => /揚げ縄機で巻き上げています/.test(document.querySelector('#opPanel').textContent), null, { timeout: 3000 }).catch(() => {});
     const opText5 = await pg.textContent('#opPanel');
     check('M5: the line hauler winds the line (shown in the panel)', /揚げ縄機で巻き上げています/.test(opText5), opText5.slice(0, 80));
     await shot('25-hauler');

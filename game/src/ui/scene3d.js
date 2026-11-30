@@ -34,7 +34,8 @@ export function paletteHour(t, sun) {
 }
 
 export function createScene(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  // phones and other dense screens (device pixel ratio 2+) already look smooth: multisampling there only costs fill rate
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: (window.devicePixelRatio || 1) < 1.75 });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, 1, 0.3, 8000);
@@ -61,13 +62,33 @@ export function createScene(canvas) {
   // --- sea: a wave mesh that follows the camera on a fixed grid + far plane
   const seaGeo = new THREE.PlaneGeometry(SEA_SIZE, SEA_SIZE, SEG, SEG);
   seaGeo.rotateX(-Math.PI / 2);
-  const base = seaGeo.attributes.position.array.slice();
+  // the waves are made on the GPU (the same formula as waveH below): moving 6500 vertices and their normals on the CPU every frame cost several ms
   const seaMat = new THREE.MeshStandardMaterial({ color: 0x1d5a7a, roughness: 0.3, metalness: 0.1 });
+  const waveU = { value: new THREE.Vector4(0, 0, 0, 0) }; // phases of the three waves at the mesh's centre (rad) and the amplitude
+  seaMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWave = waveU;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform vec4 uWave;')
+      .replace(
+        '#include <beginnormal_vertex>',
+        `float wa1 = uWave.x + 0.045 * position.x;
+        float wa2 = uWave.y + 0.061 * position.z;
+        float wa3 = uWave.z + 0.13 * (position.x + position.z);
+        float wdx = uWave.w * (0.32 * 0.045 * cos(wa1) + 0.1 * 0.13 * cos(wa3));
+        float wdz = uWave.w * (0.22 * 0.061 * cos(wa2) + 0.1 * 0.13 * cos(wa3));
+        vec3 objectNormal = normalize(vec3(-wdx, 1.0, -wdz));
+        #ifdef USE_TANGENT
+          vec3 objectTangent = vec3( tangent.xyz );
+        #endif`,
+      )
+      .replace('#include <begin_vertex>', 'vec3 transformed = vec3(position.x, uWave.w * (0.32 * sin(wa1) + 0.22 * sin(wa2) + 0.1 * sin(wa3)), position.z);');
+  };
   const sea = new THREE.Mesh(seaGeo, seaMat);
   scene.add(sea);
+  const farMat = new THREE.MeshStandardMaterial({ color: 0x1d5a7a, roughness: 0.3, metalness: 0.1 });
   const farGeo = new THREE.PlaneGeometry(30000, 30000);
   farGeo.rotateX(-Math.PI / 2);
-  const far = new THREE.Mesh(farGeo, seaMat);
+  const far = new THREE.Mesh(farGeo, farMat);
   far.position.y = -0.8;
   scene.add(far);
 
@@ -314,10 +335,8 @@ export function createScene(canvas) {
     const sx = Math.round(camPos.x / CELL) * CELL;
     const sz = Math.round(camPos.z / CELL) * CELL;
     sea.position.set(sx, 0, sz);
-    const pos = seaGeo.attributes.position.array;
-    for (let i = 0; i < pos.length; i += 3) pos[i + 1] = waveH(base[i] + sx, base[i + 2] + sz, rt, amp);
-    seaGeo.attributes.position.needsUpdate = true;
-    seaGeo.computeVertexNormals();
+    waveU.value.set((0.045 * sx + 0.9 * rt) % (2 * Math.PI), (0.061 * sz - 1.1 * rt + 1.0) % (2 * Math.PI), (0.13 * (sx + sz) + 1.7 * rt) % (2 * Math.PI), amp);
+    farMat.color.copy(seaMat.color);
     far.position.set(camPos.x, -0.8, camPos.z);
 
     // the fisher: walks to where the work is, or where the player walks him
@@ -472,6 +491,11 @@ export function createScene(canvas) {
     render,
     resize,
     /** Lower or raise the 3D resolution (slow devices). */
+    /** What the last frame cost the GPU side (for the dev view and tests). */
+    info() {
+      const i = renderer.info;
+      return { calls: i.render.calls, triangles: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures, programs: i.programs ? i.programs.length : 0, pixelRatio: renderer.getPixelRatio(), width: renderer.domElement.width, height: renderer.domElement.height };
+    },
     setPixelRatio(r) {
       renderer.setPixelRatio(r);
       resize();

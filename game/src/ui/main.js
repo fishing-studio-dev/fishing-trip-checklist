@@ -36,7 +36,7 @@ import { reviewDue, markReviewed } from '../core/review.js';
 import { ECHO_EXAMPLES, exampleObservation } from './echoExamples.js';
 import * as S from './screens.js';
 import { PLAYTEST_SAVE } from './playtestSave.js';
-import { snapshotVoyage, restoreVoyage } from '../core/voyageSnapshot.js';
+import { snapshotVoyageRaw, restoreVoyage } from '../core/voyageSnapshot.js';
 
 const params = new URLSearchParams(location.search);
 const DEV = params.get('dev') === '1';
@@ -332,7 +332,7 @@ function saveVoyageNow() {
   const v = app.voyage;
   if (!v || v.phase !== 'sea' || storageUnavailable) return;
   try {
-    store.setItem(KEYS.voyage, JSON.stringify(snapshotVoyage(v)));
+    store.setItem(KEYS.voyage, snapshotVoyageRaw(v));
     lastVoyageSave = performance.now();
   } catch {
     /* storage full or blocked: the voyage simply is not resumable */
@@ -1980,6 +1980,8 @@ const STATION_OF = { 右舷: 'starboard', 左舷: 'port', 船首右: 'bowStarboa
 const stationOfLine = (l) => STATION_OF[String(l.label || '').replace('（自動）', '')] || 'starboard';
 
 let hudAt = 0;
+let hudTopAt = 0;
+let dynAt = 0;
 function updateHud(now) {
   const v = app.voyage;
   if (now - hudAt < 100) return;
@@ -2017,7 +2019,13 @@ function updateHud(now) {
   if (b.outOfBounds) html += chip('注意', '漁場の外', 'warn');
   if (b.atRangeLimit) html += chip('注意', '航行区域の境（この船はここまで）', 'warn');
   if (DEV) html += chip('DEV', `${Math.round(b.x)},${Math.round(b.y)}`, 'warn');
-  $('hudTop').innerHTML = html;
+  // the chips change slowly: write them at most 4 times a second and only when the text changed (a rewrite costs a layout)
+  const hudTopEl = $('hudTop');
+  if (hudTopEl.dataset.html !== html && (now - hudTopAt >= 250 || hudTopEl.dataset.html == null)) {
+    hudTopAt = now;
+    hudTopEl.innerHTML = html;
+    hudTopEl.dataset.html = html;
+  }
 
   // operation panel
   const panel = $('opPanel');
@@ -2026,6 +2034,9 @@ function updateHud(now) {
   const dyn = {
     set innerHTML(h) {
       if (dynEl.dataset.html === h) return;
+      // the numbers in it move every game second: write at most 4 times a second (each write is a layout)
+      if (dynEl.dataset.html != null && now - dynAt < 250) return;
+      dynAt = now;
       const top = panel.scrollTop;
       dynEl.innerHTML = h;
       dynEl.dataset.html = h;
@@ -2145,8 +2156,17 @@ function updateHud(now) {
     box.dataset.last = String(lastId);
     box.innerHTML = recent.map((m) => `<div class="msg ${m.level}"><span class="t">${fmtClock(m.t)}</span>${S.esc(m.text)}</div>`).join('');
   }
-  layoutHud();
+  // the layout reads sizes (a forced reflow): redo it when what it depends on changed, else twice a second
+  const nowMs = performance.now();
+  const sig = `${window.innerWidth}x${window.innerHeight}|${app.chartBig}|${app.sonarOpen}|${app.sounderOpen}|${app.sideOpen}|${app.seaView}|${app.moreOpen}|${isOperating(v)}|${lastId}|${$('guide').hidden}|${$('hudTop').dataset.html ? $('hudTop').dataset.html.length : 0}`;
+  if (sig !== layoutSig || nowMs - layoutAt > 500) {
+    layoutSig = sig;
+    layoutAt = nowMs;
+    layoutHud();
+  }
 }
+let layoutSig = '';
+let layoutAt = 0;
 
 // ---- 棚の設定 (第4期): one row of buttons for 一本釣り・泳がせ・落とし込み ----
 const TANA_METHODS = ['handline', 'oyogase', 'otoshikomi'];
@@ -2246,25 +2266,26 @@ let chartAt = 0; // the chart is redrawn at most 10 (enlarged: 20) times a secon
 let chartSkip = false;
 let last3d = 0;
 // 3D resolution steps: lowered when frames are slow, raised again when there is room
-const PIXEL_STEPS = [2, 1.5, 1, 0.75];
+const PIXEL_STEPS = [2, 1.5, 1.25, 1, 0.75, 0.6];
 let pixelStep = PIXEL_STEPS.findIndex((r) => r <= Math.min(window.devicePixelRatio || 1, 2));
 let slowFor = 0;
 let fastFor = 0;
 function adaptQuality(realDt) {
   if (!scene || !scene.setPixelRatio || realDt <= 0) return;
-  if (realDt > 0.04) {
+  // below about 35 frames a second for a second and a half: draw fewer pixels (the picture is the heaviest part on a phone)
+  if (realDt > 0.029) {
     slowFor += realDt;
     fastFor = 0;
-  } else if (realDt < 0.022) {
+  } else if (realDt < 0.02) {
     fastFor += realDt;
     slowFor = 0;
   }
   const base = PIXEL_STEPS.findIndex((r) => r <= Math.min(window.devicePixelRatio || 1, 2));
-  if (slowFor > 3 && pixelStep < PIXEL_STEPS.length - 1) {
+  if (slowFor > 1.5 && pixelStep < PIXEL_STEPS.length - 1) {
     pixelStep += 1;
     slowFor = 0;
     scene.setPixelRatio(PIXEL_STEPS[pixelStep]);
-  } else if (fastFor > 10 && pixelStep > base) {
+  } else if (fastFor > 15 && pixelStep > base) {
     pixelStep -= 1;
     fastFor = 0;
     scene.setPixelRatio(PIXEL_STEPS[pixelStep]);
@@ -2368,7 +2389,7 @@ function frame(now) {
       birds,
     });
     // the voyage in progress is saved every few seconds (and when the page is hidden)
-    if (v.phase === 'sea' && now - lastVoyageSave > 5000) saveVoyageNow();
+    if (v.phase === 'sea' && now - lastVoyageSave > 10000) saveVoyageNow();
     updateHud(now);
     const trollSel = v.method === 'troll' || isTrolling(v);
     const llPlan = v.method === 'longline' && !isOperating(v) && !lineInWater(v);
@@ -2431,7 +2452,7 @@ function frame(now) {
         sideAt = now;
         drawSideView($('sideview'), v.obs.side, sideCap.range);
       }
-    } else if (app.sounderOpen && (v.obs.pingCount !== sounderSeen || now - sounderAt > 400)) {
+    } else if (app.sounderOpen && now - sounderAt > 66 && (v.obs.pingCount !== sounderSeen || now - sounderAt > 400)) {
       // the picture only changes with a new ping (and the line markers): redraw then, not every frame
       sounderSeen = v.obs.pingCount;
       sounderAt = now;
@@ -2587,6 +2608,7 @@ function finishBoot() {
 function devApi() {
   return {
     app,
+    renderInfo: () => (scene && scene.info ? scene.info() : null),
     state() {
       const v = app.voyage;
       return {

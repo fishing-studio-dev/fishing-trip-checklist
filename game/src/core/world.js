@@ -387,10 +387,29 @@ export function echoDensityAt(world, x, y, z, poses) {
 export function posesAt(world, t = world.time, near = null) {
   if (!near) return world.schools.map((s) => schoolPose(s, t, world));
   return world.schools.map((s) => {
-    const c = schoolCenter(s, t);
-    if (Math.hypot(c.x - near.x, c.y - near.y) > near.r + 6 * s.sigmaH + 60) return { x: c.x, y: c.y, z: 0, bottom: 0, stub: true };
+    // a school never leaves the disc around the middle of its day's path (its drift, its circling and its swing between the faces),
+    // so the far ones are told apart without working out where they are now
+    const rc = reachOf(s);
+    const lim = near.r + 6 * s.sigmaH + 60 + rc.R;
+    const dx = rc.mx - near.x;
+    const dy = rc.my - near.y;
+    if (dx * dx + dy * dy > lim * lim) return rc.stub;
     return schoolPose(s, t, world);
   });
+}
+
+// The disc a school stays in: the middle of its path (a to b), widened by half the path, its circling and its face swing.
+const REACH = new WeakMap();
+function reachOf(s) {
+  const f = s.holdTo ? s.holdTo.face : 0;
+  const o = s.orbitR || 0;
+  let r = REACH.get(s);
+  if (!r || r.ax !== s.a.x || r.ay !== s.a.y || r.bx !== s.b.x || r.by !== s.b.y || r.o !== o || r.f !== f) {
+    r = { ax: s.a.x, ay: s.a.y, bx: s.b.x, by: s.b.y, o, f, mx: (s.a.x + s.b.x) / 2, my: (s.a.y + s.b.y) / 2, R: Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y) / 2 + o + f + 1 };
+    r.stub = Object.freeze({ x: r.mx, y: r.my, z: 0, bottom: 0, stub: true }); // shared: nobody writes to a pose
+    REACH.set(s, r);
+  }
+  return r;
 }
 
 /** Remove one fish from a school (reservation). Picks size by remaining counts. */

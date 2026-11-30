@@ -10,6 +10,7 @@ const { PROGRESSION, TIME } = await import(G + 'data.js');
 
 const NOW = '2026-11-24T00:00:00.000Z';
 const SPECIES_ROAM = ['buri', 'hiramasa', 'kanpachi'];
+const NEW_HOLDS = new Set(['setoSone', 'dai1', 'dai2', 'nishiTai', 'ikiNishi', 'kitaSone', 'dai3', 'nadaSone']);
 
 function profileFor({ seed, day, level, boat, slots }) {
   const p = createProfile({ worldSeed: seed, now: NOW });
@@ -120,11 +121,14 @@ const PLAYS = {
     }
   },
   otoshikomi(v, endT) {
-    // the bait school with 青物 under it (the best one in range), fished in half-hour turns
+    // the bait school with 青物 under it (the best one in range), fished in half-hour turns.
+    // ECON_ZONES=new: only the banks of the 第5期 sea (the stream over their faces), to measure those places by themselves
     V.setMethod(v, 'otoshikomi');
+    const onlyNew = process.env.ECON_ZONES === 'new';
+    const isNew = (s) => !onlyNew || (s.holdTo && NEW_HOLDS.has(s.holdTo.id));
     while (v.world.time < endT) {
-      const blue = best(v, (s) => SPECIES_ROAM.includes(s.species) && s.follows);
-      const b = blue || best(v, (s) => s.species === 'iwashi');
+      const blue = best(v, (s) => SPECIES_ROAM.includes(s.species) && s.follows && isNew(s));
+      const b = blue || best(v, (s) => s.species === 'iwashi' && isNew(s));
       if (!b) break;
       goto(v, b.c.x, b.c.y);
       if (!fishFor(v, 1800)) adv(v, 300);
@@ -156,7 +160,7 @@ export function runDay({ seed = 77, day, method, level = 1, boat = 'skiff_1', sl
   const s = settleVoyage(dep, V.summarizeVoyage(v));
   if (!s.ok) return { day, method, error: s.reason };
   const r = s.receipt;
-  return { day, method, sales: r.sales, cost: r.costs.total, net: r.net, kg: Math.round(v.logs.reduce((a, l) => a + l.kg, 0)), n: v.logs.reduce((a, l) => a + l.count, 0) };
+  return { day, method, sales: r.sales, cost: r.costs.total, net: r.net, kg: Math.round(v.logs.reduce((a, l) => a + l.kg, 0)), n: v.logs.reduce((a, l) => a + l.count, 0), opS: Math.round(v.logs.reduce((a, l) => a + l.durationS, 0)) };
 }
 
 void depthAt;

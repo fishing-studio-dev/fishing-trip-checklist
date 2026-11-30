@@ -10,4 +10,4 @@ const level = Number(lv || 1);
 const rows = days.map((d) => { try { return runDay({ day: d, method: m, level, boat, crew, slots: boat === 'cruiser_2' && m === 'longline' ? { deck_longline: 'longline_ll1' } : SL[m] }); } catch (e) { return { day: d, error: e.message }; } });
 const ok = rows.filter((r) => r.net != null);
 const avg = (k) => Math.round(ok.reduce((a, r) => a + r[k], 0) / Math.max(1, ok.length));
-console.log(m.padEnd(9), `Lv${level}`, boat, crew ? 'crew' : '', 'avg net', avg('net'), 'sales', avg('sales'), 'cost', avg('cost'), 'n', avg('n'), 'kg', avg('kg'), '|', rows.map((r) => r.storm ? 'storm' : r.error ? 'ERR:' + r.error.slice(0, 40) : r.net).join(' '));
+console.log(m.padEnd(9), `Lv${level}`, boat, crew ? 'crew' : '', 'avg net', avg('net'), 'sales', avg('sales'), 'cost', avg('cost'), 'n', avg('n'), 'kg', avg('kg'), 'opH', (avg('opS') / 3600).toFixed(1), 'n/h', (avg('n') / Math.max(0.1, avg('opS') / 3600)).toFixed(1), '|', rows.map((r) => r.storm ? 'storm' : r.error ? 'ERR:' + r.error.slice(0, 40) : r.net).join(' '));
