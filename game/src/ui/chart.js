@@ -487,8 +487,10 @@ function drawDepthLegend(ctx, W, H) {
  */
 // zoom steps of the enlarged chart: null = the whole sea, else metres across the shorter side, centred on the boat
 export const CHART_SPANS = [null, 12000, 6000, 3000, 1500, 600];
+// zoom steps of the small chart: metres across (the default is 1.3 km)
+export const SMALL_SPANS = [500, 800, 1300, 2000, 3200, 5000];
 
-function viewOf(v, big, W, H = W, span = null) {
+function viewOf(v, big, W, H = W, span = null, small = 1300) {
   // enlarged: the whole sea fitted into the canvas, or a zoom around the boat; small: 1.3 km around the boat
   const midX = AREA.X0 + AREA.W / 2;
   if (big && !span) return { cx: midX, cy: AREA.H / 2, scale: Math.min(W / AREA.W, H / AREA.H) };
@@ -501,7 +503,7 @@ function viewOf(v, big, W, H = W, span = null) {
     const cy = hh * 2 >= AREA.H ? AREA.H / 2 : Math.max(hh, Math.min(AREA.H - hh, v.boat.y));
     return { cx, cy, scale };
   }
-  return { cx: v.boat.x, cy: v.boat.y, scale: W / 1300 };
+  return { cx: v.boat.x, cy: v.boat.y, scale: W / small };
 }
 
 /** World coordinates of a click on the chart canvas (CSS pixels). */
@@ -655,7 +657,7 @@ function drawLongline(ctx, line, toPx, label) {
 /**
  * Draw the chart at sea. opts: { big, dev, reports: [{r, label}], route: {points, live}, hint, line, lineLabel }
  */
-export function drawChart(canvas, staticMap, v, { big = false, span = null, dev = false, reports = [], route = null, hint = '', line = null, lineLabel = '', lines = null, bathy = null, saved = [], selected = null, fullMap = false } = {}) {
+export function drawChart(canvas, staticMap, v, { big = false, span = null, dev = false, reports = [], route = null, hint = '', line = null, lineLabel = '', lines = null, bathy = null, saved = [], selected = null, fullMap = false, smallSpan = 1300 } = {}) {
   if (!canvas.getClientRects().length) return; // not on screen (display:none): its size would read as 0
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const cssW = canvas.clientWidth || canvas.width;
@@ -668,7 +670,7 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const W = cssW;
   const H = cssH;
-  const { cx, cy, scale } = viewOf(v, big, W, H, span);
+  const { cx, cy, scale } = viewOf(v, big, W, H, span, smallSpan);
   const toPx = (x, y) => [(x - cx) * scale + W / 2, H / 2 - (y - cy) * scale];
   ctx.fillStyle = '#0a244e';
   ctx.fillRect(0, 0, W, H);

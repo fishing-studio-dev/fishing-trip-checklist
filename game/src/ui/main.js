@@ -21,7 +21,7 @@ import { fmtClock, fmtClockNight, compass8, areaNameAt, currentAt, makeDayCondit
 import { levelFromXp } from '../core/progress.js';
 import { calendarOf, dayTimes } from '../core/calendar.js';
 import { schoolCenter, tidePhase } from '../core/world.js';
-import { buildStaticMap, drawChart, drawBriefingChart, chartToWorld, worldToChart, bathyCanvas, CHART_SPANS } from './chart.js';
+import { buildStaticMap, drawChart, drawBriefingChart, chartToWorld, worldToChart, bathyCanvas, CHART_SPANS, SMALL_SPANS } from './chart.js';
 import { drawSideView, sideViewHit } from './sideView.js';
 import { markList, editSavedMark, removeSavedMark, removeSavedMarks, sortMarks, MARK_KINDS, MARK_LIMITS, MARK_CATS } from '../core/marks.js';
 import { sideToWorld } from '../core/sideview.js';
@@ -105,6 +105,7 @@ const app = {
   chartBig: false,
   fullMap: loadFullMapPref(), // 試遊用: draw the true depth of the whole sea on the chart (display only)
   tanaPick: false, // 棚の「反応」: the next tap on the sounder picks the layer
+  smallSpanIdx: 2, // zoom of the small chart: SMALL_SPANS[i]
   chartSpanIdx: 2, // zoom of the enlarged chart: CHART_SPANS[i] (0 = the whole sea; it opens at 6 km round the boat)
   carry: 0,
   seenMsg: 0,
@@ -141,6 +142,7 @@ async function initScene() {
 }
 
 // ---------------------------------------------------------------- screens
+let shownScreen = null; // the screen last drawn (to keep its scroll position when it is drawn again)
 function show(screen) {
   app.screen = screen;
   const el = $('screen');
@@ -149,6 +151,7 @@ function show(screen) {
   if (screen === 'sea') {
     el.hidden = true;
     el.innerHTML = '';
+    shownScreen = 'sea';
     updateHudStatic();
     return;
   }
@@ -190,8 +193,11 @@ function show(screen) {
     default:
       html = '';
   }
+  // a screen drawn again after a button (buying, moving an item…) stays where it was scrolled; a different screen starts at the top
+  const keepScroll = shownScreen === screen ? el.scrollTop : 0;
   el.innerHTML = html;
-  el.scrollTop = 0;
+  el.scrollTop = keepScroll;
+  shownScreen = screen;
   if (screen === 'port') {
     const c = $('portChart');
     if (c) drawBriefingChart(c, staticMap, { candidates: app.candidates, reports: chartReports(app.profile.knowledge.reports, app.profile.day + 1), boatModel: app.profile.boat.model, bathy: bathyCanvas(ownCells(), null), marks: app.profile.marks, selected: app.markSel, fullMap: app.fullMap });
@@ -226,8 +232,11 @@ function modal(html) {
     m.innerHTML = '';
     return;
   }
+  // a window drawn again while it is open (a list after a delete, a form) keeps its scroll position
+  const was = !m.hidden ? [...m.querySelectorAll('.card, .mk-list, .manual-body')].map((e) => e.scrollTop) : null;
   m.innerHTML = html;
   m.hidden = false;
+  if (was) [...m.querySelectorAll('.card, .mk-list, .manual-body')].forEach((e, i) => { if (was[i]) e.scrollTop = was[i]; });
 }
 
 let toastTimer = null;
@@ -1314,6 +1323,10 @@ document.addEventListener('click', (e) => {
     case 'chartAll':
       app.chartSpanIdx = 0;
       break;
+    case 'chartSmallIn':
+    case 'chartSmallOut':
+      smallChartZoom(act === 'chartSmallIn' ? -1 : 1);
+      break;
     case 'chartZoomIn':
       app.chartSpanIdx = Math.min(CHART_SPANS.length - 1, app.chartSpanIdx + 1);
       toast(`海図：船のまわり約${(CHART_SPANS[app.chartSpanIdx] / 1000).toFixed(1)}km`);
@@ -1414,6 +1427,24 @@ function updateFullscreenButtons() {
 }
 document.addEventListener('fullscreenchange', updateFullscreenButtons);
 document.addEventListener('webkitfullscreenchange', updateFullscreenButtons);
+
+/** The small chart's zoom (the buttons and the mouse wheel): dir -1 = closer in, +1 = further out. */
+function smallChartZoom(dir) {
+  const next = Math.max(0, Math.min(SMALL_SPANS.length - 1, app.smallSpanIdx + dir));
+  if (next === app.smallSpanIdx) return;
+  app.smallSpanIdx = next;
+  chartAt = 0; // draw at once
+  toast(`海図：幅${(SMALL_SPANS[next] / 1000).toFixed(1)}km`);
+}
+$('chart').addEventListener(
+  'wheel',
+  (ev) => {
+    if (app.chartBig || app.screen !== 'sea') return;
+    ev.preventDefault();
+    smallChartZoom(ev.deltaY < 0 ? -1 : 1);
+  },
+  { passive: false },
+);
 
 // ---------------------------------------------------------------- playtest save
 function playtestLoad() {
@@ -1656,7 +1687,15 @@ function hudMode() {
   return { land, port, opMode, tuck: false, inst };
 }
 
+/** Lay the HUD out; the operation panel keeps where it was scrolled (the layout resets its size, which would send it to the top). */
 function layoutHud() {
+  const op = $('opPanel');
+  const top = op.scrollTop;
+  layoutHudNow();
+  if (top) op.scrollTop = top;
+}
+
+function layoutHudNow() {
   const hud = $('hud');
   const op = $('opPanel');
   const msgs = $('msgs');
@@ -1674,6 +1713,7 @@ function layoutHud() {
   hud.classList.toggle('more-open', land && !!app.moreOpen);
   $('btnSeaView').textContent = app.seaView ? '計器' : '海を見る';
   hud.classList.toggle('chart-mode', !!app.chartBig);
+  $('chartSmallIn').hidden = $('chartSmallOut').hidden = !!app.chartBig;
   document.body.classList.toggle('chart-open', !!app.chartBig && app.screen === 'sea');
   $('chartPanel').hidden = tuck || (sonarUp && (land || port) && !app.chartBig && !inst);
   if (inst && app.voyage) {
@@ -1684,7 +1724,7 @@ function layoutHud() {
   }
   for (const id of ['chartPanel', 'sounderPanel', 'sonarPanel']) {
     const el = $(id);
-    el.style.left = el.style.top = el.style.width = el.style.height = el.style.right = el.style.bottom = '';
+    el.style.left = el.style.top = el.style.width = el.style.height = el.style.right = el.style.bottom = el.style.zIndex = '';
   }
   for (const c of [$('chart'), $('sounder'), $('sideview'), $('sonar')]) c.style.width = c.style.height = '';
   $('lever').style.height = '';
@@ -1706,6 +1746,13 @@ function layoutHud() {
     cp.style.bottom = `${aboveControls}px`;
     cp.style.left = phone ? '4px' : '8px';
     cp.style.right = `${right}px`;
+    // PC: the sonar stays on screen over the corner of the big chart (the sounder and the 棚 row are in the column at the right)
+    const sp = $('sonarPanel');
+    if (!phone && !sp.hidden) {
+      sp.style.left = '18px';
+      sp.style.top = `${topY + 48}px`;
+      sp.style.zIndex = '8';
+    }
   } else cp.style.top = cp.style.bottom = cp.style.left = cp.style.right = '';
   // the guide card: under the status chips (PC, landscape), just above the messages on a portrait phone
   const gd = $('guide');
@@ -1921,7 +1968,17 @@ function updateHud(now) {
 
   // operation panel
   const panel = $('opPanel');
-  const dyn = $('opDyn');
+  const dynEl = $('opDyn');
+  // the panel is drawn again every 0.1 s: write only when the text changed, and keep where the player scrolled to
+  const dyn = {
+    set innerHTML(h) {
+      if (dynEl.dataset.html === h) return;
+      const top = panel.scrollTop;
+      dynEl.innerHTML = h;
+      dynEl.dataset.html = h;
+      panel.scrollTop = top;
+    },
+  };
   const clock = (secs) => `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, '0')}`;
   const holdNum = [`魚倉`, v.hold.kg.toFixed(0), `/${v.capacityKg}kg`, v.hold.kg > v.capacityKg * 0.9 ? '満杯が近い' : ''];
   const lineNote = soakingLines(v).length ? lineSoakNote(v) : '';
@@ -2309,7 +2366,7 @@ function frame(now) {
     }
     if (now - chartAt >= (app.chartBig ? 50 : 100)) chartAt = now;
     else chartSkip = true;
-    if (!chartSkip) drawChart($('chart'), staticMap, v, { big: app.chartBig, span: CHART_SPANS[app.chartSpanIdx], dev: DEV, reports: reps, route, hint, lines: chartLines, bathy: bathyNow, saved: app.profile.marks, selected: app.markSel, fullMap: app.fullMap });
+    if (!chartSkip) drawChart($('chart'), staticMap, v, { big: app.chartBig, span: CHART_SPANS[app.chartSpanIdx], dev: DEV, reports: reps, route, hint, lines: chartLines, bathy: bathyNow, saved: app.profile.marks, selected: app.markSel, fullMap: app.fullMap, smallSpan: SMALL_SPANS[app.smallSpanIdx] });
     if ((app.sonarOpen || hudMode().inst) && v.sonar && now - sonarAt > 150) {
       sonarAt = now;
       const marks = [...(app.profile.marks || []), ...v.obs.marks.filter((m) => m.kind !== 'auto')];

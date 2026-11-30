@@ -224,11 +224,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.click('[data-act=buy][data-item=troll_tr1]');
     await page.waitForSelector('[data-act=buyConfirm]');
     await shot('07-buy-troll-gear');
+    const scrollBefore = await page.evaluate(() => document.getElementById('screen').scrollTop);
     await page.click('[data-act=buyConfirm]');
     if (await page.isVisible('#modal [data-act=closeModal]').catch(() => false)) await page.click('#modal [data-act=closeModal]'); // the 'fitted' note
     await sleep(300);
     s = await st();
     check('bought trolling gear: installed on the stern slot, paid once, saved', s.troll === 'troll_tr1' && s.funds === fundsPre - trollPrice && s.saveStatus.ok);
+    const scrollAfter = await page.evaluate(() => document.getElementById('screen').scrollTop);
+    check('装備画面：買ったあとも、画面は下へスクロールした位置のまま（一番上へ戻らない）', scrollBefore > 100 && Math.abs(scrollAfter - scrollBefore) < 60, `${scrollBefore} -> ${scrollAfter}`);
     await page.click('[data-act=toPort]');
     await page.waitForSelector('#portChart');
     s = await st();
