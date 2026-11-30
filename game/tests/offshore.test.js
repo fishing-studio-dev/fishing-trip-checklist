@@ -101,7 +101,7 @@ test('沖の情報：風が強い日の朝は「近場にしておけ」の経�
 import { OPEN_SEA } from '../src/core/data.js';
 import { isLand, depthAt } from '../src/core/sea.js';
 
-test('沖の群れ：近海と小型和船の海は元のまま、沖には群れが増える。どれも海の上・水深22〜130m', () => {
+test('沖の群れ：近海と小型和船の海は元のまま、沖には群れが増える。どれも海の上で、魚ごとの水深の範囲に収まる（アジ・マダイは浅い所、青物は深い所も、イカは深い所）', () => {
   let open = 0;
   const kinds = new Set();
   for (let d = 7; d <= 66; d++) {
@@ -112,13 +112,15 @@ test('沖の群れ：近海と小型和船の海は元のまま、沖には群�
       kinds.add(s.species);
       const dist = Math.hypot(s.a.x - PORT.dock.x, s.a.y - PORT.dock.y);
       assert.ok(dist >= OPEN_SEA.nearR && s.a.y >= OPEN_SEA.minY, `${s.id} is beyond the coastal sea (${dist.toFixed(0)} m, y ${s.a.y.toFixed(0)})`);
-      assert.ok(!isLand(s.a.x, s.a.y) && depthAt(s.a.x, s.a.y) >= 22 && depthAt(s.a.x, s.a.y) <= 130, s.id);
+      const depthOf = depthAt(s.a.x, s.a.y);
+      const kind = ['aji', 'madai'].includes(s.species) ? s.species : ['kensaki', 'yari'].includes(s.species) ? 'squid' : 'blue';
+      assert.ok(!isLand(s.a.x, s.a.y) && depthOf >= OPEN_SEA.depth[kind][0] && depthOf <= OPEN_SEA.depth[kind][1], `${s.id} ${depthOf.toFixed(0)} m`);
       assert.ok(s.counts.s + s.counts.m + s.counts.l > 0);
     }
     assert.equal(ids.size, dayPlan(77, d).schools.length, 'ids are unique');
   }
-  assert.ok(open / 60 > 25, `${(open / 60).toFixed(0)} open-sea schools a day`);
-  assert.ok(kinds.has('aji') && kinds.has('madai') && [...kinds].some((k) => ['buri', 'hiramasa', 'kanpachi'].includes(k)), [...kinds].join(','));
+  assert.ok(open / 60 > 50, `${(open / 60).toFixed(0)} open-sea schools a day`);
+  assert.ok(kinds.has('aji') && kinds.has('madai') && [...kinds].some((k) => ['buri', 'hiramasa', 'kanpachi'].includes(k)) && [...kinds].some((k) => ['kensaki', 'yari'].includes(k)), [...kinds].join(','));
   // the first days' script is untouched
   for (const d of [1, 3, 5]) if (dayPlan(77, d).scripted) assert.ok(!dayPlan(77, d).schools.some((s) => s.id.includes('-open-')));
 });
