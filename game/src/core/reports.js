@@ -4,7 +4,7 @@
 // fish moved, the school thinned) or because it was a sighting/estimate, never
 // because of an arbitrary lie. Predictions and rules of thumb are kept apart
 // from observations (handover §7.2).
-import { PEERS, SPECIES, BRIEFING_T, METHODS } from './data.js';
+import { PEERS, SPECIES, BRIEFING_T, METHODS, PEER_CATCH } from './data.js';
 import { createWorld, schoolPose, schoolTotal, activityAt, offBottomAt, tidePhase } from './world.js';
 import { HABITATS, SAWARA_ZONES, MADAI_GROUNDS } from './season.js';
 import { dayTimes, daylightAt } from './calendar.js';
@@ -145,9 +145,10 @@ function genFishing(seed, od, spotId, t, idBase) {
     });
   }
   const act = activityAt(w, hit.school, t);
-  const count = Math.max(3, Math.min(70, Math.round((schoolTotal(hit.school) * act) / 14)));
+  const rawCount = Math.max(3, Math.min(70, Math.round((schoolTotal(hit.school) * act) / 14)));
+  const count = Math.max(1, Math.round(rawCount * PEER_CATCH.handline));
   const place = placeLabel(hit.pose.x, hit.pose.y);
-  const slow = count < 15;
+  const slow = rawCount < 15; // 食いが落ちていた: the same days as before the counts were scaled
   const other = REEF_HABITATS.filter((id) => id !== spotId).map(habitat).find((x) => x.area === h.area) || habitat('nishi');
   return report({
     originId, speaker: 'gen', kind: 'catch', species: 'aji', methodId: 'handline',
@@ -296,7 +297,8 @@ function iwasakiOtoshikomi(seed, od, t, idBase) {
   }
   const pose = schoolPose(under, t, w);
   const place = placeLabel(pose.x, pose.y);
-  const count = Math.max(0, Math.min(6, Math.round((schoolTotal(under) * activityAt(w, under, t)) / 6)));
+  const rawCount = Math.max(0, Math.min(6, Math.round((schoolTotal(under) * activityAt(w, under, t)) / 6)));
+  const count = rawCount > 0 ? Math.max(1, Math.round(rawCount * PEER_CATCH.otoshikomi)) : 0;
   return report({
     originId, speaker: 'iwasaki', kind: count > 0 ? 'catch' : 'echo', species: under.species, methodId: 'otoshikomi',
     area: bait.area || areaNameAt(pose.x, pose.y), place, spot: roundPt(pose), obsDay: od, obsT: t, count,

@@ -2264,6 +2264,7 @@ let sounderAt = 0;
 let sounderSeen = -1;
 let chartAt = 0; // the chart is redrawn at most 10 (enlarged: 20) times a second
 let chartSkip = false;
+let heavyDrawn = false;
 let last3d = 0;
 // 3D resolution steps: lowered when frames are slow, raised again when there is room
 const PIXEL_STEPS = [2, 1.5, 1.25, 1, 0.75, 0.6];
@@ -2359,6 +2360,7 @@ function frame(now) {
   const v = app.voyage;
   let newLandings = [];
   chartSkip = false;
+  heavyDrawn = false; // at most one big picture (chart, sounder, sonar, depth map) is painted in a frame: the others wait for the next
   adaptQuality(realDt);
   if (!(app.screen === 'sea' && v)) sound.update({ atSea: false }); // in port: only the harbour's soft sea
   if (app.screen === 'sea' && v) {
@@ -2414,8 +2416,9 @@ function frame(now) {
     const many = v.equip.lineCount > 1;
     const chartLines = (v.lines || []).filter((l) => l.state !== 'aboard').map((l) => ({ line: l, label: `${many ? `${lineNo(v, l)}番 ` : ''}${longlineLabel(l, l === v.line ? v.op : null, v.world.time)}` }));
     updateGuide(v, now);
-    if (now - bathyAt > 1000) {
+    if (now - bathyAt > 1000 && !heavyDrawn) {
       bathyAt = now;
+      heavyDrawn = true;
       bathyNow = bathyCanvas(ownCells(), v.bathy && v.bathy.cells);
     }
     if (app.chartBig) {
@@ -2438,22 +2441,27 @@ function frame(now) {
       const t = ph.land || ph.port ? `海図 ${fmtClock(v.world.time)}・水深${v.obs.cols.length ? v.obs.cols[v.obs.cols.length - 1].bottom.toFixed(0) : '--'}m・${areaNameAt(v.boat.x, v.boat.y)}` : '海図（GPSプロッター）';
       if ($('chartTitle').textContent !== t) $('chartTitle').textContent = t;
     }
-    if (now - chartAt >= (app.chartBig ? 50 : 100)) chartAt = now;
-    else chartSkip = true;
+    if (now - chartAt >= (app.chartBig ? 50 : 100) && !heavyDrawn) {
+      chartAt = now;
+      heavyDrawn = true;
+    } else chartSkip = true;
     if (!chartSkip) drawChart($('chart'), staticMap, v, { big: app.chartBig, span: CHART_SPANS[app.chartSpanIdx], dev: DEV, reports: reps, route, hint, lines: chartLines, bathy: bathyNow, saved: app.profile.marks, selected: app.markSel, fullMap: app.fullMap, smallSpan: SMALL_SPANS[app.smallSpanIdx] });
-    if ((app.sonarOpen || hudMode().inst) && v.sonar && now - sonarAt > 150) {
+    if ((app.sonarOpen || hudMode().inst) && v.sonar && now - sonarAt > 150 && !heavyDrawn) {
       sonarAt = now;
+      heavyDrawn = true;
       const marks = [...(app.profile.marks || []), ...v.obs.marks.filter((m) => m.kind !== 'auto')];
       drawSonar($('sonar'), v.sonar, v.boat, marks);
     }
     const sideCap = v.equip.sounder.side;
     if (app.sounderOpen && sideCap && app.sideOpen) {
-      if (now - sideAt > 200) {
+      if (now - sideAt > 200 && !heavyDrawn) {
         sideAt = now;
+        heavyDrawn = true;
         drawSideView($('sideview'), v.obs.side, sideCap.range);
       }
-    } else if (app.sounderOpen && now - sounderAt > 66 && (v.obs.pingCount !== sounderSeen || now - sounderAt > 400)) {
+    } else if (app.sounderOpen && !heavyDrawn && now - sounderAt > 66 && (v.obs.pingCount !== sounderSeen || now - sounderAt > 400)) {
       // the picture only changes with a new ping (and the line markers): redraw then, not every frame
+      heavyDrawn = true;
       sounderSeen = v.obs.pingCount;
       sounderAt = now;
       sounderView.draw(v.obs, { lines: isOperating(v) && v.op.lines ? v.op.lines : null, waterTemp: v.world.cond.waterTemp, readout: !!v.equip.sounder.readout });

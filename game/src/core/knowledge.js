@@ -198,7 +198,7 @@ const GENERAL = {
   otoshikomi: '落とし込みは、瀬の潮表に溜まるベイト（イワシ）にサビキを落として掛け、そのまま底の大物に食わせる。ベイトの反応がある所でやる（一般的な目安）',
 };
 // a peer's catch count regarded as good / poor for the method (for weighting only)
-const REPORT_COUNTS = { handline: [25, 15], troll: [3, 2], longline: [6, 3], negyo: [8, 4], oyogase: [3, 1], ika: [40, 20], jigging: [3, 1], otoshikomi: [3, 1] };
+const REPORT_COUNTS = { handline: [10, 6], troll: [3, 2], longline: [6, 3], negyo: [8, 4], oyogase: [3, 1], ika: [40, 20], jigging: [3, 1], otoshikomi: [2, 1] };
 const KIND_W = { catch: 3, echo: 2, sighting: 2 };
 
 function freshW(obsDay, today) {

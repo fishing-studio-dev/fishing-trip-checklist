@@ -1100,6 +1100,14 @@ export const KURO_SEASON = [1.0, 1.25, 1.15, 0.8];
 export const TIDE_PERIOD = 44712; // 12.42 h
 
 // ---- Fishing peers (漁師仲間) ----
+/**
+ * 漁師仲間の釣果の目安（本作設定）: what a peer reports is about what a poor player catches — about 40% of what a
+ * Lv1 fisher at the right spot (the balance bot) takes in an hour of the same method. Measured with tools/econone.mjs
+ * (per operating hour: 一本釣り 25.7尾, 根魚 7.6尾, 泳がせ 6.3尾, ジギング 1尾, 落とし込み 1.6本); the other methods' peers
+ * were already at or under that level. These two were far above it, so their counts are scaled.
+ */
+export const PEER_CATCH = { handline: 0.4, otoshikomi: 0.4 };
+
 export const PEERS = {
   gen: { id: 'gen', name: '源さん', method: 'handline', areas: ['北の瀬', '西の根'], desc: '一本釣り一筋。瀬と根のアジに詳しい。' },
   hamada: { id: 'hamada', name: '浜田さん', method: 'troll', areas: ['東の駆け上がり', '沖の平場'], desc: '曳縄でサワラを追う。沖と駆け上がりをよく走る。' },
