@@ -121,6 +121,20 @@ export const STRUCTURES = [
   { id: 's4-os4', kind: 'ne', x: -7300, y: 30000, r: 50, h: 24 },
   { id: 's4-hk1', kind: 'ne', x: 7300, y: 33000, r: 55, h: 25 },
   { id: 's4-hk2', kind: 'ne', x: 8700, y: 34100, r: 55, h: 25 },
+  // 第5期: the rocks around the east island's plateau and in the two straits (appended). A big rock's height is
+  // kept 8 m under the surface (h = min(h, depth - 8)); points that fall on the island's shore are left out.
+  { id: 's5-iki1', kind: 'koboreze', x: 6500, y: 13500, r: 30, h: 8 },
+  { id: 's5-iki2', kind: 'koboreze', x: 6500, y: 15000, r: 30, h: 8 },
+  { id: 's5-iki3', kind: 'koboreze', x: 6500, y: 16500, r: 30, h: 8 },
+  { id: 's5-iki4', kind: 'koboreze', x: 7200, y: 13500, r: 30, h: 8 },
+  { id: 's5-iki5', kind: 'koboreze', x: 7200, y: 15000, r: 30, h: 8 },
+  { id: 's5-iki6', kind: 'koboreze', x: 7200, y: 16500, r: 30, h: 8 },
+  { id: 's5-iki7', kind: 'koboreze', x: 7900, y: 13500, r: 30, h: 8 },
+  { id: 's5-seto1', kind: 'ne', x: -7100, y: 12600, r: 50, h: 10 },
+  { id: 's5-seto2', kind: 'ne', x: -8400, y: 13200, r: 50, h: 9 },
+  { id: 's5-seto3', kind: 'ne', x: -6800, y: 13400, r: 50, h: 16 },
+  { id: 's5-kseto1', kind: 'ne', x: -6300, y: 18700, r: 50, h: 6 },
+  { id: 's5-kseto2', kind: 'ne', x: -7100, y: 19400, r: 50, h: 24 },
 ];
 export const STRUCTURE_LABEL = { koboreze: 'こぼれ瀬', ne: '大きな根', gyosho: '漁礁' };
 

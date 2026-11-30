@@ -5,7 +5,7 @@
 // Everything is a pure function of (worldSeed, day) — no stored world state.
 import { SEASON_SCRIPT, SPECIES, MOODS } from './data.js';
 import { hashFloat, hashString } from './rng.js';
-import { makeDayConditions, STRUCTURES, FEATURES, areaNameAt, depthAt, nanatsuXY } from './sea.js';
+import { makeDayConditions, STRUCTURES, FEATURES, BANKS, areaNameAt, depthAt, nanatsuXY } from './sea.js';
 import { abundanceOf, bigShareOf } from './almanac.js';
 import { calendarOf } from './calendar.js';
 
@@ -32,6 +32,10 @@ export const HABITATS = [
   { id: 'nana_n', hold: 'nana2', area: '七つ曽根', x: NP(2).x, y: NP(2).y, drift: [NP(2).x + 40, NP(2).y + 60], weight: 1.2, big: 0.5, rich: 2.0, far: true, seasons: { spring: 0.5, summer: 0.6, autumn: 1, winter: 0.4 } },
   { id: 'nana_s', hold: 'nana5', area: '七つ曽根', x: NP(5).x, y: NP(5).y, drift: [NP(5).x - 40, NP(5).y - 60], weight: 1.1, big: 0.45, rich: 1.8, far: true, seasons: { spring: 0.5, summer: 0.6, autumn: 1, winter: 0.4 } },
   { id: 'ooshima', hold: 'ooshimaS', area: '沖の大島', x: -5000, y: 27700, drift: [-4950, 28250], weight: 1.0, big: 0.4, rich: 1.5, far: true, seasons: { spring: 0.6, summer: 0.7, autumn: 1, winter: 0.5 } },
+  // 第5期: the banks of the new sea
+  { id: 'seto_aji', hold: 'setoSone', area: '瀬戸の曽根', x: -5600, y: 12400, drift: [-5540, 12480], weight: 1.1, big: 0.45, rich: 1.8, far: true, seasons: { spring: 0.8, summer: 1, autumn: 1, winter: 0.5 } },
+  { id: 'iki_aji', hold: 'ikiNishi', area: '大島西の曽根', x: 5600, y: 18800, drift: [5660, 18880], weight: 1.2, big: 0.4, rich: 1.7, far: true, seasons: { spring: 0.7, summer: 1, autumn: 1, winter: 0.6 } },
+  { id: 'dai1_aji', hold: 'dai1', area: '一の堆', x: -3000, y: 23500, drift: [-2940, 23580], weight: 1.0, big: 0.5, rich: 1.8, far: true, seasons: { spring: 0.5, summer: 0.7, autumn: 1, winter: 0.5 } },
 ];
 
 /**
@@ -69,6 +73,8 @@ export const HOLDS = {
   ...Object.fromEntries(NPR.map((r, i) => [`nana${i}`, { id: `nana${i}`, area: '七つ曽根', x: Math.round(NP(i).x), y: Math.round(NP(i).y), face: Math.round(r * 0.9) }])),
   ooshimaS: { id: 'ooshimaS', area: '沖の大島', x: -5000, y: 27700, face: 80 },
   hokutan: { id: 'hokutan', area: '北の端の瀬', x: FEATURES.hokutanSe.x, y: FEATURES.hokutanSe.y, face: Math.round(FEATURES.hokutanSe.r * 0.8) },
+  // 第5期: the eight banks (sea.js BANKS)
+  ...Object.fromEntries(BANKS.map((b) => [b.id, { id: b.id, area: b.name, x: b.x, y: b.y, face: Math.round(Math.min(b.rx, b.ry) * 0.8) }])),
 };
 // the stream's axis (flood toward NE, ebb toward SW: sea.js makeDayConditions)
 const FLOOD = { x: Math.sin((40 * Math.PI) / 180), y: Math.cos((40 * Math.PI) / 180) };
@@ -124,6 +130,9 @@ export const MADAI_GROUNDS = [
   { id: 'higashi_gyo', area: '東の漁礁群', x: 9000, y: 5000, spread: 700, weight: 0.9, far: true, seasons: { spring: 1, summer: 0.7, autumn: 1, winter: 0.6 } },
   { id: 'chuo_gyo', area: '中央の漁礁群', x: 0, y: 11000, spread: 600, weight: 0.8, far: true, seasons: { spring: 1, summer: 0.8, autumn: 1, winter: 0.8 } },
   { id: 'nana_madai', hold: 'nana3', area: '七つ曽根', x: NP(3).x, y: NP(3).y, spread: 1500, weight: 1.0, big: 0.35, far: true, seasons: { spring: 1, summer: 0.6, autumn: 0.9, winter: 0.7 } },
+  // 第5期
+  { id: 'iki_flat', area: '東の大島', x: 7000, y: 20500, spread: 900, weight: 1.0, big: 0.3, far: true, seasons: { spring: 1, summer: 0.7, autumn: 1, winter: 0.7 } },
+  { id: 'nada_madai', hold: 'nadaSone', area: '灘の曽根', x: 4200, y: 6600, spread: 700, weight: 0.9, far: true, seasons: { spring: 1, summer: 0.8, autumn: 1, winter: 0.7 } },
 ];
 
 // 根魚（本作設定）: how many live on each kind of small structure (a range; the
@@ -148,6 +157,10 @@ export const ROCK_GROUNDS = [
   { id: 'nansei_rock', area: '南西の浅瀬', x: -7500, y: 3000, sigmaH: 600, stock: { kasago: [14, 26], akahata: [8, 16], kijihata: [4, 10] }, seasons: { spring: 0.8, summer: 1, autumn: 0.9, winter: 0.6 } },
   { id: 'ooshima_rock', area: '沖の大島', x: -5000, y: 27700, sigmaH: 300, stock: { kasago: [10, 20], kijihata: [4, 9], akahata: [5, 12], kue: [0, 3] }, seasons: { spring: 0.9, summer: 1, autumn: 1, winter: 0.8 } },
   { id: 'chuo_rock', area: '中央の漁礁群', x: 0, y: 11000, sigmaH: 500, stock: { ara: [2, 6], kue: [1, 3], kijihata: [2, 6] }, seasons: { spring: 0.7, summer: 0.6, autumn: 1, winter: 1 } },
+  // 第5期
+  { id: 'gotoS_rock', area: '西の大島', x: -6200, y: 7200, sigmaH: 500, stock: { kasago: [12, 24], akahata: [6, 14], kijihata: [4, 10], oomonhata: [3, 8], kue: [1, 3] }, seasons: { spring: 0.9, summer: 1, autumn: 1, winter: 0.7 } },
+  { id: 'iki_rock', area: '東の大島', x: 7600, y: 14800, sigmaH: 700, stock: { kasago: [14, 26], kijihata: [5, 12], akahata: [6, 14], oomonhata: [4, 9], ara: [1, 3] }, seasons: { spring: 0.8, summer: 1, autumn: 1, winter: 0.8 } },
+  { id: 'gotoN_rock', area: '北の小島', x: -5200, y: 22200, sigmaH: 400, stock: { oomonhata: [3, 8], ara: [2, 5], kue: [1, 3] }, seasons: { spring: 0.8, summer: 0.9, autumn: 1, winter: 1 } },
 ];
 const REEF_BIG = { kasago: 0.2, kijihata: 0.2, ara: 0.3, akahata: 0.2, oomonhata: 0.25, kue: 0.2 };
 const keyOf = (str) => parseInt(hashString(str), 16); // a stable integer per place and species
@@ -213,6 +226,12 @@ export const BLUE_GROUNDS = [
   { id: 'nana_b2', hold: 'nana4', x: NP(4).x, y: NP(4).y, spread: 250, rich: 2.0, fastTide: true, seasons: { spring: 1, summer: 0.6, autumn: 1, winter: 1 } },
   { id: 'ooshima_b', hold: 'ooshimaS', x: -5000, y: 27700, spread: 200, rich: 1.6, seasons: { spring: 0.9, summer: 0.7, autumn: 1, winter: 1 } },
   { id: 'hokutan_b', hold: 'hokutan', x: FEATURES.hokutanSe.x, y: FEATURES.hokutanSe.y, spread: 250, rich: 2.2, seasons: { spring: 0.7, summer: 0.4, autumn: 0.8, winter: 1 } },
+  // 第5期: the straits' stream and the outer banks
+  { id: 'seto_b', hold: 'setoSone', x: -5600, y: 12400, spread: 250, rich: 2.2, fastTide: true, seasons: { spring: 1, summer: 0.7, autumn: 1, winter: 0.9 } },
+  { id: 'kitaseto_b', x: -6700, y: 19000, spread: 400, rich: 1.8, fastTide: true, seasons: { spring: 1, summer: 0.6, autumn: 0.9, winter: 1 } },
+  { id: 'nishiTai_b', hold: 'nishiTai', x: -9000, y: 34000, spread: 300, rich: 2.0, seasons: { spring: 0.8, summer: 0.5, autumn: 1, winter: 1 } },
+  { id: 'dai2_b', hold: 'dai2', x: 6200, y: 31800, spread: 300, rich: 1.8, seasons: { spring: 0.9, summer: 0.6, autumn: 1, winter: 1 } },
+  { id: 'kitaSone_b', hold: 'kitaSone', x: 12200, y: 29000, spread: 300, rich: 2.0, seasons: { spring: 0.7, summer: 0.5, autumn: 0.9, winter: 1 } },
 ];
 export const BAIT_ZONES = [
   { id: 'oki', x: 1350, y: 1700, spread: 300 },
@@ -225,7 +244,7 @@ export const BAIT_ZONES = [
 // ベイトの溜まる瀬（本作設定）: in the bait season, イワシ gather over the
 // up-current face of the reefs to feed on what the stream brings up the slope,
 // and the reef's 青物 stay under them (blueSchools).
-export const REEF_BAIT = ['kita', 'okise', 'nishi', 'n1', 'n2', 'n3', 'oose', 'sone', 'shimase', 'nana2', 'nana4', 'ooshimaS', 'hokutan'];
+export const REEF_BAIT = ['kita', 'okise', 'nishi', 'n1', 'n2', 'n3', 'oose', 'sone', 'shimase', 'nana2', 'nana4', 'ooshimaS', 'hokutan', 'setoSone', 'dai1', 'dai2', 'nishiTai', 'ikiNishi', 'kitaSone'];
 
 function reefBait(seed, d, holdId, k) {
   const h = HOLDS[holdId];
@@ -403,6 +422,9 @@ export const SQUID_GROUNDS = [
   { id: 'oki_far', x: 3800, y: 12000, spread: 1200 },
   // 第4期
   { id: 'hokuto', x: 9000, y: 26000, spread: 2500, seasons: { spring: 0.6, summer: 1, autumn: 0.7, winter: 1 } },
+  // 第5期
+  { id: 'nada_tani', x: 1200, y: 20600, spread: 1800, seasons: { spring: 0.7, summer: 1, autumn: 0.8, winter: 1 } },
+  { id: 'iki_oki', x: 10300, y: 23000, spread: 2000, seasons: { spring: 0.6, summer: 1, autumn: 0.9, winter: 0.6 } },
 ];
 
 /** Squid on day d (a pure function of seed and day). */
@@ -465,6 +487,9 @@ export const ISAKI_GROUNDS = [
   // 第4期
   { id: 'nana_top', hold: 'nana3', area: '七つ曽根', x: NP(3).x, y: NP(3).y, spread: 150, weight: 1.3, far: true, seasons: { spring: 0.9, summer: 1, autumn: 0.5, winter: 0.2 } },
   { id: 'higashi_gyo', area: '東の漁礁群', x: 9000, y: 5000, spread: 600, weight: 1.0, far: true, seasons: { spring: 0.8, summer: 1, autumn: 0.5, winter: 0.2 } },
+  // 第5期
+  { id: 'iki_top', hold: 'ikiNishi', area: '大島西の曽根', x: 5600, y: 18800, spread: 120, weight: 1.3, far: true, seasons: { spring: 0.9, summer: 1, autumn: 0.5, winter: 0.2 } },
+  { id: 'seto_top', hold: 'setoSone', area: '瀬戸の曽根', x: -5600, y: 12400, spread: 100, weight: 1.2, far: true, seasons: { spring: 0.9, summer: 1, autumn: 0.5, winter: 0.2 } },
 ];
 // マサバ: big schools crossing the open flats in mid water.
 export const MASABA_ZONES = [
@@ -496,6 +521,8 @@ export const AMADAI_GROUNDS = [
   { id: 'fukaba_mud', species: 'akaamadai', area: '沖の深場', x: -600, y: 14800, spread: 700, n: [120, 220] },
   // 第4期
   { id: 'hokuto_mud', species: 'akaamadai', area: '北東の深場', x: 9000, y: 24000, spread: 1500, n: [120, 240], seasons: { spring: 0.8, summer: 0.6, autumn: 1, winter: 1 } },
+  // 第5期
+  { id: 'tani_mud_n', species: 'akaamadai', area: '灘の谷', x: 4600, y: 23300, spread: 900, n: [100, 200], seasons: { spring: 0.8, summer: 0.6, autumn: 1, winter: 1 } },
 ];
 
 /** A multi-day stay: which episode covers day d, and is the fish there? */

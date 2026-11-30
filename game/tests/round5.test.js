@@ -4,6 +4,10 @@ import assert from 'node:assert/strict';
 import { depthAt, baseDepthAt, isLand, areaNameAt, ISLANDS, BANKS, CHART_LABELS, bottomIsRocky, currentAt, flowAt, makeDayConditions } from '../src/core/sea.js';
 import { createBoatRuntime, stepBoat } from '../src/core/boat.js';
 import { BOATS, TIDE_PERIOD } from '../src/core/data.js';
+import { HOLDS, HABITATS, BLUE_GROUNDS, ROCK_GROUNDS, MADAI_GROUNDS, SQUID_GROUNDS, ISAKI_GROUNDS, AMADAI_GROUNDS, REEF_BAIT, dayPlan } from '../src/core/season.js';
+import { STRUCTURES } from '../src/core/sea.js';
+import { GROUNDS, FAR_NOTE } from '../src/core/knowledge.js';
+import { manualHtml } from '../src/ui/manual.js';
 
 test('起伏：港の周り以外の海で、50m離れた2点の水深の差の平均が1.1m以上（第4期は約0.7m）', () => {
   let sum = 0;
@@ -175,4 +179,57 @@ test('海流：船を流すと、大瀬戸のほうが港の沖より1.5倍以�
   const a = drift(-7900, 12600);
   const b = drift(1500, 2500);
   assert.ok(a >= 1.5 * b, `大瀬戸 ${a.toFixed(0)} m vs 港の沖 ${b.toFixed(0)} m`);
+});
+
+// ---- 段3：魚と漁法の付き場・情報 ----
+test('付き場：8つの堆が潮表の付き場で、潮表のベイトは6つの堆に付く', () => {
+  for (const b of BANKS) {
+    const h = HOLDS[b.id];
+    assert.ok(h, b.name);
+    assert.deepEqual([h.x, h.y, h.area, h.face], [b.x, b.y, b.name, Math.round(Math.min(b.rx, b.ry) * 0.8)], b.name);
+  }
+  for (const id of ['setoSone', 'dai1', 'dai2', 'nishiTai', 'ikiNishi', 'kitaSone']) assert.ok(REEF_BAIT.includes(id), id);
+});
+
+test('付き場：新しい魚の場所は、陸でも浅すぎる所でもない（水深8m以上・根は頂が5m以上）', () => {
+  const tabs = { HABITATS, BLUE_GROUNDS, ROCK_GROUNDS, MADAI_GROUNDS, SQUID_GROUNDS, ISAKI_GROUNDS, AMADAI_GROUNDS };
+  const fresh = ['seto_aji', 'iki_aji', 'dai1_aji', 'seto_b', 'kitaseto_b', 'nishiTai_b', 'dai2_b', 'kitaSone_b', 'gotoS_rock', 'iki_rock', 'gotoN_rock', 'iki_top', 'seto_top', 'iki_flat', 'nada_madai', 'nada_tani', 'iki_oki', 'tani_mud_n'];
+  let n = 0;
+  for (const [name, tab] of Object.entries(tabs)) {
+    for (const g of tab) {
+      if (!fresh.includes(g.id)) continue;
+      n++;
+      assert.ok(!isLand(g.x, g.y), `${name}/${g.id} is sea`);
+      assert.ok(depthAt(g.x, g.y) >= 8, `${name}/${g.id} ${depthAt(g.x, g.y).toFixed(1)} m`);
+    }
+  }
+  assert.equal(n, fresh.length, 'every new entry found once');
+  for (const st of STRUCTURES.filter((x) => x.id.startsWith('s5-'))) {
+    assert.ok(!isLand(st.x, st.y) && depthAt(st.x, st.y) >= 5, `${st.id} ${depthAt(st.x, st.y).toFixed(1)} m`);
+  }
+  assert.equal(STRUCTURES.filter((x) => x.id.startsWith('s5-')).length, 12);
+});
+
+test('付き場：新しい場所に、1年のうちに魚が出る（アジ・青物・根魚・イサキ・マダイ・イカ・アマダイ）', () => {
+  const seen = new Set();
+  for (const seed of [5, 77]) {
+    for (let d = 7; d <= 66; d++) for (const s of dayPlan(seed, d).schools) seen.add(s.habitat);
+  }
+  for (const id of ['seto_aji', 'iki_aji', 'dai1_aji', 'seto_b', 'kitaseto_b', 'nishiTai_b', 'dai2_b', 'kitaSone_b', 'gotoS_rock', 'iki_rock', 'gotoN_rock', 'iki_top', 'seto_top', 'iki_flat', 'nada_madai', 'nada_tani', 'iki_oki', 'tani_mud_n']) {
+    assert.ok(seen.has(id), `${id} appears in a year`);
+  }
+});
+
+test('付き場：新しい青物の場所は、岩・堆の潮表（hold）か、瀬戸の流れに付く', () => {
+  for (const id of ['seto_b', 'nishiTai_b', 'dai2_b', 'kitaSone_b']) assert.ok(BLUE_GROUNDS.find((g) => g.id === id).hold, id);
+  assert.ok(!BLUE_GROUNDS.find((g) => g.id === 'kitaseto_b').hold);
+  assert.ok(BLUE_GROUNDS.find((g) => g.id === 'seto_b').fastTide && BLUE_GROUNDS.find((g) => g.id === 'kitaseto_b').fastTide);
+});
+
+test('情報：新しい地名が候補の対象と手引きに出て、遠い場所には「一般的な目安」の説明がある', () => {
+  const need = { handline: ['大瀬戸', '東の大島', '一の堆'], negyo: ['西の大島', '東の大島', '北の小島', '大瀬戸'], oyogase: ['大瀬戸', '北瀬戸', '西の堆', '二の堆', '北東の曽根'], jigging: ['大瀬戸', '北瀬戸', '西の堆', '二の堆', '北東の曽根'], otoshikomi: ['大瀬戸', '北瀬戸', '西の堆', '二の堆', '北東の曽根'], longline: ['東の大島', '灘の曽根'], ika: ['灘の谷', '東の大島'] };
+  for (const [m, names] of Object.entries(need)) for (const a of names) assert.ok(GROUNDS[m].includes(a), `${m}: ${a}`);
+  for (const a of ['大瀬戸', '北瀬戸', '東の大島', '灘の谷', '西の堆', '二の堆', '北東の曽根', '西沖']) assert.match(FAR_NOTE[a], /一般的な目安/, a);
+  const html = manualHtml('grounds');
+  for (const a of ['大瀬戸', '北瀬戸', '東の大島', '灘の谷', '一の堆', '西の堆', '西沖']) assert.ok(html.includes(a), `manual: ${a}`);
 });

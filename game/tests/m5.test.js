@@ -7,7 +7,7 @@ import { purchaseEquipment, planBoatPurchase, buyBoat } from '../src/core/econom
 import { buildCandidates } from '../src/core/knowledge.js';
 import { loadSave, writeSave, memoryStorage, KEYS, SAVE_SCHEMA } from '../src/core/save.js';
 import { depthAt, areaNameAt, makeDayConditions, forecastOf } from '../src/core/sea.js';
-import { dayPlan } from '../src/core/season.js';
+import { dayPlan, HABITATS } from '../src/core/season.js';
 import { hashString } from '../src/core/rng.js';
 import { BOATS, PROGRESSION, AREA } from '../src/core/data.js';
 import { CALM, totalFish } from './helpers.js';
@@ -89,7 +89,7 @@ test('fish on 沖の瀬: bigger アジ schools with more large fish than the coa
           farN += n;
           farL += s.counts.l;
           farDays += 1;
-        } else if (s.species === 'aji') {
+        } else if (s.species === 'aji' && !HABITATS.find((h) => h.id === s.habitat).far) { // 第5期: compared with the coastal grounds only (the far banks are rich too)
           nearN += n;
           nearL += s.counts.l;
           nearCount += 1;

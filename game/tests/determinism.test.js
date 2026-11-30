@@ -103,7 +103,8 @@ test('schools move continuously with game time (no teleports)', () => {
     let prev = schoolPose(s, 5 * 3600);
     for (let t = 5 * 3600 + 10; t < 16 * 3600; t += 10) {
       const p = schoolPose(s, t);
-      assert.ok(Math.hypot(p.x - prev.x, p.y - prev.y) < 5, 'horizontal step < 5 m per 10 s');
+      // 第5期: the wide banks (face up to 750 m) swing farther between the faces while the tide turns: up to ~6 m per 10 s, still no teleport
+      assert.ok(Math.hypot(p.x - prev.x, p.y - prev.y) < 8, 'horizontal step < 8 m per 10 s');
       prev = p;
     }
   }
