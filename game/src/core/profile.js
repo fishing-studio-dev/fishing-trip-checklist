@@ -3,7 +3,7 @@
 import { START_PROFILE, BOATS, EQUIPMENT, METHODS, DIFFICULTY, fits } from './data.js';
 import { emptyBathy } from './bathy.js';
 
-export const PROFILE_SCHEMA = 12;
+export const PROFILE_SCHEMA = 13;
 
 export function createProfile({ worldSeed, now = new Date().toISOString(), difficulty = 'normal' } = {}) {
   const seed = worldSeed != null ? worldSeed >>> 0 : (Math.floor(Math.random() * 0xffffffff) >>> 0);
@@ -46,6 +46,20 @@ export function createProfile({ worldSeed, now = new Date().toISOString(), diffi
  * no orders yet; the records start from the catch logged so far (count and kg,
  * no biggest — fish had no weight of their own before); no year reviewed.
  */
+/**
+ * Schema 12 -> 13 (第5期): the sea has a new seabed, so the player's own depth map no longer fits it.
+ * It is kept as `bathyR4` (never deleted, not shown) and a new, empty map starts. Marks, logs and
+ * everything else stay as they were.
+ */
+export function migrateProfile12to13(p12) {
+  const p = clone(p12);
+  p.schema = 13;
+  const old = p.bathy;
+  if (old && old.tiles && Object.keys(old.tiles).length > 0) p.bathyR4 = old;
+  p.bathy = emptyBathy();
+  return p;
+}
+
 /**
  * Schema 11 -> 12 (第3期後半): 落とし込み experience from 0; the small boat gets
  * its second rod holder (左舷, empty). Nothing else changes.
@@ -249,6 +263,7 @@ export function validateProfile(p) {
   }
   if (typeof p.boatSeq !== 'number' || !Array.isArray(p.boatHistory)) errs.push('船の記録が不正です');
   if (!p.bathy || typeof p.bathy.tiles !== 'object' || !Array.isArray(p.marks) || typeof p.markSeq !== 'number') errs.push('海図の記録（水深・印）が不正です');
+  if (p.bathyR4 != null && (typeof p.bathyR4 !== 'object' || typeof p.bathyR4.tiles !== 'object')) errs.push('前の海の水深図の記録が不正です');
   if (!Array.isArray(p.ledger)) errs.push('収支の記録がありません');
   if (typeof p.extraLines !== 'number' || p.extraLines < 0 || p.extraLines > 2) errs.push('延縄の縄の数が不正です');
   if (!DIFFICULTY[p.difficulty]) errs.push('難易度が不正です');

@@ -505,6 +505,8 @@ function exportCurrent() {
 }
 
 let pendingImport = null;
+let pendingImportOldSea = false;
+const NEW_SEA_NOTE = '海図が新しくなりました。前の自分の水深図は保存してありますが、新しい海とは合わないので表示しません。印と日誌はそのままです。';
 
 /** Copy the save as text (downloads are not available on the hosted page). */
 /** Put text on the clipboard and show it selectable, so it can be kept even if the clipboard is refused. */
@@ -540,6 +542,7 @@ function importText(text) {
     return;
   }
   pendingImport = res.profile;
+  pendingImportOldSea = res.migratedFrom != null && res.migratedFrom < 13;
   const p = res.profile;
   modal(`<div class="card"><h2>セーブの読み込み</h2><p>次の内容で現在の進行を置き換えます。現在のセーブはバックアップに残ります。</p>
   <dl class="kv"><dt>日数</dt><dd>${p.day}日目まで</dd><dt>資金</dt><dd>${p.funds.toLocaleString()}G</dd><dt>一本釣り</dt><dd>Lv ${levelFromXp(p.methods.handline.xp)}</dd><dt>操業記録</dt><dd>${p.logs.length}件</dd></dl>
@@ -562,7 +565,7 @@ function importConfirm() {
   const r = resolveInterruptedVoyage(p);
   p = r.profile;
   commit(p, 'ファイルから読み込み');
-  app.notice = r.interrupted ? `読み込んだセーブには${r.interrupted.day}日目の航海中の記録がありました。海上の途中経過はこのブラウザの中にしかないため、この航海は中断扱いにしました。` : 'セーブを読み込みました。';
+  app.notice = (r.interrupted ? `読み込んだセーブには${r.interrupted.day}日目の航海中の記録がありました。海上の途中経過はこのブラウザの中にしかないため、この航海は中断扱いにしました。` : 'セーブを読み込みました。') + (pendingImportOldSea ? ` ${NEW_SEA_NOTE}` : '');
   show('port');
 }
 
@@ -2482,7 +2485,9 @@ async function boot() {
     app.saveStatus = { ok: true, at: res.savedAt, reason: '読み込み' };
     const notes = [];
     if (res.status === 'recovered') notes.push(`最新のセーブが読めなかったため、1つ前のセーブから復元しました（読めなかったデータは「${res.quarantineKey}」に残しています）。`);
-    // a voyage left open: resume it at sea if its snapshot is there and intact
+    // 第5期: a save made before the new sea (schema 12 or older) gets the new chart notice once, and is written back as the new version
+    const newSea = res.status === 'ok' && res.migratedFrom != null && res.migratedFrom < 13;
+    // a voyage left open: resume it at sea if its snapshot is there and intact (not one made in the old sea)
     if (app.profile.activeVoyage) {
       let raw = null;
       try {
@@ -2490,7 +2495,7 @@ async function boot() {
       } catch {
         raw = null;
       }
-      const rv = raw ? restoreVoyage(raw, app.profile.activeVoyage) : { ok: false, reason: '海上の保存データがありません' };
+      const rv = newSea ? { ok: false, reason: '海図が新しくなったため' } : raw ? restoreVoyage(raw, app.profile.activeVoyage) : { ok: false, reason: '海上の保存データがありません' };
       if (rv.ok) {
         enterSea(rv.voyage);
         toast('海上から再開しました');
@@ -2502,6 +2507,10 @@ async function boot() {
       const ir = resolveInterruptedVoyage(app.profile);
       commit(ir.profile, '中断した航海の整理');
       notes.push(`${ir.interrupted.day}日目の航海は再開できなかったため（${rv.reason}）、漁獲・経費・経験は記録されていません。`);
+    }
+    if (newSea) {
+      notes.push(NEW_SEA_NOTE);
+      commit(app.profile, '海図の更新');
     }
     app.notice = notes.join(' ');
     show('port');

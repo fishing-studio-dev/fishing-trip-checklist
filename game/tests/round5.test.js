@@ -233,3 +233,54 @@ test('情報：新しい地名が候補の対象と手引きに出て、遠い�
   const html = manualHtml('grounds');
   for (const a of ['大瀬戸', '北瀬戸', '東の大島', '灘の谷', '一の堆', '西の堆', '西沖']) assert.ok(html.includes(a), `manual: ${a}`);
 });
+
+// ---- 段4：セーブ版13 ----
+import { createProfile, validateProfile, migrateProfile12to13, PROFILE_SCHEMA } from '../src/core/profile.js';
+import { loadSave, memoryStorage, KEYS, SAVE_SCHEMA } from '../src/core/save.js';
+import { hashString } from '../src/core/rng.js';
+
+function v12Save(withBathy) {
+  const p = createProfile({ worldSeed: 12, now: '2026-11-23T00:00:00.000Z' });
+  p.funds = 54321;
+  p.day = 9;
+  p.marks = [{ id: 'M1', x: 2000, y: 2250, name: '好きな根', memo: '', day: 3, t: 9000, kind: 'rock', depth: 30 }];
+  p.markSeq = 1;
+  if (withBathy) p.bathy = { res: 10, tiles: { '10:20': 'AAAA' } };
+  p.schema = 12;
+  const data = JSON.parse(JSON.stringify(p));
+  return JSON.stringify({ format: 'ryoshi-game-save', schemaVersion: 12, app: 'M12', revision: 4, savedAt: '2026-11-23T00:00:00.000Z', checksum: hashString(JSON.stringify(data)), data });
+}
+
+test('セーブ版13：版12のセーブを読むと、前の水深図は bathyR4 に残り、bathy は空。印・資金・日誌は同じ', () => {
+  assert.equal(SAVE_SCHEMA, 13);
+  assert.equal(PROFILE_SCHEMA, 13);
+  const raw = v12Save(true);
+  const st = memoryStorage({ [KEYS.main]: raw });
+  const r = loadSave(st);
+  assert.equal(r.status, 'ok');
+  assert.equal(r.migratedFrom, 12);
+  const p = r.profile;
+  assert.equal(p.schema, 13);
+  assert.deepEqual(p.bathyR4, { res: 10, tiles: { '10:20': 'AAAA' } });
+  assert.deepEqual(p.bathy.tiles, {});
+  assert.equal(p.funds, 54321);
+  assert.equal(p.day, 9);
+  assert.equal(p.marks.length, 1);
+  assert.equal(p.marks[0].name, '好きな根');
+  assert.deepEqual(validateProfile(p), []);
+  // the original is kept before anything overwrites it
+  assert.equal(st.getItem(`${KEYS.preMigrationPrefix}12`), raw);
+});
+
+test('セーブ版13：水深図が空だった版12は bathyR4 を作らない。移行は元を変えない', () => {
+  const env = JSON.parse(v12Save(false));
+  const before = JSON.stringify(env.data);
+  const p = migrateProfile12to13(env.data);
+  assert.equal(p.bathyR4, undefined);
+  assert.equal(JSON.stringify(env.data), before, 'input not mutated');
+  assert.deepEqual(validateProfile(p), []);
+  // a save already at 13 is read as it is
+  const st = memoryStorage({ [KEYS.main]: v12Save(true) });
+  const first = loadSave(st).profile;
+  assert.equal(loadSave(memoryStorage({ [KEYS.main]: JSON.stringify({ format: 'ryoshi-game-save', schemaVersion: 13, app: 'M13', revision: 5, savedAt: 'x', checksum: hashString(JSON.stringify(first)), data: first }) })).migratedFrom, null);
+});
