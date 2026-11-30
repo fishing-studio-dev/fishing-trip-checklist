@@ -958,6 +958,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await press('Space');
     await waitFor((x) => x.voyage.operating, '泳がせ started');
     await ff(120);
+    // the operation panel is written at most 2.5 times a second: give it a moment to show the new state
+    await pg.waitForFunction(() => /活きアジ残り/.test(document.querySelector('#opPanel').textContent), null, { timeout: 3000 }).catch(() => {});
     const opO = await pg.textContent('#opPanel');
     const ajiLeft = await pg.evaluate(() => { const c = window.__ryoshi.app.voyage.hold.counts.aji; return c.s + c.m + c.l; });
     check('泳がせ: a live アジ from the hold goes on the hook (the hold count drops, shown in the panel)', ajiN > 0 && ajiLeft === ajiN - 1 && /泳がせ釣り/.test(opO) && /活きアジ残り/.test(opO), `アジ ${ajiN} → ${ajiLeft} | ${opO.slice(0, 70)}`);
