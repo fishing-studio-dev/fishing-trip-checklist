@@ -371,11 +371,11 @@ export function densityAt(world, x, y, z, poses, species = null) {
   const many = Array.isArray(species);
   let bottom = -1; // the depth here, asked once for all the reef schools
   for (let i = 0; i < world.schools.length; i++) {
+    if (poses && poses[i].stub) continue; // out of reach (see posesAt): the first thing asked, most schools stop here
     const s = world.schools[i];
     if (species && (many ? !species.includes(s.species) : s.species !== species)) continue;
     // the instruments (no species asked) never see アマダイ in their burrows
     if (!species && SPECIES[s.species].habit === 'burrow') continue;
-    if (poses && poses[i].stub) continue; // out of reach (see posesAt)
     const rc = reachOf(s);
     const lim = rc.R + 6 * s.sigmaH;
     const ex = x - rc.mx;
@@ -401,10 +401,10 @@ export function densityAt(world, x, y, z, poses, species = null) {
 export function echoDensityAt(world, x, y, z, poses) {
   let total = 0;
   for (let i = 0; i < world.schools.length; i++) {
+    if (poses && poses[i].stub) continue; // a school the caller already knows is out of reach
     const s = world.schools[i];
     const e = ECHO[s.species];
     if (e && e.kind === 'none') continue;
-    if (poses && poses[i].stub) continue; // a school the caller already knows is out of reach
     // far from this point: no density (a school never leaves its disc, and its spread is at most 2 x 3 sigma)
     const rc = reachOf(s);
     const lim = rc.R + 6 * s.sigmaH;
@@ -461,28 +461,85 @@ export function echoDensityFrom(cands, x, y, z, bottom = -1) {
  */
 export function posesAt(world, t = world.time, near = null) {
   if (!near) return world.schools.map((s) => schoolPose(s, t, world));
-  return world.schools.map((s, i) => {
-    // a school never leaves the disc around the middle of its day's path (its drift, its circling and its swing between the faces),
-    // so the far ones are told apart without working out where they are now
+  // a school never leaves the disc around the middle of its day's path (its drift, its circling and its swing between the faces),
+  // so the far ones are told apart without working out where they are now: a 1 km grid says which schools can be near at all
+  const idx = schoolIndex(world);
+  const out = idx.stubs.slice();
+  const stamp = ++idx.stamp;
+  const check = (i) => {
+    if (idx.mark[i] === stamp) return;
+    idx.mark[i] = stamp;
+    const s = world.schools[i];
     const rc = reachOf(s);
     const lim = near.r + 6 * s.sigmaH + 60 + rc.R;
     const dx = rc.mx - near.x;
     const dy = rc.my - near.y;
-    if (dx * dx + dy * dy > lim * lim) return rc.stub;
-    return cachedPose(world, s, t, i);
-  });
+    out[i] = dx * dx + dy * dy > lim * lim ? rc.stub : cachedPose(world, s, t, i, rc);
+  };
+  const rr = near.r + GRID_PAD;
+  const x0 = Math.floor((near.x - rr) / GRID_CELL);
+  const x1 = Math.floor((near.x + rr) / GRID_CELL);
+  const y0 = Math.floor((near.y - rr) / GRID_CELL);
+  const y1 = Math.floor((near.y + rr) / GRID_CELL);
+  for (let ix = x0; ix <= x1; ix++) {
+    for (let iy = y0; iy <= y1; iy++) {
+      const cell = idx.grid.get(ix * 100000 + iy);
+      if (cell) for (let k = 0; k < cell.length; k++) check(cell[k]);
+    }
+  }
+  for (let k = 0; k < idx.dynamic.length; k++) check(idx.dynamic[k]);
+  return out;
+}
+
+// The grid of the schools' reach discs: 1 km cells; a school is in every cell its disc (widened by 6 sigma + 60 m) touches, so
+// a query of radius r only needs the cells within r + GRID_PAD. The lit squid (集魚灯) follow the boat: they are always checked.
+const GRID_CELL = 1000;
+const GRID_PAD = 0;
+const SCHOOL_INDEX = new WeakMap();
+function schoolIndex(world) {
+  let idx = SCHOOL_INDEX.get(world);
+  const n = world.schools.length;
+  if (idx && idx.n === n) return idx;
+  idx = { n, grid: new Map(), stubs: new Array(n), dynamic: [], mark: new Float64Array(n), stamp: 0 };
+  for (let i = 0; i < n; i++) {
+    const s = world.schools[i];
+    const rc = reachOf(s);
+    idx.stubs[i] = rc.stub;
+    if (s.light) {
+      idx.dynamic.push(i);
+      continue;
+    }
+    const rad = rc.R + 6 * s.sigmaH + 60;
+    const x0 = Math.floor((rc.mx - rad) / GRID_CELL);
+    const x1 = Math.floor((rc.mx + rad) / GRID_CELL);
+    const y0 = Math.floor((rc.my - rad) / GRID_CELL);
+    const y1 = Math.floor((rc.my + rad) / GRID_CELL);
+    for (let ix = x0; ix <= x1; ix++) {
+      for (let iy = y0; iy <= y1; iy++) {
+        const key = ix * 100000 + iy;
+        const cell = idx.grid.get(key);
+        if (cell) cell.push(i);
+        else idx.grid.set(key, [i]);
+      }
+    }
+  }
+  SCHOOL_INDEX.set(world, idx);
+  return idx;
 }
 
 // A school's pose is a pure function of (school, time): the sounder, the side view, the sonar and the hooks all ask for the
 // same schools at the same step, so a pose is worked out once per step and handed out again.
 const POSE_CACHE = new WeakMap();
-function cachedPose(world, s, t, i) {
+// (A school that was moved within the step — the lit squid follow the boat — has a new reach disc: its cached pose is dropped.)
+function cachedPose(world, s, t, i, rc) {
   let c = POSE_CACHE.get(world);
   if (!c || c.t !== t || c.poses.length !== world.schools.length) {
-    c = { t, poses: new Array(world.schools.length).fill(null) };
+    c = { t, poses: new Array(world.schools.length).fill(null), rcs: new Array(world.schools.length).fill(null) };
     POSE_CACHE.set(world, c);
   }
-  return c.poses[i] || (c.poses[i] = schoolPose(s, t, world));
+  if (c.poses[i] && c.rcs[i] === rc) return c.poses[i];
+  c.rcs[i] = rc;
+  return (c.poses[i] = schoolPose(s, t, world));
 }
 
 // The disc a school stays in: the middle of its path (a to b), widened by half the path, its circling and its face swing.

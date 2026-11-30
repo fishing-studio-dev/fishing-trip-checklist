@@ -179,3 +179,64 @@ test('持ち時間：途中でやめても残りは持ち越され、続きを�
   assert.ok(calls > 100, `${calls} calls of 4 steps`);
   assert.equal(simHash(b), simHash(a), 'the same sea after the same game time');
 });
+
+// ---- 群れの空間索引（段1）：近くだけ姿勢を求める答えは、全部を調べたときと同じ ----
+import { normalizeSchool } from '../src/core/world.js';
+import { hashFloat } from '../src/core/rng.js';
+
+/** The old way, written out: every school's disc and the same test (no grid). */
+function posesAtBrute(w, t, near) {
+  return w.schools.map((s) => {
+    const mx = (s.a.x + s.b.x) / 2;
+    const my = (s.a.y + s.b.y) / 2;
+    const R = Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y) / 2 + (s.orbitR || 0) + (s.holdTo ? s.holdTo.face : 0) + 1;
+    const lim = near.r + 6 * s.sigmaH + 60 + R;
+    const far = (mx - near.x) ** 2 + (my - near.y) ** 2 > lim * lim;
+    return far ? null : schoolPose(s, t, w);
+  });
+}
+
+test('空間索引：posesAt の「遠い・近い」の判定と近い群れの姿勢が、全部を調べたときと一致する', () => {
+  let checked = 0;
+  let near = 0;
+  for (const day of [20, 38, 52]) {
+    const w = createWorld(77, day, 8 * 3600);
+    for (const t of [6 * 3600, 10 * 3600, 15 * 3600]) {
+      for (let q = 0; q < 20; q++) {
+        const x = -9500 + hashFloat(day, q, 1, 901) * 22000;
+        const y = 500 + hashFloat(day, q, 2, 901) * 35000;
+        for (const r of [40, 120, 300, 640, 1000]) {
+          const got = posesAt(w, t, { x, y, r });
+          const want = posesAtBrute(w, t, { x, y, r });
+          assert.equal(got.length, want.length);
+          for (let i = 0; i < got.length; i++) {
+            assert.equal(!!got[i].stub, want[i] == null, `day ${day} t ${t} (${x | 0},${y | 0}) r ${r} school ${w.schools[i].id}`);
+            if (want[i]) {
+              assert.deepEqual(got[i], want[i]);
+              near++;
+            }
+            checked++;
+          }
+        }
+      }
+    }
+  }
+  assert.ok(checked > 100000 && near > 200, `${checked} checked, ${near} near`);
+});
+
+test('空間索引：集魚灯のイカ（毎ステップ動く群れ）や、あとから増えた群れも、近ければ姿勢が求まる', () => {
+  const w = createWorld(77, 41, 20 * 3600);
+  posesAt(w, w.time, { x: 2000, y: 2100, r: 100 }); // the index is built with the schools the world has now
+  const lit = normalizeSchool({ id: 'LIT', species: 'kensaki', a: { x: -3000, y: 9000 }, counts: { s: 0, m: 300, l: 0 }, sigmaH: 20, sigmaZ: 3, light: true, orbitR: 0 });
+  w.schools.push(lit);
+  for (const [x, y] of [[-3000, 9000], [2500, 2500], [7000, 20000]]) {
+    lit.a = lit.b = { x, y }; // the lit squid follow the boat
+    const near = { x, y, r: 80 };
+    const got = posesAt(w, w.time, near);
+    const i = w.schools.length - 1;
+    assert.ok(!got[i].stub, `the lit school at (${x},${y}) is near`);
+    assert.deepEqual(got[i], schoolPose(lit, w.time, w));
+    const away = posesAt(w, w.time, { x: x + 5000, y, r: 80 });
+    assert.ok(away[i].stub, 'and far from a point 5 km away');
+  }
+});
