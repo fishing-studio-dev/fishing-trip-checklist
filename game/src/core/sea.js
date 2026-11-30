@@ -180,22 +180,43 @@ export function coastY(x) {
   return 150 + 45 * Math.sin(x / 520 + 0.7) + 22 * Math.sin(x / 190 + 1.3) - bay + capes;
 }
 
-/** Distance from the island's shore (negative inside it). */
-function islandDist(x, y) {
-  const f = FEATURES.shima;
-  const a = Math.atan2(y - f.y, x - f.x);
-  return Math.hypot(x - f.x, y - f.y) - f.r * (1 + 0.12 * Math.sin(3 * a + 0.8) + 0.06 * Math.sin(7 * a));
+// ---- 第5期: the islands (all the land in the sea but the south shore): ellipses with a wavy shore.
+// 西の島の列 (五島), 東の大島 (壱岐), and the two islands of the first rounds.
+export const ISLANDS = [
+  { id: 'shima', name: '北の島', x: 1800, y: 14500, rx: 550, ry: 550, axisDeg: 0, p: 0.8 },
+  { id: 'ooshima', name: '沖の大島', x: -5000, y: 30000, rx: 1200, ry: 1200, axisDeg: 0, p: 1.9 },
+  { id: 'gotoS', name: '西の大島', x: -8400, y: 8800, rx: 2200, ry: 3600, axisDeg: 15, p: 0.3 },
+  { id: 'gotoM', name: '中の島', x: -7200, y: 15900, rx: 1300, ry: 2200, axisDeg: 25, p: 1.7 },
+  { id: 'gotoN', name: '北の小島', x: -6200, y: 21700, rx: 650, ry: 950, axisDeg: -10, p: 2.9 },
+  { id: 'iki', name: '東の大島', x: 10400, y: 16200, rx: 2500, ry: 3200, axisDeg: -15, p: 4.1 },
+];
+/** Distance (m) from one island's shore (negative inside it). */
+export function islandDistOf(x, y, f) {
+  const a = (f.axisDeg * Math.PI) / 180;
+  const dx = x - f.x;
+  const dy = y - f.y;
+  if (Math.abs(dx) > 1.5 * Math.max(f.rx, f.ry) + 3500 || Math.abs(dy) > 1.5 * Math.max(f.rx, f.ry) + 3500) return 1e5; // far: skip the trigonometry
+  const u = dx * Math.cos(a) - dy * Math.sin(a);
+  const v = dx * Math.sin(a) + dy * Math.cos(a);
+  const r = Math.hypot(u / f.rx, v / f.ry);
+  const ang = Math.atan2(v / f.ry, u / f.rx);
+  const wav = 1 + 0.1 * Math.sin(3 * ang + f.p) + 0.06 * Math.sin(7 * ang + 2 * f.p) + 0.03 * Math.sin(13 * ang + f.p);
+  return (r - wav) * Math.min(f.rx, f.ry);
 }
-
-/** Distance from 沖の大島's shore (negative inside it). */
-function bigIslandDist(x, y) {
-  const f = FEATURES.ooshima;
-  const a = Math.atan2(y - f.y, x - f.x);
-  return Math.hypot(x - f.x, y - f.y) - f.r * (1 + 0.12 * Math.sin(3 * a + 1.9) + 0.06 * Math.sin(7 * a + 0.4));
+/** Distance (m) from the nearest island's shore (negative inside it). */
+export function islandDistAll(x, y) {
+  let b = 1e5;
+  for (const f of ISLANDS) {
+    const dd = islandDistOf(x, y, f);
+    if (dd < b) b = dd;
+  }
+  return b;
 }
+const island = (id) => ISLANDS.find((f) => f.id === id);
+const SETO = { oseto: { x: -7900, y: 12600, r: 1300 }, kitaseto: { x: -6700, y: 19000, r: 1200 } }; // 大瀬戸・北瀬戸: the channels between the islands
 
 export function isLand(x, y) {
-  return y < coastY(x) || islandDist(x, y) < 0 || bigIslandDist(x, y) < 0;
+  return y < coastY(x) || islandDistAll(x, y) < 0;
 }
 
 export function inBounds(x, y) {
@@ -223,54 +244,220 @@ export function depthAt(x, y) {
   return Math.max(1.5, d);
 }
 
-/** Water depth (m, positive) of the large-scale seabed (the printed chart). Land returns 0. */
-export function baseDepthAt(x, y) {
+// ---- 第5期: a seabed with relief ---------------------------------------------
+// Noise: value noise from a fixed table (the map is the same for everyone), pure in (x, y).
+const NOISE = new Float32Array(256 * 256);
+for (let i = 0; i < NOISE.length; i++) NOISE[i] = hashFloat(5101, i, 77);
+function vnoise(x, y, seed) {
+  const xs = x + seed * 37.17;
+  const ys = y + seed * 19.31;
+  const i = Math.floor(xs);
+  const j = Math.floor(ys);
+  const fx = xs - i;
+  const fy = ys - j;
+  const u = fx * fx * (3 - 2 * fx);
+  const v = fy * fy * (3 - 2 * fy);
+  const i0 = i & 255;
+  const j0 = j & 255;
+  const i1 = (i + 1) & 255;
+  const j1 = (j + 1) & 255;
+  const a = NOISE[j0 * 256 + i0];
+  const b = NOISE[j0 * 256 + i1];
+  const c = NOISE[j1 * 256 + i0];
+  const d = NOISE[j1 * 256 + i1];
+  const ab = a + (b - a) * u;
+  return ab + (c + (d - c) * u - ab) * v; // 0..1
+}
+/** Smooth noise, -1..1. */
+function fbm(x, y, seed, oct) {
+  let a = 0;
+  let amp = 1;
+  let n = 0;
+  let f = 1;
+  for (let k = 0; k < oct; k++) {
+    a += amp * (vnoise(x * f, y * f, seed + k) * 2 - 1);
+    n += amp;
+    amp *= 0.5;
+    f *= 2.03;
+  }
+  return a / n;
+}
+/** Ridged noise, 0..1 (sharp crests near 1): rocky ridges and gullies. */
+function ridged(x, y, seed, oct) {
+  let a = 0;
+  let amp = 1;
+  let n = 0;
+  let f = 1;
+  for (let k = 0; k < oct; k++) {
+    const r = 1 - Math.abs(vnoise(x * f, y * f, seed + k) * 2 - 1);
+    a += amp * r * r;
+    n += amp;
+    amp *= 0.5;
+    f *= 2.1;
+  }
+  return a / n;
+}
+
+// 灘の谷 (after 五島海底谷): a winding valley, flat-floored, from the north-east edge down to the west island chain
+const VALLEY = [[12800, 36000], [10200, 30600], [9000, 26000], [7600, 24300], [4600, 23300], [1200, 20600], [-1400, 16800], [-3600, 14600], [-5300, 13300]];
+function distPoly(x, y, P) {
+  let best = 1e9;
+  for (let k = 0; k + 1 < P.length; k++) {
+    const [ax, ay] = P[k];
+    const [bx, by] = P[k + 1];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+    const dd = Math.hypot(x - ax - t * dx, y - ay - t * dy);
+    if (dd < best) best = dd;
+  }
+  return best;
+}
+// 堆・曽根: elongated, flat-topped banks (名前は架空)
+export const BANKS = [
+  { id: 'dai1', name: '一の堆', x: -3000, y: 23500, rx: 1300, ry: 700, axisDeg: 35, h: 58 },
+  { id: 'dai2', name: '二の堆', x: 6200, y: 31800, rx: 1500, ry: 800, axisDeg: -20, h: 64 },
+  { id: 'dai3', name: '三の堆', x: -1200, y: 33800, rx: 900, ry: 600, axisDeg: 60, h: 52 },
+  { id: 'nishiTai', name: '西の堆', x: -9000, y: 34000, rx: 1200, ry: 900, axisDeg: 10, h: 80 },
+  { id: 'nadaSone', name: '灘の曽根', x: 4200, y: 6600, rx: 700, ry: 450, axisDeg: 45, h: 38 },
+  { id: 'setoSone', name: '瀬戸の曽根', x: -5600, y: 12400, rx: 600, ry: 380, axisDeg: -30, h: 34 },
+  { id: 'ikiNishi', name: '大島西の曽根', x: 5600, y: 18800, rx: 800, ry: 500, axisDeg: 20, h: 22 },
+  { id: 'kitaSone', name: '北東の曽根', x: 12200, y: 29000, rx: 900, ry: 600, axisDeg: -40, h: 70 },
+];
+function bankRelief(x, y, b) {
+  const dx = x - b.x;
+  const dy = y - b.y;
+  if (Math.abs(dx) > 3 * Math.max(b.rx, b.ry) || Math.abs(dy) > 3 * Math.max(b.rx, b.ry)) return 0;
+  const a = (b.axisDeg * Math.PI) / 180;
+  const u = (dx * Math.cos(a) - dy * Math.sin(a)) / b.rx;
+  const v = (dx * Math.sin(a) + dy * Math.cos(a)) / b.ry;
+  const q = u * u + v * v;
+  return q > 6 ? 0 : b.h * Math.exp(-q * q * 0.8);
+}
+
+/**
+ * The seabed at the scale of the chart: { d: depth (m), rock: 0..1 how rocky }. Land gives d 2, rock 0.
+ * The grounds of the first rounds are kept where they were; what is new is the west island chain, the east
+ * island's plateau, the valley, the edge of the shelf, the banks and three scales of relief.
+ */
+function macroDepthAt(x, y) {
   const s = y - coastY(x);
-  if (s <= 0) return 0;
-  // deepening offshore, levelling off at about 100 m far out (玄界灘)
+  const id = islandDistAll(x, y);
+  if (s <= 0 || id <= 0) return { d: 2, rock: 0 };
+  // the shelf, deepening offshore (玄界灘)
   let d = 3 + 22 * (1 - Math.exp(-s / 700)) + 0.012 * Math.min(s, 5000) + 32 * (1 - Math.exp(-Math.max(0, s - 5000) / 5000)) + 20 * (1 - Math.exp(-Math.max(0, s - 18000) / 8000));
-  // 北の瀬: reef rising to ~16 m, with a rough top
-  const reef = gauss2(x, y, FEATURES.kitaNoSe);
-  d -= FEATURES.kitaNoSe.h * reef * (1 + 0.08 * Math.sin(x / 23) * Math.sin(y / 31));
-  // 西の根: rocky patch
+  // the named grounds of the first rounds
+  d -= FEATURES.kitaNoSe.h * gauss2(x, y, FEATURES.kitaNoSe) * (1 + 0.08 * Math.sin(x / 23) * Math.sin(y / 31));
   d -= FEATURES.nishiNoNe.h * gauss2(x, y, FEATURES.nishiNoNe);
-  // 東の駆け上がり: drop-off east of x≈2450 north of y≈900
-  // (第4期: the step fades out beyond the old sea's north edge instead of running 36 km as a wall)
-  d += 12 * smoothstep(2380, 2560, x) * smoothstep(800, 1100, y) * (1 - smoothstep(18000, 21000, y));
-  // 沖の深み
+  d += 12 * smoothstep(2380, 2560, x) * smoothstep(800, 1100, y) * (1 - smoothstep(3800, 5200, y)); // 東の駆け上がり (第5期: no longer a wall to the north edge)
   d -= FEATURES.okiDeep.h * gauss2(x, y, FEATURES.okiDeep);
-  // 沖の瀬: far reef with a rough top
   d -= FEATURES.okiNoSe.h * gauss2(x, y, FEATURES.okiNoSe) * (1 + 0.06 * Math.sin(x / 19) * Math.sin(y / 27));
-  // the wider sea: 西の大瀬, 東の曽根, 島の瀬, 沖の深場 and the shoaling round the island
   d -= FEATURES.ooSe.h * gauss2(x, y, FEATURES.ooSe) * (1 + 0.07 * Math.sin(x / 21) * Math.sin(y / 29));
   d -= FEATURES.higashiSone.h * gauss2(x, y, FEATURES.higashiSone);
   d -= FEATURES.shimaSe.h * gauss2(x, y, FEATURES.shimaSe) * (1 + 0.06 * Math.sin(x / 17) * Math.sin(y / 23));
   d -= FEATURES.fukaba.h * gauss2(x, y, FEATURES.fukaba);
-  // 第4期: 七つ曽根 (ridge and seven peaks), 北の端の瀬, 北東の深場
-  // (the far grounds are skipped in the near sea: their terms are far below a millimetre there)
   if (y > 10000) {
     const hf = FEATURES.hokutoFuka;
     d -= hf.h * Math.exp(-(((x - hf.x) / hf.rx) ** 2) - ((y - hf.y) / hf.ry) ** 2);
   }
+  let named = 0; // how much of a named reef's top this is (for the rock)
   if (y > 19000) {
     const nn = nanatsuAt(x, y);
     d -= nn.relief * (1 + 0.08 * Math.sin(x / 19) * Math.sin(y / 23));
     d -= FEATURES.hokutanSe.h * gauss2(x, y, FEATURES.hokutanSe) * (1 + 0.06 * Math.sin(x / 17) * Math.sin(y / 23));
+    named = Math.max(named, nn.relief > 25 ? 1 : 0, gauss2(x, y, FEATURES.hokutanSe) > 0.3 ? 1 : 0);
   }
-  const isl = islandDist(x, y);
-  if (isl < 2200) d = Math.min(d, 2 + Math.max(0, isl) * 0.045);
-  if (y > 24000) {
-    const bisl = bigIslandDist(x, y);
-    if (bisl < 2500) d = Math.min(d, 2 + Math.max(0, bisl) * 0.04);
+  for (const f of [FEATURES.kitaNoSe, FEATURES.okiNoSe, FEATURES.ooSe, FEATURES.shimaSe]) if (gauss2(x, y, f) > 0.3) named = 1;
+  if (gauss2(x, y, FEATURES.nishiNoNe) > 0.3 || gauss2(x, y, FEATURES.higashiSone) > 0.3) named = 1;
+  // 第5期: the shelf falls away west of the island chain (五島西沖), the valley (灘の谷), the banks
+  d += 70 * smoothstep(-9000, -10500, x) * smoothstep(2500, 6000, y);
+  const dv = distPoly(x, y, VALLEY);
+  d += 58 * smoothstep(1500, 450, dv + 250 * fbm(x / 2500, y / 2500, 71, 2));
+  let bankTop = 0;
+  for (const b of BANKS) {
+    const r = bankRelief(x, y, b);
+    d -= r;
+    bankTop = Math.max(bankTop, r / b.h);
   }
-  // fine roughness
-  d += 0.5 * Math.sin(x / 37) * Math.sin(y / 53);
-  return Math.max(1.5, d);
+  // the plateau round the east island (壱岐のまわりの浅い台地), its edge wavy
+  const ikiD = Math.hypot((x - 10400) / 1.15, y - 16200) * (1 + 0.22 * fbm(x / 3500, y / 3500, 61, 2));
+  if (ikiD < 9500) {
+    const cap = 30 + 30 * smoothstep(3000, 7800, ikiD);
+    if (d > cap) d = cap + (d - cap) * smoothstep(6500, 9500, ikiD);
+  }
+  // how rocky: the plateau, round the islands, the banks, the reefs off the west island's south point, the named reefs
+  const near = smoothstep(3200, 400, id);
+  const rock = Math.min(1, Math.max(smoothstep(8000, 4000, ikiD), near, smoothstep(1700, 300, distPoly(x, y, [[-9200, 3000], [-6400, 3200]])), smoothstep(0.3, 0.8, bankTop), named));
+  const off = smoothstep(1200, 4500, s); // calm near the port's shore
+  const first = x > -600 && x < 3600 && y < 4800 ? 0.35 : 1; // the first sea keeps most of its shape
+  // relief: broad swells, rocky ridges and gullies
+  d += 11 * fbm(x / 6500, y / 6500, 11, 3) * off * first;
+  d -= (2.5 + 11 * rock) * (ridged(x / 800, y / 800, 21, 3) - 0.35) * off * first;
+  // island shores: a shelf of uneven width, with reefs running out from the points (瀬の張り出し)
+  if (id < 3200) {
+    const slope = 0.022 + 0.03 * vnoise(x / 1400, y / 1400, 51);
+    const shelf = 2 + id * slope;
+    if (d > shelf) d = shelf + (d - shelf) * smoothstep(1800, 3200, id);
+    d -= 9 * near * ridged(x / 420, y / 420, 81, 2);
+  }
+  // the deepest water is soft-capped at 200 m (the valley meeting the old trench would otherwise reach 250 m)
+  if (d > 175) d = 175 + 25 * (1 - Math.exp(-(d - 175) / 25));
+  return { d: Math.max(1.5, d), rock };
+}
+
+// The seabed is worked out once per 1 km tile (every 50 m) and kept; between the points it is a straight line.
+const TILE_M = 1000;
+const TILE_STEP = 50;
+const TILE_N = TILE_M / TILE_STEP + 1;
+const MACRO_TILES = new Map();
+function macroTile(ti, tj) {
+  const key = ti * 4096 + tj;
+  let t = MACRO_TILES.get(key);
+  if (!t) {
+    t = { d: new Float32Array(TILE_N * TILE_N), rock: new Float32Array(TILE_N * TILE_N) };
+    for (let j = 0; j < TILE_N; j++) {
+      for (let i = 0; i < TILE_N; i++) {
+        const m = macroDepthAt(ti * TILE_M + i * TILE_STEP, tj * TILE_M + j * TILE_STEP);
+        t.d[j * TILE_N + i] = m.d;
+        t.rock[j * TILE_N + i] = m.rock;
+      }
+    }
+    MACRO_TILES.set(key, t);
+  }
+  return t;
+}
+const MACRO_OUT = { d: 0, rock: 0 };
+function macroAt(x, y) {
+  const ti = Math.floor(x / TILE_M);
+  const tj = Math.floor(y / TILE_M);
+  const t = macroTile(ti, tj);
+  const fx = (x - ti * TILE_M) / TILE_STEP;
+  const fy = (y - tj * TILE_M) / TILE_STEP;
+  const i = Math.min(TILE_N - 2, Math.floor(fx));
+  const j = Math.min(TILE_N - 2, Math.floor(fy));
+  const u = fx - i;
+  const v = fy - j;
+  const k = j * TILE_N + i;
+  const lerp = (a) => (a[k] * (1 - u) + a[k + 1] * u) * (1 - v) + (a[k + TILE_N] * (1 - u) + a[k + TILE_N + 1] * u) * v;
+  MACRO_OUT.d = lerp(t.d);
+  MACRO_OUT.rock = lerp(t.rock);
+  return MACRO_OUT;
+}
+
+/** Water depth (m, positive) of the large-scale seabed (the printed chart). Land returns 0. */
+export function baseDepthAt(x, y) {
+  if (isLand(x, y)) return 0;
+  const m = macroAt(x, y);
+  const s = y - coastY(x);
+  const off = smoothstep(1200, 4500, s);
+  // fine texture: a small ripple everywhere, sand waves across the stream (NE) on the flats
+  const sand = 0.9 * (1 - m.rock) * Math.sin((x * 0.766 - y * 0.643) / 55 + 3 * fbm(x / 700, y / 700, 31, 2)) * off;
+  return Math.max(1.5, m.d + 0.5 * Math.sin(x / 37) * Math.sin(y / 53) + sand);
 }
 
 /** Bottom type used for sounder echo thickness (visual cue only). */
 export function bottomIsRocky(x, y) {
-  return gauss2(x, y, FEATURES.kitaNoSe) > 0.25 || gauss2(x, y, FEATURES.nishiNoNe) > 0.3 || gauss2(x, y, FEATURES.okiNoSe) > 0.3 || gauss2(x, y, FEATURES.ooSe) > 0.3 || gauss2(x, y, FEATURES.higashiSone) > 0.3 || gauss2(x, y, FEATURES.shimaSe) > 0.3 || islandDist(x, y) < 250 || (y > 19000 && (bigIslandDist(x, y) < 300 || nanatsuAt(x, y).relief > 25 || gauss2(x, y, FEATURES.hokutanSe) > 0.3)) || !!structureAt(x, y);
+  return macroAt(x, y).rock > 0.5 || !!structureAt(x, y);
 }
 
 export function areaNameAt(x, y) {
@@ -280,19 +467,30 @@ export function areaNameAt(x, y) {
   // 第4期: the far grounds
   const nn = nanatsuAt(x, y);
   if (Math.abs(nn.u) < 5600 && Math.abs(nn.v) < 2600) return '七つ曽根';
-  if (bigIslandDist(x, y) < 2000) return '沖の大島';
+  // 第5期: the channels, the islands and the banks
+  if (Math.hypot(x - SETO.oseto.x, y - SETO.oseto.y) < SETO.oseto.r) return '大瀬戸';
+  if (Math.hypot(x - SETO.kitaseto.x, y - SETO.kitaseto.y) < SETO.kitaseto.r) return '北瀬戸';
+  for (const b of BANKS) if (Math.hypot(x - b.x, y - b.y) < 1.6 * b.rx) return b.name;
+  if (islandDistOf(x, y, island('ooshima')) < 2000) return '沖の大島';
+  if (Math.hypot(x - FEATURES.nanseiAsase.x, y - FEATURES.nanseiAsase.y) < 2200) return '南西の浅瀬';
+  if (islandDistOf(x, y, island('gotoS')) < 2500) return '西の大島';
+  if (islandDistOf(x, y, island('gotoM')) < 1800) return '中の島';
+  if (islandDistOf(x, y, island('gotoN')) < 1500) return '北の小島';
   if (Math.hypot(x - FEATURES.hokutanSe.x, y - FEATURES.hokutanSe.y) < 1200) return '北の端の瀬';
   const hf = FEATURES.hokutoFuka;
   if (((x - hf.x) / 2600) ** 2 + ((y - hf.y) / 6000) ** 2 < 1) return '北東の深場';
   if (Math.hypot(x - FEATURES.nanseiAsase.x, y - FEATURES.nanseiAsase.y) < 2200) return '南西の浅瀬';
+  if (islandDistOf(x, y, island('iki')) < 3200) return '東の大島';
+  if (distPoly(x, y, VALLEY) < 1200) return '灘の谷';
   if (Math.hypot(x - FEATURES.higashiGyosho.x, y - FEATURES.higashiGyosho.y) < 1500) return '東の漁礁群';
   if (Math.hypot(x - FEATURES.chuoGyosho.x, y - FEATURES.chuoGyosho.y) < 1200) return '中央の漁礁群';
   if (Math.hypot(x - FEATURES.okiNoSe.x, y - FEATURES.okiNoSe.y) < 520) return '沖の瀬';
   if (Math.hypot(x - FEATURES.shimaSe.x, y - FEATURES.shimaSe.y) < 560) return '島の瀬';
-  if (islandDist(x, y) < 1300) return '北の島';
+  if (islandDistOf(x, y, island('shima')) < 1300) return '北の島';
   if (Math.hypot(x - FEATURES.ooSe.x, y - FEATURES.ooSe.y) < 750) return '西の大瀬';
   if (Math.hypot(x - FEATURES.higashiSone.x, y - FEATURES.higashiSone.y) < 600) return '東の曽根';
   if (Math.hypot(x - FEATURES.fukaba.x, y - FEATURES.fukaba.y) < 2300) return '沖の深場';
+  if (x < -9000 && y > 6000) return '西沖';
   if (y > 3200) return '沖合';
   if (Math.hypot(x - FEATURES.kitaNoSe.x, y - FEATURES.kitaNoSe.y) < 420) return '北の瀬';
   if (Math.hypot(x - FEATURES.nishiNoNe.x, y - FEATURES.nishiNoNe.y) < 280) return '西の根';
@@ -323,6 +521,16 @@ export const CHART_LABELS = [
   { name: '南西の浅瀬', x: -7500, y: 3000 },
   { name: '東の漁礁群', x: 9000, y: 5000 },
   { name: '中央の漁礁群', x: 0, y: 11000 },
+  // 第5期
+  { name: '大瀬戸', x: -7900, y: 12600 },
+  { name: '北瀬戸', x: -6700, y: 19000 },
+  { name: '西の大島', x: -8400, y: 8800 },
+  { name: '中の島', x: -7200, y: 15900 },
+  { name: '北の小島', x: -6200, y: 21700 },
+  { name: '東の大島', x: 10400, y: 16200 },
+  { name: '灘の谷', x: 1200, y: 20600 },
+  { name: '西沖', x: -9800, y: 24000 },
+  ...BANKS.map((b) => ({ name: b.name, x: b.x, y: b.y })),
 ];
 
 // ---------------------------------------------------------------------------

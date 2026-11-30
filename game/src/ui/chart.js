@@ -95,17 +95,22 @@ export function buildStaticMap() {
   c.width = w;
   c.height = h;
   const ctx = c.getContext('2d');
-  const img = ctx.createImageData(w, h);
-  const depths = new Float32Array(w * h);
-  for (let j = 0; j < h; j++) {
-    for (let i = 0; i < w; i++) {
-      const x = AREA.X0 + (i + 0.5) * RES;
-      const y = AREA.H - (j + 0.5) * RES;
-      depths[j * w + i] = isLand(x, y) ? -1 : baseDepthAt(x, y); // the printed chart: small structures are not on it
+  ctx.fillStyle = '#0a244e';
+  ctx.fillRect(0, 0, w, h);
+  // the seabed is worked out tile by tile on first use (about a second): paint it after the page has started
+  setTimeout(() => {
+    const img = ctx.createImageData(w, h);
+    const depths = new Float32Array(w * h);
+    for (let j = 0; j < h; j++) {
+      for (let i = 0; i < w; i++) {
+        const x = AREA.X0 + (i + 0.5) * RES;
+        const y = AREA.H - (j + 0.5) * RES;
+        depths[j * w + i] = isLand(x, y) ? -1 : baseDepthAt(x, y); // the printed chart: small structures are not on it
+      }
     }
-  }
-  paintStatic(depths, w, h, img);
-  ctx.putImageData(img, 0, 0);
+    paintStatic(depths, w, h, img);
+    ctx.putImageData(img, 0, 0);
+  }, 30);
   return c;
 }
 

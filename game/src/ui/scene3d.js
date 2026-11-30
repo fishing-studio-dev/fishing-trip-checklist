@@ -1,7 +1,7 @@
 // three.js view of the sea and the boat. Purely a view: it reads simulation
 // state and never changes it (camera / view switches can't re-roll fish).
 import * as THREE from 'three';
-import { coastY, FEATURES } from '../core/sea.js';
+import { coastY, ISLANDS } from '../core/sea.js';
 import { PORT } from '../core/data.js';
 
 const SEA_SIZE = 1600;
@@ -514,14 +514,21 @@ function buildLand() {
   shape.lineTo(15000, -3000);
   shape.closePath();
   const geo = new THREE.ExtrudeGeometry(shape, { depth: 6, bevelEnabled: false, steps: 1 });
-  // 北の島 and 沖の大島 (the wider sea): low green islands with a hill (same outlines as sea.js)
-  const addIsland = (f, ph1, ph2, hill) => {
+  // the islands (sea.js ISLANDS): low green land with a hill, the same outline as the sea's shore
+  const addIsland = (f, hill) => {
     const isl = new THREE.Shape();
-    for (let k = 0; k <= 72; k++) {
-      const a = (k / 72) * Math.PI * 2;
-      const r = f.r * (1 + 0.12 * Math.sin(3 * a + ph1) + 0.06 * Math.sin(7 * a + ph2));
-      const px = f.x + Math.cos(a) * r;
-      const py = f.y + Math.sin(a) * r;
+    const ca = Math.cos((f.axisDeg * Math.PI) / 180);
+    const sa = Math.sin((f.axisDeg * Math.PI) / 180);
+    for (let k = 0; k <= 96; k++) {
+      const a = (k / 96) * Math.PI * 2;
+      const wav = 1 + 0.1 * Math.sin(3 * a + f.p) + 0.06 * Math.sin(7 * a + 2 * f.p) + 0.03 * Math.sin(13 * a + f.p);
+      const sc = Math.min(f.rx, f.ry);
+      // islandDistOf's shore: the ellipse radius where (r - wav) * min(rx, ry) = 0, in the island's own axes
+      const u = Math.cos(a) * f.rx * wav;
+      const v = Math.sin(a) * f.ry * wav;
+      void sc;
+      const px = f.x + u * ca + v * sa;
+      const py = f.y - u * sa + v * ca;
       if (k === 0) isl.moveTo(px, py);
       else isl.lineTo(px, py);
     }
@@ -530,12 +537,13 @@ function buildLand() {
     const island = new THREE.Mesh(islGeo, new THREE.MeshStandardMaterial({ color: 0x6d8a58, roughness: 0.95, flatShading: true }));
     island.position.y = -1;
     group.add(island);
-    const peak = new THREE.Mesh(new THREE.ConeGeometry(f.r * 0.7, hill, 8), new THREE.MeshStandardMaterial({ color: 0x4f6e45, roughness: 1, flatShading: true }));
+    const peak = new THREE.Mesh(new THREE.ConeGeometry(Math.min(f.rx, f.ry) * 0.7, hill, 8), new THREE.MeshStandardMaterial({ color: 0x4f6e45, roughness: 1, flatShading: true }));
+    peak.scale.set(f.rx / Math.min(f.rx, f.ry), 1, f.ry / Math.min(f.rx, f.ry));
+    peak.rotation.y = (f.axisDeg * Math.PI) / 180;
     peak.position.set(f.x, hill / 2 - 2, -f.y);
     group.add(peak);
   };
-  addIsland(FEATURES.shima, 0.8, 0, 160);
-  addIsland(FEATURES.ooshima, 1.9, 0.4, 200);
+  for (const f of ISLANDS) addIsland(f, f.rx >= 2000 ? 260 : f.rx >= 1000 ? 200 : 160);
   geo.rotateX(-Math.PI / 2);
   const land = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x6d8a58, roughness: 0.95, flatShading: true }));
   land.position.y = -1;

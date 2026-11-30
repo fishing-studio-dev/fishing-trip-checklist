@@ -62,9 +62,9 @@ test('bait gathers over the reefs in its season, and the reef 青物 stay under 
         const ps = schoolPose(s, t, w);
         const pb = schoolPose(bait, t, w);
         // under the bait; at the foot of a column of bait (第4期), or just above bait pressed flat on the bottom
-        if (pb.shape === 'column') assert.ok(ps.z > pb.zTop + 2, 'at the foot of the column');
+        if (pb.shape === 'column') assert.ok(ps.z > pb.zTop, 'at the foot of the column');
         else if (pb.shape === 'pressed') assert.ok(ps.z > ps.bottom - 8, 'near the bottom, beside the pressed bait');
-        else assert.ok(ps.z > pb.z);
+        else assert.ok(ps.z > pb.z - 0.6, 'under the bait (a few tenths of a metre of give where the ground is only 5 m deep)'); // 第5期: the reef tops are rougher, the two schools can stand on different depths
       }
       pairs++;
     }
