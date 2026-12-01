@@ -620,19 +620,25 @@ export function cycleSonarRange(v) {
  * column (the boat has moved on since). The depths are what the instruments
  * showed — the bottom there, and the echo depth when the player picked one.
  */
-export function addMarkAt(v, x, y, kind = 'manual', { echo = null, bottom = null } = {}) {
+export function addMarkAt(v, x, y, kind = 'manual', { echo = null, bottom = null, name = '', memo = '', cat = 'other', keep = 'today' } = {}) {
   const o = v.obs;
-  const m = newVoyageMark(o, MARK_KINDS[kind] ? kind : 'manual', x, y, v.world.time, { echo, bottom });
+  const m = newVoyageMark(o, MARK_KINDS[kind] ? kind : 'manual', x, y, v.world.time, { echo, bottom, name, memo, cat, keep });
   pushVoyageMark(o, m);
   say(v, `${(MARK_KINDS[m.kind] || MARK_KINDS.manual).label}の位置に印を付けました。`);
   return m;
 }
 
+/** The spot of M (a mark where the boat is now) and what the sounder shows under it — the mark itself is made when the player saves it. */
+export function boatSpot(v) {
+  const col = v.obs.cols[v.obs.cols.length - 1];
+  return { x: v.boat.x, y: v.boat.y, echo: col ? col.fishDepth : null, bottom: col ? col.bottom : null };
+}
+
 /** M: a mark where the boat is now, with what the sounder shows under it. */
-export function addManualMark(v) {
+export function addManualMark(v, opts = {}) {
   const o = v.obs;
   const col = o.cols[o.cols.length - 1];
-  const m = newVoyageMark(o, 'manual', v.boat.x, v.boat.y, v.world.time, { echo: col ? col.fishDepth : null, bottom: col ? col.bottom : null });
+  const m = newVoyageMark(o, 'manual', v.boat.x, v.boat.y, v.world.time, { echo: col ? col.fishDepth : null, bottom: col ? col.bottom : null, ...opts });
   pushVoyageMark(o, m);
   say(v, '現在地に印を付けました。');
   return m;

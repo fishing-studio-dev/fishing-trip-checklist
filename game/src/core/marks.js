@@ -1,5 +1,6 @@
-// The player's own marks (印). Marks are made at sea from the boat's position,
-// a sounder echo, a side-view echo or a sonar echo; they are kept across days
+// The player's own marks (印). Marks are made at sea from the boat's position, a
+// sonar echo or a press on the chart, each only after the player saves it in the
+// window that asks for a name and whether the mark is for today only; they are kept across days
 // (profile.marks) with a name and a memo the player writes. Marks only hold
 // what the player saw (position, time, depths read from the instruments) —
 // never what fish are there now.
@@ -10,6 +11,7 @@ export const MARK_KINDS = {
   sounder: { label: '魚探の反応', short: '魚探' },
   side: { label: 'サイドビューの反応', short: '左右' },
   sonar: { label: 'ソナーの反応', short: 'ソナー' },
+  chart: { label: '海図の印', short: '印' },
 };
 export const MARK_LIMITS = { name: 16, memo: 60, saved: 300, voyage: 80, auto: 40 };
 // 印の種類（第3期後半）: what the player says the place is — chosen when the mark is made
@@ -42,7 +44,7 @@ export function pushVoyageMark(obs, m) {
 }
 
 /** A new voyage mark record at (x, y). */
-export function newVoyageMark(obs, kind, x, y, t, { echo = null, bottom = null } = {}) {
+export function newVoyageMark(obs, kind, x, y, t, { echo = null, bottom = null, name = '', memo = '', cat = 'other', keep = 'today' } = {}) {
   return {
     id: obs.markSeq++,
     kind,
@@ -51,8 +53,10 @@ export function newVoyageMark(obs, kind, x, y, t, { echo = null, bottom = null }
     t,
     depth: echo != null ? Math.round(echo * 10) / 10 : null, // fish echo depth read at the time (if any)
     bottom: bottom != null ? Math.round(bottom * 10) / 10 : Math.round(depthAt(x, y) * 10) / 10,
-    name: '',
-    memo: '',
+    name: cleanText(name, MARK_LIMITS.name),
+    memo: cleanText(memo, MARK_LIMITS.memo),
+    cat: catOf(cat),
+    keep: keep === 'always' ? 'always' : 'today', // 今日だけ / ずっと残す (chosen when the mark is made)
   };
 }
 

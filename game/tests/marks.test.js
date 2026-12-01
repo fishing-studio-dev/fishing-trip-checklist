@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createProfile, markDeparture, validateProfile } from '../src/core/profile.js';
-import { createVoyage, advanceVoyage, setHelm, summarizeVoyage, returnToPort, addManualMark, addMarkAt, editVoyageMark, removeVoyageMark, routeTo } from '../src/core/voyage.js';
+import { createVoyage, advanceVoyage, setHelm, summarizeVoyage, returnToPort, addManualMark, boatSpot, addMarkAt, editVoyageMark, removeVoyageMark, routeTo } from '../src/core/voyage.js';
 import { settleVoyage } from '../src/core/economy.js';
 import { snapshotVoyage, restoreVoyage } from '../src/core/voyageSnapshot.js';
 import { editSavedMark, removeSavedMark, markList, markTitle, pushVoyageMark, MARK_LIMITS } from '../src/core/marks.js';
@@ -141,4 +141,24 @@ test('names and memos of today\'s marks survive closing the page at sea', () => 
   const back = r.voyage.obs.marks.find((x) => x.id === m.id);
   assert.equal(back.name, '反応A');
   assert.equal(back.memo, 'メモ');
+});
+
+test('a mark carries what the player chose when making it: name, memo, kind, and 今日だけ（既定）／ずっと残す; boatSpot makes no mark', () => {
+  const { v } = voyage(cruiser(), { x: 1200, y: 1200, heading: 0 });
+  advanceVoyage(v, 5);
+  const spot = boatSpot(v);
+  assert.equal(v.obs.marks.filter((m) => m.kind !== 'auto').length, 0, 'asking where the boat is makes nothing');
+  assert.ok(Math.abs(spot.x - v.boat.x) < 1e-9 && Math.abs(spot.y - v.boat.y) < 1e-9);
+  const plain = addMarkAt(v, 1300, 1400, 'chart');
+  assert.equal(plain.keep, 'today');
+  assert.equal(plain.kind, 'chart');
+  assert.equal(plain.cat, 'other');
+  const named = addMarkAt(v, 1310, 1410, 'sonar', { name: '根のようす', memo: '朝、底から5m', cat: 'ne', keep: 'always' });
+  assert.deepEqual([named.name, named.memo, named.cat, named.keep], ['根のようす', '朝、底から5m', 'ne', 'always']);
+  const long = addMarkAt(v, 1320, 1420, 'sonar', { name: 'あ'.repeat(40), memo: 'い'.repeat(200), keep: 'bad' });
+  assert.equal(Array.from(long.name).length, MARK_LIMITS.name);
+  assert.equal(Array.from(long.memo).length, MARK_LIMITS.memo);
+  assert.equal(long.keep, 'today', 'anything but 「ずっと」 is for today only');
+  const manual = addManualMark(v, { keep: 'always', name: 'ここ' });
+  assert.deepEqual([manual.keep, manual.name], ['always', 'ここ']);
 });

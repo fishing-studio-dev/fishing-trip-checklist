@@ -732,12 +732,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const sonarFill = await pg.evaluate(() => window.__ryoshi.app.voyage.sonar.data.filter((x) => x > 60).length);
     check('search tools: the sonar picture fills in around the boat', (await pg.isVisible('#sonarPanel')) && sonarFill > 0, `${sonarFill} bright cells`);
     const box = await pg.locator('#sonar').boundingBox();
+    const sonarMarks = () => pg.evaluate(() => window.__ryoshi.app.voyage.obs.marks.filter((m) => m.kind === 'sonar'));
     await pg.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.25);
     await sleep(200);
-    const sm = await pg.evaluate(() => window.__ryoshi.app.voyage.obs.marks.filter((m) => m.kind === 'sonar').length);
     const askName = await pg.isVisible('#markName');
-    check('search tools: tapping the sonar picture leaves a mark at that echo and asks for its name there and then', sm === 1 && askName);
-    await pg.click('#modal [data-act=closeModal]'); // あとで (it stays, unnamed)
+    check('marks: tapping the sonar picture opens a window (保存／取り消し) and makes no mark yet', askName && (await sonarMarks()).length === 0 && (await pg.isVisible('[data-act=markConfirmSave]')) && (await pg.isVisible('[data-act=markConfirmCancel]')));
+    await pg.click('[data-act=markConfirmCancel]');
+    check('marks: 取り消し leaves no mark and closes the window', (await sonarMarks()).length === 0 && (await pg.isHidden('#modal')));
+    await pg.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.25);
+    await sleep(200);
+    await pg.fill('#markName', 'ソナーの反応');
+    await pg.check('input[name=markKeep][value=always]');
+    await pg.click('[data-act=markConfirmSave]');
+    const sm = await sonarMarks();
+    check('marks: 保存 makes the sonar mark with its name, and 「ずっと残す」', sm.length === 1 && sm[0].name === 'ソナーの反応' && sm[0].keep === 'always' && (await pg.isHidden('#modal')), JSON.stringify(sm));
     await pg.click('[data-act=sonarRange]');
     check('search tools: the sonar range button steps the range', /600m/.test(await pg.textContent('#sonarRange')));
     await shot('26-sonar');
@@ -748,30 +756,38 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const sv = await pg.evaluate(() => ({ side: window.__ryoshi.app.voyage.obs.side.length, cells: Object.keys(window.__ryoshi.app.voyage.bathy.cells).length }));
     check('search tools: the side view draws port and starboard, and the depth map fills in while running', (await pg.isVisible('#sideview')) && sv.side > 50 && sv.cells > 100, JSON.stringify(sv));
     await shot('27-sideview');
-    // marks (item 5): tap the brightest starboard echo on the side view, name it in the list, run to it
-    const tapAt = await pg.evaluate(() => {
-      const rows = window.__ryoshi.app.voyage.obs.side;
-      let best = null;
-      for (let r = 0; r < rows.length; r++) {
-        const row = rows[rows.length - 1 - r];
-        const n = row.vals.length;
-        for (let k = 0; k < n; k++) if (!best || row.vals[k] > best.v) best = { v: row.vals[k], r, k, n };
+    // marks: a touch on the side view or the sounder never makes a mark; a long press on the big chart asks, and 保存 makes it
+    let tapped = 0;
+    for (const [id, fx, fy] of [['#sideview', 0.7, 0.4], ['#sounder', 0.6, 0.5]]) {
+      const bb = await pg.locator(id).boundingBox(); // (null when that picture is not on screen)
+      if (bb) {
+        await pg.mouse.click(bb.x + bb.width * fx, bb.y + bb.height * fy);
+        tapped++;
+        await sleep(200);
       }
-      const c = document.getElementById('sideview');
-      return { px: ((best.k + 0.5) / best.n) * c.clientWidth, py: (best.r + 0.5) * (c.clientHeight / 240) };
-    });
-    const sideBox = await pg.locator('#sideview').boundingBox();
-    await pg.mouse.click(sideBox.x + tapAt.px, sideBox.y + tapAt.py);
+    }
+    const strayMarks = await pg.evaluate(() => window.__ryoshi.app.voyage.obs.marks.filter((m) => m.kind !== 'auto' && m.kind !== 'sonar').length);
+    check('marks: a tap on the side view or the sounder makes no mark and opens no window', tapped > 0 && strayMarks === 0 && (await pg.isHidden('#modal')), `${tapped} tapped, ${strayMarks} marks`);
+    if (!(await pg.evaluate(() => window.__ryoshi.app.chartBig))) await press('c');
+    await sleep(300);
+    const routeBefore = await pg.evaluate(() => window.__ryoshi.app.voyage.plannedRoute.length);
+    const cb = await pg.locator('#chart').boundingBox();
+    await pg.mouse.move(cb.x + cb.width * 0.55, cb.y + cb.height * 0.45);
+    await pg.mouse.down();
+    await sleep(800);
+    await pg.mouse.up();
     await sleep(200);
-    const sideMark = await pg.evaluate(() => window.__ryoshi.app.voyage.obs.marks.find((m) => m.kind === 'side'));
-    check('marks: a tap on the side view leaves a mark on that echo, off the boat\'s track', !!sideMark && Math.hypot(sideMark.x - (await st()).voyage.boat.x, sideMark.y - (await st()).voyage.boat.y) > 5, JSON.stringify(sideMark && [Math.round(sideMark.x), Math.round(sideMark.y)]));
-    const sideKey = `v:${sideMark.id}`;
-    // named and given its kind right away (第3期後半)
+    const lpAsk = await pg.isVisible('#markName');
+    const lpNone = await pg.evaluate(() => window.__ryoshi.app.voyage.obs.marks.filter((m) => m.kind === 'chart').length);
+    const routeAfter = await pg.evaluate(() => window.__ryoshi.app.voyage.plannedRoute.length);
+    check('marks: a long press on the big chart opens the window, makes no mark yet and adds no route point', lpAsk && lpNone === 0 && routeAfter === routeBefore, `${lpAsk} ${lpNone} ${routeBefore}/${routeAfter}`);
     await pg.fill('#markName', '右の根');
     await pg.selectOption('#markCat', 'ne');
-    await pg.click(`[data-act=markSave][data-key="${sideKey}"]`);
-    const quick = await pg.evaluate(() => window.__ryoshi.app.voyage.obs.marks.find((m) => m.kind === 'side'));
-    check('marks: the new mark is named and given its kind in the window that opens when it is made', quick.name === '右の根' && quick.cat === 'ne' && (await pg.isHidden('#modal')), JSON.stringify(quick));
+    await pg.click('[data-act=markConfirmSave]');
+    const sideMark = await pg.evaluate(() => window.__ryoshi.app.voyage.obs.marks.find((m) => m.kind === 'chart'));
+    const quick = sideMark;
+    check('marks: 保存 makes the chart mark with its name and kind; it is for today unless 「ずっと」 is chosen', !!quick && quick.name === '右の根' && quick.cat === 'ne' && (await pg.isHidden('#modal')), JSON.stringify(quick));
+    const sideKey = `v:${sideMark.id}`;
     await press('k');
     await pg.waitForSelector('.mk-list');
     await pg.selectOption('#markFilter', 'ne');
@@ -791,7 +807,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     check('marks: 「ここへ」 runs the boat to the mark and stops there', !atMark.voyage.autopilot && Math.hypot(atMark.voyage.boat.x - sideMark.x, atMark.voyage.boat.y - sideMark.y) < 40, `${Math.round(Math.hypot(atMark.voyage.boat.x - sideMark.x, atMark.voyage.boat.y - sideMark.y))} m`);
     s6 = await returnAndLand('search tools');
     const kept6 = await pg.evaluate(() => ({ marks: window.__ryoshi.app.profile.marks.filter((m) => m.kind === 'sonar').length, tiles: Object.keys(window.__ryoshi.app.profile.bathy.tiles || {}).length }));
-    check('search tools: the depth map and the sonar mark are kept in the profile after landing', kept6.marks === 1 && kept6.tiles > 0, JSON.stringify(kept6));
+    check('search tools: the depth map and the sonar mark (kept for good) are kept in the profile after landing', kept6.marks === 1 && kept6.tiles > 0, JSON.stringify(kept6));
     await pg.click('[data-act=toPort]');
     await pg.waitForSelector('#portChart');
     await pg.click('#screen [data-act=marks]');

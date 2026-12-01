@@ -774,7 +774,7 @@ export function firstDayCard() {
 }
 
 // ---------------------------------------------------------------- the player's marks (印)
-const KIND_ICON = { manual: '▲', sounder: '■', side: '◆', sonar: '✚' };
+const KIND_ICON = { manual: '▲', sounder: '■', side: '◆', sonar: '✚', chart: '▲' };
 
 /**
  * The list of marks (saved and, at sea, today's): name, how it was made, when,
@@ -782,6 +782,21 @@ const KIND_ICON = { manual: '▲', sounder: '■', side: '◆', sonar: '✚' };
  * and at sea a straight run to it. `editKey` opens the form for one row,
  * `delKey` asks before deleting one.
  */
+/** 印を付ける: the window that asks for a name, a kind, a memo and whether the mark is for today only — nothing is made until 保存. */
+export function markConfirm(pending, { kinds = {}, cats = {}, limits = {}, keep = 'today' } = {}) {
+  const k = kinds[pending.kind] || { label: '印' };
+  const depth = pending.bottom != null ? `水深${Math.round(pending.bottom)}m` : '';
+  const echo = pending.echo != null ? `反応${Math.round(pending.echo)}m` : '';
+  const where = [pending.dist != null ? `${pending.dist >= 1000 ? `${(pending.dist / 1000).toFixed(1)}km` : `${Math.round(pending.dist)}m`}先` : '', depth, echo].filter(Boolean).join('・');
+  const catOpts = Object.entries(cats).map(([c, l]) => `<option value="${c}" ${c === 'other' ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  return `<div class="card marks-card"><h2>印を付ける</h2><p class="note">${esc(k.label)}${where ? `（${esc(where)}）` : ''}。保存を押すまで印は付きません。</p>
+    <div class="mk-form"><label>名前 <input type="text" id="markName" maxlength="${limits.name || 16}" placeholder="${esc(k.short || '印')}（空のままでも）"></label>
+      <label>種類 <select id="markCat">${catOpts}</select></label>
+      <label>メモ <input type="text" id="markMemo" maxlength="${limits.memo || 60}" placeholder="例：朝、底から5mに反応"></label>
+      <div class="mk-keep" role="radiogroup" aria-label="残し方"><label><input type="radio" name="markKeep" value="today" ${keep === 'today' ? 'checked' : ''}> 今日だけ（帰港後に整理）</label> <label><input type="radio" name="markKeep" value="always" ${keep === 'always' ? 'checked' : ''}> ずっと残す</label></div>
+      <div class="actions"><button type="button" class="btn primary small" data-act="markConfirmSave">保存</button><button type="button" class="btn small" data-act="markConfirmCancel">取り消し</button></div></div></div>`;
+}
+
 export function marksList(rows, { atSea = false, editKey = null, delKey = null, kinds = {}, limits = {}, cats = {}, single = false, sort = 'new', filter = 'all', select = false, picked = [], bulkAsk = false } = {}) {
   const fmtDay = (r) => (r.source === 'voyage' ? '今日' : `${r.day}日目`);
   const catSel = (r) => `<label>種類 <select id="markCat">${Object.entries(cats).map(([k, l]) => `<option value="${k}" ${r.cat === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
@@ -815,7 +830,7 @@ export function marksList(rows, { atSea = false, editKey = null, delKey = null, 
             ${tail}</li>`;
         })
         .join('')
-    : '<li class="note">該当する印がありません。海で M（現在地）、魚探・サイドビュー・ソナーの画面のタップで付けられます。</li>';
+    : '<li class="note">該当する印がありません。海で M（現在地）、ソナーの画面のタップ、拡大した海図の長押しで付けられます（保存を押すまで付きません）。</li>';
   const opt = (v, l, cur) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${esc(l)}</option>`;
   const tools = `<div class="mk-tools"><label>表示 <select id="markFilter">${opt('all', 'すべて', filter)}${atSea ? opt('today', '今日の印', filter) : ''}${Object.entries(cats).map(([k, l]) => opt(k, l, filter)).join('')}</select></label>
     <label>並べ方 <select id="markSort">${opt('new', '新しい順', sort)}${opt('name', '名前', sort)}${atSea ? opt('dist', '近い順', sort) : ''}${opt('cat', '種類', sort)}</select></label>

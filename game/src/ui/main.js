@@ -5,7 +5,7 @@ import { settleVoyage, purchaseEquipment, purchasePreview, equipFromStorage, unm
 import { loadSave, writeSave, exportSave, checkImport, memoryStorage, KEYS } from '../core/save.js';
 import {
   createVoyage, advanceVoyage, isOperating, isTrolling, setHelm, setMethod, startOperation, stopOperation, redrift, returnToPort,
-  nearPort, addManualMark, summarizeVoyage, canStartOperation, addRoutePoint, clearRoute, trollRouteFrom,
+  nearPort, boatSpot, summarizeVoyage, canStartOperation, addRoutePoint, clearRoute, trollRouteFrom,
   isLonglining, lineInWater, haulLongline, lineRouteFrom, runRoute, addMarkAt, cycleSonarRange, baitInHold, editVoyageMark, removeVoyageMark, routeTo, liveBaitSteps, soakingLines, lineNo, setTanaPref, TANA_RANGE,
 } from '../core/voyage.js';
 import { sonarToWorld } from '../core/sonar.js';
@@ -22,9 +22,8 @@ import { levelFromXp } from '../core/progress.js';
 import { calendarOf, dayTimes } from '../core/calendar.js';
 import { schoolCenter, tidePhase } from '../core/world.js';
 import { buildStaticMap, drawChart, drawBriefingChart, chartToWorld, worldToChart, bathyCanvas, CHART_SPANS, SMALL_SPANS } from './chart.js';
-import { drawSideView, sideViewHit } from './sideView.js';
+import { drawSideView } from './sideView.js';
 import { markList, editSavedMark, removeSavedMark, removeSavedMarks, sortMarks, MARK_KINDS, MARK_LIMITS, MARK_CATS } from '../core/marks.js';
-import { sideToWorld } from '../core/sideview.js';
 import { drawSonar, sonarTap } from './sonarView.js';
 import { cellsFromBathy } from '../core/bathy.js';
 import { createSounderView } from './sounderView.js';
@@ -605,7 +604,7 @@ function cmd(name, arg = null) {
       else r = returnToPort(v);
       break;
     case 'mark':
-      quickMark(addManualMark(v));
+      openMarkConfirm({ ...boatSpot(v), kind: 'manual' });
       break;
     case 'throttleUp':
       r = setHelm(v, { throttle: v.boat.throttle + 1 });
@@ -657,11 +656,55 @@ function marksModal(opts = {}) {
   if (opts.editKey && $('markName')) $('markName').focus();
 }
 
-/** A mark was just made: ask for its name and kind there and then (it can stay unnamed). */
-function quickMark(m) {
-  if (!m) return;
+// ---- 印を付ける: nothing is made until the player saves it in the window (a stray touch makes no mark)
+const MARK_KEEP_KEY = 'ryoshi-game:markKeep';
+function loadMarkKeep() {
+  try {
+    return window.localStorage.getItem(MARK_KEEP_KEY) === 'always' ? 'always' : 'today';
+  } catch {
+    return 'today';
+  }
+}
+let pendingMark = null;
+let pendingMarkAt = 0;
+/** Ask about a mark at (x, y): `p` = {x, y, kind, echo, bottom}. The sea stands still while the window is open. */
+function openMarkConfirm(p) {
+  const v = app.voyage;
+  if (!v || app.screen !== 'sea' || !p) return;
+  // (a long press on the chart can come as two events — the press timer and the context menu: one window only)
+  if (p.kind === 'chart') {
+    if (performance.now() - pendingMarkAt < 800) return;
+    pendingMarkAt = performance.now();
+  }
+  pendingMark = { ...p, dist: Math.hypot(p.x - v.boat.x, p.y - v.boat.y) };
+  modal(S.markConfirm(pendingMark, { kinds: MARK_KINDS, cats: MARK_CATS, limits: MARK_LIMITS, keep: loadMarkKeep() }));
+  if ($('markName')) $('markName').focus({ preventScroll: true });
+}
+function markConfirmSave() {
+  const v = app.voyage;
+  const p = pendingMark;
+  pendingMark = null;
+  // (read the window before it is closed)
+  const keepEl = document.querySelector('input[name=markKeep]:checked');
+  const keep = keepEl && keepEl.value === 'always' ? 'always' : 'today';
+  const val = (id) => (document.getElementById(id) ? document.getElementById(id).value : '');
+  const fields = { name: val('markName'), memo: val('markMemo'), cat: val('markCat') || 'other' };
+  modal(null);
+  if (!v || !p) return;
+  try {
+    window.localStorage.setItem(MARK_KEEP_KEY, keep);
+  } catch {
+    /* not kept */
+  }
+  const m = addMarkAt(v, p.x, p.y, p.kind, { echo: p.echo, bottom: p.bottom, ...fields, keep });
   app.markSel = `v:${m.id}`;
-  marksModal({ editKey: `v:${m.id}`, single: true });
+  toast(keep === 'always' ? '印を保存しました（ずっと残す）' : '印を保存しました（今日だけ・帰港後に整理）');
+  updateHudStatic();
+}
+function markConfirmCancel() {
+  pendingMark = null;
+  modal(null);
+  toast('印を取り消しました');
 }
 
 /** 選んで消す: the picked saved marks (and today's) go at once, after one question. */
@@ -1013,45 +1056,84 @@ document.addEventListener('contextmenu', (e) => {
 document.addEventListener('pointercancel', releaseHold);
 
 $('chart').addEventListener('click', (ev) => {
+  if (lpFired) {
+    lpFired = false; // the press that made the mark window is not also a route point
+    return;
+  }
   onChartClick(ev);
   chartAt = 0; // show the new point at once
 });
-// tap the sounder picture: a mark where that column was taken (the boat has moved on since)
+// 長押しで印: pressing the big chart for 0.6 s (a finger that moves 8 px or more is a drag, not a press) asks about a mark there;
+// on a PC a right click does the same. The ordinary tap is still a route point.
+let lpTimer = null;
+let lpStart = null;
+let lpFired = false;
+let lpRing = null;
+function lpClear() {
+  if (lpTimer) clearTimeout(lpTimer);
+  lpTimer = null;
+  lpStart = null;
+  if (lpRing) lpRing.remove();
+  lpRing = null;
+}
+function chartMarkAt(clientX, clientY) {
+  const v = app.voyage;
+  if (!v || app.screen !== 'sea' || !app.chartBig || !$('modal').hidden) return;
+  const c = $('chart');
+  const rect = c.getBoundingClientRect();
+  const w = chartToWorld(c, v, true, clientX - rect.left, clientY - rect.top, CHART_SPANS[app.chartSpanIdx]);
+  if (!w) return;
+  openMarkConfirm({ x: w.x, y: w.y, kind: 'chart', echo: null, bottom: null });
+}
+$('chart').addEventListener('pointerdown', (ev) => {
+  lpClear();
+  lpFired = false;
+  if (!app.chartBig || app.screen !== 'sea' || ev.button > 0) return;
+  const x = ev.clientX;
+  const y = ev.clientY;
+  lpStart = { x, y };
+  lpRing = document.createElement('div');
+  lpRing.style.cssText = `position:fixed;left:${x - 22}px;top:${y - 22}px;width:44px;height:44px;border:2px solid rgba(255,225,77,.9);border-radius:50%;pointer-events:none;z-index:50;`;
+  document.body.appendChild(lpRing);
+  if (lpRing.animate) lpRing.animate([{ transform: 'scale(1.6)', opacity: 0.2 }, { transform: 'scale(0.7)', opacity: 1 }], { duration: 600, easing: 'ease-out' });
+  lpTimer = setTimeout(() => {
+    lpTimer = null;
+    lpFired = true;
+    if (lpRing) lpRing.remove();
+    lpRing = null;
+    if (navigator.vibrate) navigator.vibrate(30);
+    chartMarkAt(x, y);
+  }, 600);
+});
+$('chart').addEventListener('pointermove', (ev) => {
+  if (lpStart && Math.hypot(ev.clientX - lpStart.x, ev.clientY - lpStart.y) >= 8) lpClear();
+});
+for (const evName of ['pointerup', 'pointercancel', 'pointerleave']) $('chart').addEventListener(evName, lpClear);
+$('chart').addEventListener('contextmenu', (ev) => {
+  ev.preventDefault();
+  if (lpStart) lpFired = true; // (a touch long press that arrives as a context menu: no route point after it)
+  lpClear();
+  chartMarkAt(ev.clientX, ev.clientY);
+});
+// tap the sounder picture: only for 棚の「反応」 (it never makes a mark: a stray touch on the picture must do nothing)
 $('sounder').addEventListener('click', (ev) => {
   const v = app.voyage;
   if (!v || app.screen !== 'sea') return;
+  if (!(app.tanaPick && TANA_METHODS.includes(v.method))) return;
   const r = $('sounder').getBoundingClientRect();
   const h = sounderView.hit(v.obs, ev.clientX - r.left, ev.clientY - r.top);
   if (!h) return;
-  if (app.tanaPick && TANA_METHODS.includes(v.method)) {
-    // 棚の「反応」: the layer under the finger, not a mark
-    app.tanaPick = false;
-    if (h.depth >= h.col.bottom - 0.3) {
-      toast('海底ではなく、反応の深さを押してください');
-      return;
-    }
-    const p = setTanaPref(v, v.method, { mode: 'echo', value: Math.round(h.depth) });
-    toast(`棚：反応 ${p.value.toFixed(0)}m に合わせます`);
-    updateHudStatic();
+  // 棚の「反応」: the layer under the finger
+  app.tanaPick = false;
+  if (h.depth >= h.col.bottom - 0.3) {
+    toast('海底ではなく、反応の深さを押してください');
     return;
   }
-  const echo = h.depth < h.col.bottom - 0.3 ? h.depth : null;
-  quickMark(addMarkAt(v, h.col.x, h.col.y, 'sounder', { echo, bottom: h.col.bottom }));
-  const back = Math.round(Math.hypot(v.boat.x - h.col.x, v.boat.y - h.col.y));
-  toast(echo != null ? `魚探の反応（${Math.round(echo)}m）の位置に印・${back}m後ろ` : `魚探のその位置に印・${back}m後ろ`);
+  const p = setTanaPref(v, v.method, { mode: 'echo', value: Math.round(h.depth) });
+  toast(`棚：反応 ${p.value.toFixed(0)}m に合わせます`);
+  updateHudStatic();
 });
-// tap the side view: a mark on that echo to port or starboard
-$('sideview').addEventListener('click', (ev) => {
-  const v = app.voyage;
-  if (!v || app.screen !== 'sea' || !v.equip.sounder.side) return;
-  const r = $('sideview').getBoundingClientRect();
-  const h = sideViewHit($('sideview'), v.obs.side, ev.clientX - r.left, ev.clientY - r.top, v.equip.sounder.side.range);
-  if (!h) return;
-  const p = sideToWorld(h.row, h.offset);
-  quickMark(addMarkAt(v, p.x, p.y, 'side'));
-  toast(`${h.offset < 0 ? '左舷' : '右舷'}${Math.round(Math.abs(h.offset))}mの反応に印`);
-});
-// tap the sonar picture: a mark at that echo
+// tap the sonar picture: ask about a mark at that echo
 $('sonar').addEventListener('click', (ev) => {
   const v = app.voyage;
   if (!v || !v.sonar || app.screen !== 'sea') return;
@@ -1059,8 +1141,7 @@ $('sonar').addEventListener('click', (ev) => {
   const hit = sonarTap($('sonar'), v.sonar, ev.clientX - r.left, ev.clientY - r.top);
   if (!hit) return;
   const p = sonarToWorld(v.boat, hit.rel, hit.dist);
-  quickMark(addMarkAt(v, p.x, p.y, 'sonar'));
-  toast(`ソナーの反応に印（${Math.round(hit.dist)}m先）`);
+  openMarkConfirm({ x: p.x, y: p.y, kind: 'sonar', echo: null, bottom: null });
 });
 document.addEventListener('change', (e) => {
   // 印の一覧: filter, sort and the picks for 選んで消す
@@ -1241,6 +1322,12 @@ document.addEventListener('click', (e) => {
       savePerf();
       $('perfBox').hidden = !app.perf.show;
       show('port');
+      break;
+    case 'markConfirmSave':
+      markConfirmSave();
+      break;
+    case 'markConfirmCancel':
+      markConfirmCancel();
       break;
     case 'datePick':
       datePick();
@@ -2636,7 +2723,7 @@ function frame(now) {
       const hEl = $('chartHint');
       const ph0 = hudMode();
       // phones: a short hint (no keyboard keys to mention)
-      const hintShown = ph0.land || ph0.port ? (trollSel ? '地図をタップして曳縄の航路' : llPlan ? '地図をタップして縄を張る向き' : '地図をタップして行き先を置く') : hint;
+      const hintShown = (ph0.land || ph0.port ? (trollSel ? '地図をタップして曳縄の航路' : llPlan ? '地図をタップして縄を張る向き' : '地図をタップして行き先を置く') : hint) + (ph0.land || ph0.port ? '・長押しで印' : '・長押し（右クリック）で印');
       if (hEl.textContent !== hintShown) hEl.textContent = hintShown;
       // the newest message stays readable while the chart covers the message list
       const last = v.messages[v.messages.length - 1];
