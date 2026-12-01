@@ -96,6 +96,7 @@ export function createVoyage(profile, opts = {}) {
       rod: rodId ? EQUIPMENT[rodId].rod : null,
     },
     sonar: sonarId ? createSonar(EQUIPMENT[sonarId].sonar) : null,
+    viewScale: 1, // game seconds in one screen second at ×1 (the screen sets it; the sonar turns by the screen's clock)
     night,
     warnT: night ? hours.night.warn : hours.warn,
     endT: night ? hours.night.end : hours.end,
@@ -265,8 +266,8 @@ export function stepVoyage(v) {
     }
   } else if (v.shoreT) v.shoreT = 0;
 
-  // the sonar turns one bearing per step (display only; it reads the world, never changes it)
-  if (v.sonar) stepSonar(v.sonar, w, v.boat);
+  // the sonar turns with the clock on the screen (display only; it reads the world, never changes it)
+  if (v.sonar) stepSonar(v.sonar, w, v.boat, SIM.STEP / (v.viewScale || 1));
 
   // sounder pings on a fixed schedule, regardless of what the UI shows
   if (w.step % SIM.PING_EVERY_STEPS === 0) {
@@ -610,6 +611,7 @@ export function cycleSonarRange(v) {
   if (!sn) return null;
   sn.range = sn.ranges[(sn.ranges.indexOf(sn.range) + 1) % sn.ranges.length];
   sn.data.fill(0);
+  sn.acc = 0;
   return sn.range;
 }
 

@@ -1,7 +1,7 @@
 // Searchlight / scanning sonar (ソナー): looks sideways through the water all
-// around the boat, out to hundreds of metres. A beam turns step by step (one
-// bearing per simulation step), so the picture builds up the same way at any
-// frame rate. Each cell reads the shared world: fish density in the water
+// around the boat, out to hundreds of metres. The beam turns with the clock on the
+// screen (SONAR turnS seconds a turn at ×1, quicker when the game is sped up), one
+// bearing at a time, so the picture builds up the same way at any frame rate. Each cell reads the shared world: fish density in the water
 // column, and hard returns where a small structure stands up off the bottom.
 // It shows where something is — never what species it is.
 import { depthAt, baseDepthAt } from './sea.js';
@@ -11,11 +11,27 @@ export const SONAR_BEAMS = 72; // 5° each
 export const SONAR_BINS = 40;
 
 export function createSonar(spec) {
-  return { range: spec.ranges[1], ranges: spec.ranges.slice(), beam: 0, data: new Array(SONAR_BEAMS * SONAR_BINS).fill(0), gain: spec.gain, heading: 0 };
+  return { range: spec.ranges[1], ranges: spec.ranges.slice(), beam: 0, acc: 0, turnS: spec.turnS || 15, data: new Array(SONAR_BEAMS * SONAR_BINS).fill(0), gain: spec.gain, heading: 0 };
 }
 
-/** Turn the beam one step and fill that bearing (relative to the bow). */
-export function stepSonar(sonar, world, boat) {
+/** Seconds (on the screen, at ×1) for one turn of the beam. */
+export const sonarTurnSeconds = (sonar) => sonar.turnS || 15;
+
+/**
+ * Let `dt` screen seconds go by: turn the beam on by as many bearings as that time holds (the simulation passes
+ * its step divided by how many game seconds go by in a screen second, so a faster game turns the beam faster).
+ */
+export function stepSonar(sonar, world, boat, dt) {
+  sonar.acc = (sonar.acc || 0) + dt;
+  const beamS = sonarTurnSeconds(sonar) / SONAR_BEAMS;
+  while (sonar.acc >= beamS) {
+    sonar.acc -= beamS;
+    scanBearing(sonar, world, boat);
+  }
+}
+
+/** Fill one bearing (relative to the bow) and move the beam on. */
+function scanBearing(sonar, world, boat) {
   const b = sonar.beam;
   const rel = (b / SONAR_BEAMS) * Math.PI * 2;
   const ang = boat.heading + rel;

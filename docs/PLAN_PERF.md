@@ -191,6 +191,10 @@ oyogase    day 12 op false  sim c3e0a972  sonar 162889162  side 679223915  hold 
 
 新しい基準：`handline d30e87b5`・`negyo 887e2cf2`・`otoshikomi f952ab49`・`oyogase 7abe5681`、`sonar`：handline 300446369・negyo 469101358・otoshikomi 764595904・oyogase 708989150、`side`：handline 245487421・negyo 959711973・otoshikomi 850276326・oyogase 285312088。
 
+## 追記6：指紋の基準が変わった（2026-12-01、ソナーを画面の時計で回し、群れの深さの記憶を格子にしたあと：C265）
+
+新しい基準：`handline dca979ca`・`negyo a7c7415b`・`otoshikomi 64db8ad5`・`oyogase 41efae38`、`sonar`：handline 300446369・negyo 570334449・otoshikomi 57378656・oyogase 115811353、`side`：handline 245487421・negyo 178608666・otoshikomi 850276326・oyogase 712412701。
+
 ## 段1で実際にやったこと（Sonnet・記録）
 
 - 計画どおり。違いは次のとおり。

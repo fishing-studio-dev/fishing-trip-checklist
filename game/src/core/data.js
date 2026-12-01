@@ -837,7 +837,7 @@ export const EQUIPMENT = {
     name: 'スキャニングソナー CS-1',
     price: 300000,
     desc: '船底から水中を横向きに見回し、船のまわり150〜600mの魚群反応と、海底から立ち上がる根・漁礁の反応を映す。中型漁船の船底に付ける。',
-    sonar: { ranges: [150, 300, 600], gain: 900 },
+    sonar: { ranges: [150, 300, 600], gain: 900, turnS: 15 }, // turnS: seconds on the screen for one turn at ×1 (faster when the game is sped up)
   },
   hauler_lh1: {
     id: 'hauler_lh1',

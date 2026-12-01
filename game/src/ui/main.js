@@ -2581,6 +2581,7 @@ function frame(now) {
     if (!app.paused && $('modal').hidden) {
       const sit = v.autopilot ? 'auto' : isOperating(v) ? 'operate' : 'sail';
       const scale = TIME.SCALE[sit] * TIME.USER_MULT[app.speedIdx];
+      v.viewScale = TIME.SCALE[sit]; // (the sonar's turn: 15 s of the screen at ×1; the speed-up makes it quicker)
       // the simulation gets a slice of each frame (11 ms; 22 ms at 30 fps): on a slow phone at a high speed the game then runs a
       // little slower than the clock instead of freezing the screen. What is not done stays owed, but never more than a few frames' worth.
       const budgetEnd = performance.now() + (minFrameMs > 20 ? 22 : 11);

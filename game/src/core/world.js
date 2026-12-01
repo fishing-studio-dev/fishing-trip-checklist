@@ -247,12 +247,15 @@ export function schoolPose(school, t, world = null) {
 function poseOf(school, t, world) {
   const c = schoolCenter(school, t);
   let memo = BOTTOM_AT.get(school);
-  if (!memo) BOTTOM_AT.set(school, (memo = { x: NaN, y: NaN, b: 0 }));
-  // (a school that moved less than 1.5 m keeps the depth it had: a slow school asks the seabed only now and then)
-  if (!(Math.abs(memo.x - c.x) < 1.5 && Math.abs(memo.y - c.y) < 1.5)) {
-    memo.x = c.x;
-    memo.y = c.y;
-    memo.b = depthAt(c.x, c.y);
+  if (!memo) BOTTOM_AT.set(school, (memo = { qx: NaN, qy: NaN, b: 0 }));
+  // (the seabed is read at the centre snapped to a 1.5 m grid: a slow school asks only when it crosses a cell, and the answer
+  // depends on the place alone — never on how often or when the poses were asked for)
+  const qx = Math.round(c.x / 1.5);
+  const qy = Math.round(c.y / 1.5);
+  if (memo.qx !== qx || memo.qy !== qy) {
+    memo.qx = qx;
+    memo.qy = qy;
+    memo.b = depthAt(qx * 1.5, qy * 1.5);
   }
   const bottom = memo.b;
   const habit = SPECIES[school.species].habit;
