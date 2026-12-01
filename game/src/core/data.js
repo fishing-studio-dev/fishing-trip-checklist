@@ -426,6 +426,23 @@ export const MOODS = [
   { id: 'hot', p: 0.06, k: 1.35 }, // bites whatever the tide
 ];
 
+// 反応の形と食い（本作設定）: a school on the feed stands up off the bottom and loosens; a sulking one presses to the bottom
+// in a tight flat mat. `off`: multiplies the height off the bottom; `z`: the vertical spread; `h`: the horizontal spread;
+// `frac`: multiplies the depth of mid-water fish (青物…: on the feed they come up after the bait). 根魚 and アマダイ keep their shape.
+export const MOOD_SHAPE = {
+  usual: { off: 1, z: 1, h: 1, frac: 1 },
+  contrary: { off: 1, z: 1, h: 1, frac: 1 },
+  hot: { off: 2.4, z: 1.5, h: 1.15, frac: 0.8 },
+  dull: { off: 0.4, z: 0.65, h: 0.8, frac: 1.12 },
+};
+// 沖の群れの気分（本作設定）: out at sea (w ≥ 0.5: 4 km → 9 km from the port and beyond) the days are more often all or nothing
+export const MOODS_FAR = [
+  { id: 'usual', p: 0.46, k: 1 },
+  { id: 'contrary', p: 0.12, k: 1 },
+  { id: 'dull', p: 0.22, k: 0.3 },
+  { id: 'hot', p: 0.2, k: 1.7 },
+];
+
 // ---- 魚探の映り方（本作設定） ----
 // How each fish shows on the sounder, shaped after what anglers and sounder
 // makers describe (docs/REQUIREMENTS_R2.md §5.1):

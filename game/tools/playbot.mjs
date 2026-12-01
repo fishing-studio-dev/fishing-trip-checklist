@@ -165,12 +165,12 @@ export function fishArea(seed, day, at, { budgetMin = 120, minPeak = 0.3, giveUp
       V.advanceVoyage(v, 1);
       const fresh = v.obs.pingCount - seen;
       seen = v.obs.pingCount;
-      for (const col of v.obs.cols.slice(-Math.min(fresh, v.obs.cols.length))) if (col.maxFish >= minPeak && (!hit || col.maxFish > hit.peak)) hit = { x: col.x, y: col.y, t: col.t, peak: col.maxFish };
+      for (const col of v.obs.cols.slice(-Math.min(fresh, v.obs.cols.length))) if (col.maxFish >= minPeak && (!hit || col.maxFish > hit.peak)) hit = { x: col.x, y: col.y, t: col.t, peak: col.maxFish, h: col.fishZ != null ? col.bottomCenter - col.fishZ : null };
     }
     if (!hit) continue;
     // a little further on the peak may be stronger: run on 60 m and keep the best, then go back to it
     V.advanceVoyage(v, 8);
-    for (const col of v.obs.cols.slice(-6)) if (col.maxFish > hit.peak) Object.assign(hit, { x: col.x, y: col.y, t: col.t, peak: col.maxFish });
+    for (const col of v.obs.cols.slice(-6)) if (col.maxFish > hit.peak) Object.assign(hit, { x: col.x, y: col.y, t: col.t, peak: col.maxFish, h: col.fishZ != null ? col.bottomCenter - col.fishZ : null });
     hit.sp = label(v, hit);
     // a skilled reader tells the kind of fish from the picture (the game's echo shapes); the label stands for that skill
     const m = methodFor(hit.sp);
@@ -191,7 +191,7 @@ export function fishArea(seed, day, at, { budgetMin = 120, minPeak = 0.3, giveUp
     V.stopOperation(v);
     for (let i = 0; i < 300 && V.isOperating(v); i++) V.advanceVoyage(v, 1);
     fishS += v.world.time - s0;
-    stops.push({ peak: hit.peak, sp: hit.sp, n: v.hold.count - n0, min: (v.world.time - s0) / 60 });
+    stops.push({ peak: hit.peak, sp: hit.sp, h: hit.h, n: v.hold.count - n0, min: (v.world.time - s0) / 60 });
     seen = v.obs.pingCount;
   }
   return { area: at.id, day, n: v.hold.count, kg: v.hold.kg, fishMin: fishS / 60, searchMin: (v.world.time - t0 - fishS) / 60, stops };
@@ -200,12 +200,24 @@ export function fishArea(seed, day, at, { budgetMin = 120, minPeak = 0.3, giveUp
 if (import.meta.url === `file://${process.argv[1]}` && process.env.PLAYBOT_FISH) {
   const days = (process.argv[2] || '61,64,67,70,82,85').split(',').map(Number);
   const seed = Number(process.argv[3] || 77);
+  const heights = [];
   console.log('\n試遊AI（釣り）：反応0.3以上で止まり、反応の魚に合う漁法（一本釣り・ジギング・根魚釣り）で釣る。12分釣れなければ次へ。各地120分。');
   for (const at of AREAS) {
     const rows = days.map((d) => fishArea(seed, d, at));
+    for (const r of rows) for (const st of r.stops) if (st.h != null && st.peak >= 0.5 && st.sp !== '?') heights.push(st);
     const sum = (k) => rows.reduce((a, r) => a + r[k], 0);
     const stopN = rows.reduce((a, r) => a + r.stops.length, 0);
     const good = rows.reduce((a, r) => a + r.stops.filter((s) => s.n > 0).length, 0);
     console.log(at.id.padEnd(14), `釣果 ${(sum('n') / rows.length).toFixed(0)}本/${(sum('kg') / rows.length).toFixed(1)}kg（2時間）`, `探す ${(sum('searchMin') / rows.length).toFixed(0)}分・釣る ${(sum('fishMin') / rows.length).toFixed(0)}分`, `止まった ${stopN}回（釣れた ${good}回）`, rows.map((r) => r.stops.map((s) => `${s.sp}${s.peak.toFixed(1)}:${s.n}`).join(' ')).join(' | ').slice(0, 260));
   }
+  // 反応の高さ（底から魚まで）ごとの、1分あたりの釣果（反応0.5以上の、魚の種類のわかるもの。根魚は除く）
+  const rate = (arr) => (arr.reduce((a, b) => a + b.n, 0) / Math.max(1, arr.reduce((a, b) => a + b.min, 0))).toFixed(2);
+  const pel = heights.filter((x) => !['kasago', 'kijihata', 'ara', 'oomonhata', 'akahata', 'kue'].includes(x.sp));
+  const hi = pel.filter((x) => x.h >= 5);
+  const lo = pel.filter((x) => x.h < 5);
+  console.log(`反応の高さ：底から5m以上 ${hi.length}回 ${rate(hi)}本/分、5m未満 ${lo.length}回 ${rate(lo)}本/分`);
+  // 底の近くにいる魚（アジ・マダイ・イサキ）だけ：浮いているほど食いが立っているはず
+  const low = pel.filter((x) => ['aji', 'madai', 'isaki'].includes(x.sp));
+  const bands = [[0, 3], [3, 6], [6, 10], [10, 999]];
+  console.log('底の近くの魚（アジ・マダイ・イサキ）の高さ別：', bands.map(([a, b]) => { const g = low.filter((x) => x.h >= a && x.h < b); return `${a}〜${b === 999 ? '' : b}m ${g.length}回 ${rate(g)}本/分`; }).join('、'));
 }

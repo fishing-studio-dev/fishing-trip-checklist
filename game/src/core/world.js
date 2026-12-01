@@ -1,6 +1,6 @@
 // World state: game time, the day's conditions and fish schools.
 // One shared state feeds the sounder, the catch and the logs (A05).
-import { SPECIES, FEEDING, TIDE_PERIOD, ECHO, BAIT_SHAPES, OFFSHORE, PORT, TRIAL, isTrialDay, FRINGE } from './data.js';
+import { SPECIES, FEEDING, TIDE_PERIOD, ECHO, BAIT_SHAPES, OFFSHORE, PORT, TRIAL, isTrialDay, FRINGE, MOOD_SHAPE } from './data.js';
 import { createRng, rngNext, noise1, hashFloat } from './rng.js';
 import { dayPlan, zoneLuck } from './season.js';
 import { trialPlan } from './trial.js';
@@ -165,24 +165,33 @@ export function offBottomAt(school, t, world = null) {
   const tw = twilightAt({ rise: sun.sunrise, set: sun.sunset }, t);
   const tp = world ? tidePhase(world.cond, t, school.a.x, school.a.y) : { slack: 0, running: 0 };
   // マダイ（本作設定）: hugs the bottom; in the 乗っ込み mornings it stands up well off it
+  const mk = moodShape(school).off; // on the feed they stand up off the bottom, sulking they press down
   if (school.species === 'madai') {
     const up = school.nokkomi ? 9 * tw.dawn : 0;
-    return Math.max(0.6, 1.1 + up + school.offBottomBias * 0.3 + 0.3 * noise1(school.noiseSeed, t / 1500));
+    return Math.max(0.6, (1.1 + up + school.offBottomBias * 0.3 + 0.3 * noise1(school.noiseSeed, t / 1500)) * mk);
   }
   // イサキ（本作設定）: stands up over the top of the reef, higher in the low light
-  if (school.species === 'isaki') return Math.max(2.5, 4.5 + 3.5 * tw.dawn + 2.5 * tw.dusk + 1.2 * tp.slack + school.offBottomBias + 0.8 * noise1(school.noiseSeed, t / 1200));
+  if (school.species === 'isaki') return Math.max(2.5, (4.5 + 3.5 * tw.dawn + 2.5 * tw.dusk + 1.2 * tp.slack + school.offBottomBias + 0.8 * noise1(school.noiseSeed, t / 1200)) * mk);
   // マアジ（本作設定）: higher in the low light. In a hard-running stream they press
   // close to the bottom; as it eases and stops they rise as a looser cloud.
   const base = 2.6 + 5.5 * tw.dawn + 2.0 * tw.dusk + school.offBottomBias + 0.6 * noise1(school.noiseSeed, t / 1200);
-  return Math.max(1.0, base * (1 - 0.45 * tp.running) + 1.6 * tp.slack);
+  return Math.max(1.0, (base * (1 - 0.45 * tp.running) + 1.6 * tp.slack) * mk);
+}
+
+/** The shape the school's mood of the day gives it (MOOD_SHAPE); 根魚, アマダイ and the bait keep theirs. */
+function moodShape(school) {
+  const sp = SPECIES[school.species];
+  if (!school.mood || (sp && (sp.bait || sp.habit === 'reef' || sp.habit === 'burrow'))) return MOOD_SHAPE.usual; // (the bait has its own shapes)
+  return MOOD_SHAPE[school.mood.id] || MOOD_SHAPE.usual;
 }
 
 /** How loose the school is vertically (multiplies sigmaZ): a slack-water アジ cloud spreads. */
 function looseness(school, t, world) {
   if (!world || school.fixedOffBottom != null) return 1;
-  if (school.species !== 'aji' && school.species !== 'isaki') return 1;
+  const mz = moodShape(school).z;
+  if (school.species !== 'aji' && school.species !== 'isaki') return mz;
   const tp = tidePhase(world.cond, t);
-  return 1 + 0.5 * tp.slack - 0.2 * tp.running;
+  return (1 + 0.5 * tp.slack - 0.2 * tp.running) * mz;
 }
 
 /** Depth of a pelagic school's core below the surface (m) — game settings. */
@@ -229,6 +238,13 @@ function baitOf(school, world) {
 /** Full 3D centre: {x, y, z} with z = depth (m, positive down). `world` gives the sun and tide. */
 const BOTTOM_AT = new WeakMap(); // school -> the last {x, y, b}: a school that stays put (根魚 on a reef) asks the seabed once
 export function schoolPose(school, t, world = null) {
+  const p = poseOf(school, t, world);
+  const ms = moodShape(school);
+  if (ms.h === 1) return p;
+  return { ...p, hs: (p.hs || 1) * ms.h }; // a school on the feed spreads wider across; a sulking one is tight
+}
+
+function poseOf(school, t, world) {
   const c = schoolCenter(school, t);
   let memo = BOTTOM_AT.get(school);
   if (!memo) BOTTOM_AT.set(school, (memo = { x: NaN, y: NaN, b: 0 }));
@@ -270,14 +286,14 @@ export function schoolPose(school, t, world = null) {
     const bs = bait ? baitShapeAt(bait, t, world) : null;
     if (bs === 'column' || bs === 'pressed') z = bottom - 5; // waiting at the foot of the bait
     else if (school.baitDepth) z = pelagicDepthAt({ fixedDepth: null, species: 'iwashi', ...school.baitDepth }, t, world) + (school.below || 4);
-    else z = bottom * ((school.depthFrac || 0.6) + 0.08 * noise1(school.noiseSeed, t / 1200));
+    else z = bottom * Math.max(0.15, Math.min(0.92, ((school.depthFrac || 0.6) + 0.08 * noise1(school.noiseSeed, t / 1200)) * moodShape(school).frac));
     return { x: c.x, y: c.y, z: Math.max(3, Math.min(bottom - 2, z)), bottom };
   }
   if (habit === 'midwater') {
     // マサバ（本作設定）: a band in mid water, coming up in the low light
     const sun = world ? sunOf(world) : { sunrise: 5.5 * 3600, sunset: 18.5 * 3600 };
     const tw = twilightAt({ rise: sun.sunrise, set: sun.sunset }, t);
-    const frac = (school.depthFrac || 0.5) - 0.2 * Math.max(tw.dawn, tw.dusk) + 0.05 * noise1(school.noiseSeed, t / 900);
+    const frac = Math.max(0.15, Math.min(0.92, ((school.depthFrac || 0.5) - 0.2 * Math.max(tw.dawn, tw.dusk) + 0.05 * noise1(school.noiseSeed, t / 900)) * moodShape(school).frac));
     return { x: c.x, y: c.y, z: Math.max(4, Math.min(bottom - 4, bottom * frac)), bottom };
   }
   const off = offBottomAt(school, t, world);

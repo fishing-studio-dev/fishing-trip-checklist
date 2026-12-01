@@ -3,7 +3,7 @@
 // out before leaving; サワラ come in waves while the water is warm enough.
 // Days covered by SEASON_SCRIPT use scripted fish; later days are procedural.
 // Everything is a pure function of (worldSeed, day) — no stored world state.
-import { SEASON_SCRIPT, SPECIES, MOODS, OFFSHORE, OPEN_SEA, PORT, SATELLITES } from './data.js';
+import { SEASON_SCRIPT, SPECIES, MOODS, MOODS_FAR, OFFSHORE, OPEN_SEA, PORT, SATELLITES } from './data.js';
 import { hashFloat, hashString } from './rng.js';
 import { makeDayConditions, STRUCTURES, FEATURES, BANKS, areaNameAt, depthAt, isLand, nanatsuXY } from './sea.js';
 import { abundanceOf, bigShareOf } from './almanac.js';
@@ -695,10 +695,13 @@ function amadaiSchools(seed, d) {
   return out;
 }
 
+/** How far out a place is: 0 up to 4 km from the port, 1 from 9 km (the same measure as the far schools' luck). */
+const farness = (a) => Math.max(0, Math.min(1, (Math.hypot(a.x - PORT.dock.x, a.y - PORT.dock.y) - OFFSHORE.nearR) / (OFFSHORE.farR - OFFSHORE.nearR)));
+
 /** The mood of a school for the day (MOODS): most follow the rule, some do not. */
-export function moodOf(seed, d, schoolId) {
+export function moodOf(seed, d, schoolId, w = 0) {
   let r = hashFloat(seed, d, keyOf(schoolId), 861);
-  for (const m of MOODS) {
+  for (const m of w >= 0.5 ? MOODS_FAR : MOODS) {
     r -= m.p;
     if (r < 0) return { id: m.id, k: m.k };
   }
@@ -921,7 +924,7 @@ export function dayPlan(seed, d) {
   schools.push(...secondRound(seed, d));
   schools.push(...openSeaSchools(seed, d));
   schools.push(...satellitesOf(seed, d, schools));
-  for (const s of schools) s.mood = moodOf(seed, d, s.id);
+  for (const s of schools) s.mood = moodOf(seed, d, s.id, farness(s.a));
   return { schools, scripted: false };
 }
 

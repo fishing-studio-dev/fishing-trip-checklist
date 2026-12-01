@@ -545,6 +545,13 @@ function rules(seed, d, hadSawara) {
       out.push(report({ originId: `O${d}-araki-rule-far`, speaker: 'araki', kind: 'rule', methodId: null, obsDay: d, obsT: BRIEFING_T, text: '沖は大きい群れがいて当たれば大きいが、燃料も時間もかかる。日によっては近場のほうがよく釣れる。昨日の沖の話と、近場の話を見比べるといい。' }));
     }
   }
+  // 反応の形（forecast-free, a thing everyone knows: how a school on the feed looks against one that sulks）
+  if (d % 5 === 2) {
+    out.push(report({ originId: `O${d}-gen-rule-shape`, speaker: 'gen', kind: 'rule', methodId: 'handline', obsDay: d, obsT: BRIEFING_T, text: '反応が底にべったり張り付いとるときは、なんぼおっても食わん。底からふわっと浮いてきたら食い出す。' }));
+  }
+  if (d >= PEERS.araki.fromDay && d % 4 === 1) {
+    out.push(report({ originId: `O${d}-araki-rule-shape`, speaker: 'araki', kind: 'rule', methodId: null, obsDay: d, obsT: BRIEFING_T, text: '沖の群れは当たり外れが大きい。浮いた反応に当たれば一気に来るが、べた底の反応なら見切って次を探せ。点々と映る散った魚の濃いほうへ走れば、群れの本体がおる。' }));
+  }
   if (hashFloat(seed, d, 535) < 0.35) {
     out.push(report({ originId: `O${d}-gen-rule-face`, speaker: 'gen', kind: 'rule', methodId: 'handline', obsDay: d, obsT: BRIEFING_T, text: '瀬のアジは潮の当たる側（潮表）に付く。北東へ流れる上げ潮なら南西側、南西へ流れる下げ潮なら北東側だ。潮が変われば反対の面へ回れ。' }));
   }
