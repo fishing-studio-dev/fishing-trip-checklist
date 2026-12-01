@@ -144,6 +144,10 @@
 - `npm run lint`・`npm test`・`npm run build:page`・`npm run e2e`・`node tests/e2e/mobile.cjs`・`node tools/simgolden.mjs`（新しい基準を PLAN_PERF の追記へ）。
 - `docs/DECISIONS.md`・`STATUS.md`・`VALIDATION.md`。公開ページを更新。
 
+### 段9で実際にやったこと（Sonnet・記録）
+
+- `npm run lint`・`npm test`（316件）・`npm run build:page`・`npm run e2e`（134/134）・`node tests/e2e/mobile.cjs`（77/77）・`node tools/simgolden.mjs`（段1のときと同じ：PLAN_PERF 追記6）すべて通った。公開ページを更新。
+
 ## 段と担当
 
 | 段 | 内容 | モデル | 考える深さ |
