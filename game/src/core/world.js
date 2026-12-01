@@ -1,6 +1,6 @@
 // World state: game time, the day's conditions and fish schools.
 // One shared state feeds the sounder, the catch and the logs (A05).
-import { SPECIES, FEEDING, TIDE_PERIOD, ECHO, BAIT_SHAPES, OFFSHORE, PORT, TRIAL, isTrialDay } from './data.js';
+import { SPECIES, FEEDING, TIDE_PERIOD, ECHO, BAIT_SHAPES, OFFSHORE, PORT, TRIAL, isTrialDay, FRINGE } from './data.js';
 import { createRng, rngNext, noise1, hashFloat } from './rng.js';
 import { dayPlan, zoneLuck } from './season.js';
 import { trialPlan } from './trial.js';
@@ -359,6 +359,40 @@ export function schoolDensity(s, p, x, y, z, bottom = -1) {
   return ((p.dm || 1) * n / (SQRT2PI3 * sh * sh * sz)) * Math.exp(-0.5 * (dh2 + dz * dz));
 }
 
+/** The geometry of a school's 散り魚 (σF, m; 0 for 根魚, アマダイ and lit squid): from its place and its size alone, not its counts. */
+export function fringeSpread(s) {
+  const sp = SPECIES[s.species];
+  if (s.light || !sp || sp.habit === 'reef' || sp.habit === 'burrow') return 0;
+  const wFar = Math.max(0, Math.min(1, (Math.hypot(s.a.x - PORT.dock.x, s.a.y - PORT.dock.y) - OFFSHORE.nearR) / (OFFSHORE.farR - OFFSHORE.nearR)));
+  return Math.min(FRINGE.maxR, Math.max(FRINGE.minR, FRINGE.k * s.sigmaH)) * (1 + (FRINGE.farK - 1) * wFar);
+}
+
+/**
+ * 散り魚: the horizontal spread (σF, m) of the fish spread wide and thin around a school; 0 for a school that has none (根魚,
+ * アマダイ, lit squid, a school under FRINGE.minTotal). The geometry is worked out once per school (see reachOf).
+ */
+export function fringeSigma(s) {
+  return schoolTotal(s) >= FRINGE.minTotal ? reachOf(s).fs : 0;
+}
+
+/**
+ * 散り魚の密度 (fish / m^3): a wide, flat Gaussian around the school's centre (horizontal σF, vertical σz·zK about the
+ * school's depth), cut at 3 sigma and at the sea floor and the surface. Holds FRINGE.share of the school's fish. `fs` is
+ * fringeSigma(s) (the caller has it already).
+ */
+export function fringeDensity(s, p, x, y, z, fs, bottom = -1) {
+  const dx = x - p.x;
+  const dy = y - p.y;
+  const dh2 = (dx * dx + dy * dy) / (fs * fs);
+  if (dh2 > 9) return 0;
+  const sz = (p.sz || s.sigmaZ * (p.zs || 1)) * FRINGE.zK;
+  const dz = (z - p.z) / sz;
+  if (dz * dz > 9) return 0;
+  const floor = bottom >= 0 ? bottom : p.bottom;
+  if (z < 0.5 || z > floor - 0.3) return 0;
+  return ((FRINGE.share * schoolTotal(s)) / (SQRT2PI3 * fs * fs * sz)) * Math.exp(-0.5 * (dh2 + dz * dz));
+}
+
 /**
  * Fish density (fish / m^3) at (x, y, depth z), optionally for one species
  * (or a list of species). Truncated at 3 sigma so that empty water is exactly
@@ -384,7 +418,15 @@ export function densityAt(world, x, y, z, poses, species = null) {
     if (ex * ex + ey * ey > lim * lim) continue;
     const p = poses ? poses[i] : schoolPose(s, world.time, world);
     if (s.hug && bottom < 0) bottom = depthAt(x, y);
-    const rho = schoolDensity(s, p, x, y, z, bottom);
+    let rho = schoolDensity(s, p, x, y, z, bottom);
+    // (the fish spread around the school count too: far from the school this is all there is, so the school that holds them is `best`)
+    if (rc.fs > 0 && !p.stub) {
+      const fs = fringeSigma(s);
+      if (fs > 0) {
+        if (bottom < 0) bottom = depthAt(x, y);
+        rho += fringeDensity(s, p, x, y, z, fs, bottom);
+      }
+    }
     if (rho <= 0) continue;
     total += rho;
     if (rho > bestRho) {
@@ -550,7 +592,10 @@ function reachOf(s) {
   const o = s.orbitR || 0;
   let r = REACH.get(s);
   if (!r || r.ax !== s.a.x || r.ay !== s.a.y || r.bx !== s.b.x || r.by !== s.b.y || r.o !== o || r.f !== f) {
-    r = { ax: s.a.x, ay: s.a.y, bx: s.b.x, by: s.b.y, o, f, mx: (s.a.x + s.b.x) / 2, my: (s.a.y + s.b.y) / 2, R: Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y) / 2 + o + f + 1 };
+    r = { ax: s.a.x, ay: s.a.y, bx: s.b.x, by: s.b.y, o, f, mx: (s.a.x + s.b.x) / 2, my: (s.a.y + s.b.y) / 2, R: Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y) / 2 + o + f + 1, fs: 0 };
+    // the spread fish reach 3 σF out; callers add 6 σH to R, so R carries only what 3 σF has more than that
+    r.fs = fringeSpread(s);
+    if (r.fs > 0) r.R += Math.max(0, 3 * r.fs - 6 * s.sigmaH);
     r.stub = Object.freeze({ x: r.mx, y: r.my, z: 0, bottom: 0, stub: true }); // shared: nobody writes to a pose
     REACH.set(s, r);
   }

@@ -89,9 +89,9 @@ export function searchArea(seed, day, at, { searchMin = 30, fishMin = 30, level 
         if (f >= CLASS[0][1]) {
           any++;
           for (const [name, th] of CLASS) if (f >= th && first[name] == null) first[name] = (col.t - t0) / 60;
-          if (!cur) cur = { x: col.x, y: col.y, t: col.t, peak: f, depth: col.fishDepth, bottom: col.bottomCenter, len: 0 };
+          if (!cur) cur = { x: col.x, y: col.y, t: col.t, peak: f, depth: col.fishZ, bottom: col.bottomCenter, len: 0 };
           cur.len++;
-          if (f > cur.peak) Object.assign(cur, { x: col.x, y: col.y, t: col.t, peak: f, depth: col.fishDepth, bottom: col.bottomCenter });
+          if (f > cur.peak) Object.assign(cur, { x: col.x, y: col.y, t: col.t, peak: f, depth: col.fishZ, bottom: col.bottomCenter });
         } else if (cur) {
           reactions.push(cur);
           cur = null;

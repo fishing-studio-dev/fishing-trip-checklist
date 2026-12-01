@@ -46,7 +46,7 @@ test('a school 220 m away shows on the sonar where it really is; the down-lookin
   const s = strongest(v);
   assert.ok(s.best > 120, `echo ${s.best}`);
   assert.ok(Math.hypot(s.at.x - 1650, s.at.y - 1660) < 30, `at ${Math.round(s.at.x)},${Math.round(s.at.y)}`);
-  assert.ok(v.obs.cols.every((c) => c.maxFish < 0.05));
+  assert.ok(v.obs.cols.every((c) => c.maxFish < 0.3)); // (the thin fish spread around the school may show as dim dots, never as an echo of the school)
 });
 
 test('a 漁礁 shows as a hard return at its place; open water is dark', () => {

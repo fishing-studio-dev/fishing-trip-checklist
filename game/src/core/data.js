@@ -1187,6 +1187,15 @@ export const SEASON_SCRIPT = {
 };
 
 /**
+ * 散り魚（本作設定）: around every school some fish are spread wide and thin — on the sounder a few dots a ping, more of them
+ * the nearer the school. `share`: the school's fish that are spread (the same fish as the school's counts, drawn a second time
+ * for the echo and the catch: whatever is caught comes off the school). σF = clamp(k·σH, minR, maxR) × (1 + (farK − 1)·w)
+ * (w: 0 near the port → 1 far out, as in applyZoneLuck). `zK`: how much taller than the school the spread is. `dotTs`: how
+ * strong a dot is on the sounder (kept under 0.3 × the 0.75..1 scatter, so a dot never passes the 0.3 and 0.35 thresholds that the tana, the hunch and the bait hint read). `minTotal`: schools smaller than this have none. Reef fish, burrowers and lit squid have none.
+ */
+export const FRINGE = { share: 0.35, k: 6, minR: 250, maxR: 900, farK: 1.8, zK: 3, dotTs: 0.3, minTotal: 20 };
+
+/**
  * 1日試遊（本作設定）: a single made-up day on which every ground is at its best. The sea is the one real world of the seed,
  * but each school is the biggest one that ground held on any of the `scanDays` days from `scanFrom` (a year), the weather is
  * fair and calm, the water is at the middle of the fishes' comfortable range and both near and far grounds are lucky.

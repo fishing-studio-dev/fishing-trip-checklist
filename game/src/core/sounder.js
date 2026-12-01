@@ -2,10 +2,10 @@
 // the beam footprint under the boat. Pings are taken by the simulation on a
 // fixed schedule whether or not the sounder panel is visible (A06).
 import { depthAt, bottomIsRocky } from './sea.js';
-import { schoolDensity, posesAt, schoolTotal, sunOf } from './world.js';
+import { schoolDensity, posesAt, schoolTotal, sunOf, fringeSigma } from './world.js';
 import { daylightAt, calendarOf } from './calendar.js';
 import { hashFloat, noise1 } from './rng.js';
-import { ECHO, ECHO_WATER } from './data.js';
+import { ECHO, ECHO_WATER, FRINGE } from './data.js';
 
 export const HISTORY_COLS = 360; // 180 game seconds at 2 pings/s
 
@@ -72,12 +72,20 @@ export function pingColumn(world, x, y, spec, pingIndex) {
   // schools that can be inside the beam at all, by how they show
   const clouds = [];
   const singles = [];
+  const fringes = []; // the fish spread wide around a school (散り魚): a few dots a ping
   for (let i = 0; i < world.schools.length; i++) {
     const s = world.schools[i];
     if (schoolTotal(s) <= 0) continue;
     const e = ECHO[s.species] || { kind: 'school', ts: 1 };
     if (e.kind === 'none') continue;
     const p = poses[i];
+    if (!p.stub) {
+      const fs = fringeSigma(s);
+      if (fs > 0) {
+        const d2 = (p.x - x) ** 2 + (p.y - y) ** 2;
+        if (d2 <= (3 * fs) ** 2) fringes.push({ s, p, fs, d2 });
+      }
+    }
     const reach = 3 * s.sigmaH * (p.hs || 1) + bottom * tanA;
     if (Math.hypot(p.x - x, p.y - y) > reach) continue;
     if (e.kind === 'single') singles.push({ s, p, e });
@@ -181,13 +189,35 @@ export function pingColumn(world, x, y, spec, pingIndex) {
       }
     }
   }
+  // 散り魚: expected number of spread fish inside the beam = (fish spread) x (their density on the flat) x (the beam's area at that depth)
+  for (const f of fringes) {
+    const { s, p, fs, d2 } = f;
+    const zc = Math.max(1, p.z);
+    const area = Math.PI * (zc * tanA) ** 2;
+    const lambda = ((FRINGE.share * schoolTotal(s)) / (2 * Math.PI * fs * fs)) * Math.exp(-0.5 * d2 / (fs * fs)) * area;
+    const k = Math.min(2, Math.floor(lambda + hashFloat(pingIndex, s.noiseSeed, 31)));
+    const sz = (p.sz || s.sigmaZ * (p.zs || 1)) * FRINGE.zK;
+    for (let j = 0; j < k; j++) {
+      const z = p.z + gauss(s.noiseSeed + pingIndex, j, s.noiseSeed) * sz;
+      if (z < 1 || z > bTop - 0.7) continue;
+      const v = FRINGE.dotTs * (0.75 + 0.25 * hashFloat(pingIndex, s.noiseSeed, j + 33));
+      const c = Math.floor(z / spec.binSize);
+      for (let d = 0; d <= (hashFloat(pingIndex, s.noiseSeed, j + 35) < 0.5 ? 1 : 0); d++) if (c + d < nBins) fishV[c + d] = Math.max(fishV[c + d], v);
+    }
+  }
   let maxFish = 0;
   let fishDepthSum = 0;
   let fishWeight = 0;
+  let fzSum = 0;
+  let fzWeight = 0;
   for (let i = 0; i < nBins; i++) {
     const z = (i + 0.5) * spec.binSize;
     let v = z < bTop ? fishV[i] : 0;
     if (v > maxFish) maxFish = v;
+    if (v > 0.05) {
+      fzSum += z * v;
+      fzWeight += v;
+    }
     if (z < bTop) {
       if (dslC != null) v = Math.max(v, ECHO_WATER.dsl * Math.exp(-0.5 * ((z - dslC) / 3) ** 2) * (0.55 + 0.25 * noise1(4242, z * 0.25 + t / 90) + 0.2 * hashFloat(pingIndex >> 1, i, 21)));
       if (thermoZ != null) v = Math.max(v, ECHO_WATER.thermocline * Math.exp(-0.5 * ((z - thermoZ) / 0.35) ** 2));
@@ -219,6 +249,7 @@ export function pingColumn(world, x, y, spec, pingIndex) {
     bins,
     maxFish,
     fishDepth: fishWeight > 0 ? fishDepthSum / fishWeight : null,
+    fishZ: fzWeight > 0 ? fzSum / fzWeight : null, // the depth of the fish echoes alone (no plankton layer, no thermocline)
   };
 }
 

@@ -181,7 +181,7 @@ test('持ち時間：途中でやめても残りは持ち越され、続きを�
 });
 
 // ---- 群れの空間索引（段1）：近くだけ姿勢を求める答えは、全部を調べたときと同じ ----
-import { normalizeSchool } from '../src/core/world.js';
+import { normalizeSchool, fringeSpread } from '../src/core/world.js';
 import { hashFloat } from '../src/core/rng.js';
 
 /** The old way, written out: every school's disc and the same test (no grid). */
@@ -189,7 +189,8 @@ function posesAtBrute(w, t, near) {
   return w.schools.map((s) => {
     const mx = (s.a.x + s.b.x) / 2;
     const my = (s.a.y + s.b.y) / 2;
-    const R = Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y) / 2 + (s.orbitR || 0) + (s.holdTo ? s.holdTo.face : 0) + 1;
+    let R = Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y) / 2 + (s.orbitR || 0) + (s.holdTo ? s.holdTo.face : 0) + 1;
+    R += Math.max(0, 3 * fringeSpread(s) - 6 * s.sigmaH); // (the fish spread around a school reach 3 σF out)
     const lim = near.r + 6 * s.sigmaH + 60 + R;
     const far = (mx - near.x) ** 2 + (my - near.y) ** 2 > lim * lim;
     return far ? null : schoolPose(s, t, w);

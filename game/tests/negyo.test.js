@@ -57,7 +57,7 @@ test('根魚 sit right on the structures: dense just over the rocks, nothing a l
   // 60 m off the 漁礁: nothing
   assert.equal(densityAt(w, g1.x + 60, g1.y, depthAt(g1.x + 60, g1.y) - 0.7, null, ['kasago', 'kijihata', 'ara']).total, 0);
   // the アジ handline only ever reads マアジ
-  assert.equal(densityAt(w, g1.x, g1.y, depthAt(g1.x, g1.y) - 0.7, null, 'aji').total, 0);
+  assert.ok(densityAt(w, g1.x, g1.y, depthAt(g1.x, g1.y) - 0.7, null, 'aji').total < 1e-4); // (at most the thin fish spread around an アジ school)
   // アラ only on the big 根
   const ara = w.schools.filter((s) => s.species === 'ara');
   assert.ok(ara.length > 0 && ara.every((s) => /^n\d|s4-nn|s4-os|s4-hk|s5-seto|s5-kseto|okise_rock|oose_rock|sone_rock|nana_rock|chuo_rock|iki_rock|gotoN_rock/.test(s.habitat)), ara.map((s) => s.habitat).join(','));
