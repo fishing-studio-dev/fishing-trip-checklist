@@ -240,6 +240,10 @@
 - 公開ページ（https://claude.ai/artifact/Lc8UNWGpvdxYXdQuThEnwJ ）を更新。
 - 返事：試遊AIの前後の表（目標 A〜F）、実際にやってほしいこと（沖で点の濃いほうへ走る・浮いた反応とべた底の反応を見比べる）。次は人による試遊。
 
+### 段5で実際にやったこと（Sonnet・記録）
+
+- `npm run lint`・`npm test`（292件）・`npm run build:page`・`npm run e2e`（121/121）・`node tests/e2e/mobile.cjs`（77/77）すべて通った。公開ページを更新。`simgolden` の新しい基準は PLAN_PERF 追記5。
+
 ## 段と担当
 
 | 段 | 内容 | モデル | 考える深さ |
