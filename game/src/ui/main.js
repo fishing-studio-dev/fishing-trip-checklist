@@ -23,7 +23,7 @@ import { calendarOf, dayTimes } from '../core/calendar.js';
 import { schoolCenter, tidePhase } from '../core/world.js';
 import { buildStaticMap, drawChart, drawBriefingChart, chartToWorld, worldToChart, bathyCanvas, CHART_SPANS, SMALL_SPANS } from './chart.js';
 import { drawSideView } from './sideView.js';
-import { markList, editSavedMark, removeSavedMark, removeSavedMarks, sortMarks, MARK_KINDS, MARK_LIMITS, MARK_CATS } from '../core/marks.js';
+import { markList, editSavedMark, removeSavedMark, removeSavedMarks, sortMarks, resolveDayMarks, savedToday, MARK_KINDS, MARK_LIMITS, MARK_CATS } from '../core/marks.js';
 import { drawSonar, sonarTap } from './sonarView.js';
 import { cellsFromBathy } from '../core/bathy.js';
 import { createSounderView } from './sounderView.js';
@@ -362,6 +362,8 @@ function nearScenario() {
 function arriveAndSettle() {
   if (app.settling) return;
   app.settling = true;
+  app.markDecide = null; // (the marks of this voyage have not been sorted yet)
+  app.markDecided = false;
   app.summary = summarizeVoyage(app.voyage);
   const res = settleVoyage(app.profile, app.summary);
   if (!res.ok) {
@@ -724,6 +726,12 @@ function bulkDeleteMarks() {
   marksModal();
 }
 
+/** The 今日の印 card of the landing screen drawn again in place (the page keeps its scroll). */
+function refreshDayMarks() {
+  const el = $('dayMarks');
+  if (el) el.outerHTML = S.dayMarksCard(app);
+}
+
 function markAction(act, key) {
   const atSea = app.screen === 'sea' && !!app.voyage;
   const v = atSea ? app.voyage : null;
@@ -752,6 +760,16 @@ function markAction(act, key) {
       if (single) modal(null);
       else marksModal();
       toast('印を保存しました');
+      break;
+    }
+    case 'markPendKeep':
+    case 'markPendDrop': {
+      if (row.source !== 'pending') break;
+      const r = resolveDayMarks(app.profile, act === 'markPendKeep' ? { keepIds: [row.id], all: false } : { dropIds: [row.id], all: false });
+      commit(r.profile, act === 'markPendKeep' ? '昨日の印を残した' : '昨日の印を消した');
+      refreshPort();
+      marksModal();
+      toast(act === 'markPendKeep' ? `「${row.title}」を残しました` : `「${row.title}」を消しました`);
       break;
     }
     case 'markDel':
@@ -1471,8 +1489,33 @@ document.addEventListener('click', (e) => {
     case 'markDelYes':
     case 'markGo':
     case 'markShow':
+    case 'markPendKeep':
+    case 'markPendDrop':
       markAction(act, b.dataset.key);
       break;
+    case 'markDay':
+      app.markDecide = { ...(app.markDecide || {}), [b.dataset.id]: b.dataset.v };
+      refreshDayMarks();
+      break;
+    case 'markDayAll': {
+      const all = {};
+      for (const m of [...savedToday(app.profile), ...(app.profile.lastDayMarks || [])]) all[m.id] = b.dataset.v;
+      app.markDecide = all;
+      refreshDayMarks();
+      break;
+    }
+    case 'markDayCommit': {
+      const dec = app.markDecide || {};
+      const keepIds = (app.profile.lastDayMarks || []).filter((m) => dec[m.id] === 'keep').map((m) => m.id);
+      const dropSavedIds = savedToday(app.profile).filter((m) => dec[m.id] === 'drop').map((m) => m.id);
+      const r = resolveDayMarks(app.profile, { keepIds, dropSavedIds });
+      commit(r.profile, '印を整理した');
+      app.markDecided = true;
+      app.markDecide = null;
+      refreshDayMarks();
+      toast(`印を整理しました（残した印 ${savedToday(app.profile).length}）`);
+      break;
+    }
     case 'sounder':
     case 'sonar':
     case 'sonarRange':

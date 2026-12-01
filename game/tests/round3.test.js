@@ -163,7 +163,7 @@ test('青物の手順: the panel says whether the boat is on the reef face the s
 });
 
 import { BOATS, EQUIPMENT } from '../src/core/data.js';
-import { validateProfile, migrateProfile10to11, migrateProfile11to12, migrateProfile12to13, PROFILE_SCHEMA } from '../src/core/profile.js';
+import { validateProfile, migrateProfile10to11, migrateProfile11to12, migrateProfile12to13, migrateProfile13to14, PROFILE_SCHEMA } from '../src/core/profile.js';
 import { purchaseEquipment } from '../src/core/economy.js';
 
 function cruiserWith(bow) {
@@ -234,7 +234,7 @@ test('format 11: a medium boat from an older save gets the two bow holders, empt
   p10.schema = 10;
   delete p10.boat.slots.bow_starboard_reel;
   delete p10.boat.slots.bow_port_reel;
-  const q = migrateProfile12to13(migrateProfile11to12(migrateProfile10to11(p10)));
+  const q = migrateProfile13to14(migrateProfile12to13(migrateProfile11to12(migrateProfile10to11(p10))));
   assert.equal(q.schema, PROFILE_SCHEMA);
   assert.equal(q.boat.slots.bow_starboard_reel, null);
   assert.equal(q.boat.slots.bow_port_reel, null);
@@ -297,9 +297,9 @@ import { sortMarks, removeSavedMarks, editSavedMark, keepVoyageMarks, markList }
 test('印: a kind with every mark, sorted and filtered lists, several deleted at once', () => {
   let p = createProfile({ worldSeed: 77, now: NOW });
   keepVoyageMarks(p, [
-    { kind: 'manual', x: 100, y: 200, t: 7 * 3600, name: 'b根', memo: '', cat: 'ne' },
-    { kind: 'sonar', x: 300, y: 400, t: 8 * 3600, name: 'aベイト', memo: '', cat: 'bait' },
-    { kind: 'sounder', x: 500, y: 600, t: 9 * 3600, name: '', memo: '', cat: 'nonsense' },
+    { kind: 'manual', x: 100, y: 200, t: 7 * 3600, name: 'b根', memo: '', cat: 'ne', keep: 'always' },
+    { kind: 'sonar', x: 300, y: 400, t: 8 * 3600, name: 'aベイト', memo: '', cat: 'bait', keep: 'always' },
+    { kind: 'sounder', x: 500, y: 600, t: 9 * 3600, name: '', memo: '', cat: 'nonsense', keep: 'always' },
   ], 3);
   assert.deepEqual(p.marks.map((m) => m.cat), ['ne', 'bait', 'other']);
   const rows = markList(p);

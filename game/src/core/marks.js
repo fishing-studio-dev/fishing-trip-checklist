@@ -12,6 +12,7 @@ export const MARK_KINDS = {
   side: { label: 'サイドビューの反応', short: '左右' },
   sonar: { label: 'ソナーの反応', short: 'ソナー' },
   chart: { label: '海図の印', short: '印' },
+  auto: { label: '魚探の自動の印', short: '自動' },
 };
 export const MARK_LIMITS = { name: 16, memo: 60, saved: 300, voyage: 80, auto: 40 };
 // 印の種類（第3期後半）: what the player says the place is — chosen when the mark is made
@@ -99,10 +100,13 @@ export function removeSavedMark(profile, id) {
 
 /** Marks made at sea → saved marks (at settlement). Mutates the profile copy it is given. */
 export function keepVoyageMarks(p, marks, day) {
+  // 「ずっと残す」 marks go into the saved list at once (a closed page never loses them); today's other marks and the automatic ones
+  // wait in `lastDayMarks` for the player to decide (帰港後の整理) — what is not decided is dropped when the next voyage starts
+  const pending = [];
   for (const m of marks || []) {
-    if (m.kind === 'auto') continue;
     p.markSeq += 1;
-    p.marks.push({
+    const auto = m.kind === 'auto';
+    const rec = {
       id: `M${p.markSeq}`,
       x: Math.round(m.x),
       y: Math.round(m.y),
@@ -114,10 +118,41 @@ export function keepVoyageMarks(p, marks, day) {
       kind: MARK_KINDS[m.kind] ? m.kind : 'manual',
       depth: m.bottom != null ? Math.round(m.bottom * 10) / 10 : null, // the bottom depth there
       echo: m.depth != null ? Math.round(m.depth * 10) / 10 : null, // the fish echo depth seen
-    });
+      keep: !auto && m.keep === 'always' ? 'always' : 'today',
+    };
+    if (rec.keep === 'always') p.marks.push(rec);
+    else pending.push(rec);
   }
   if (p.marks.length > MARK_LIMITS.saved) p.marks.splice(0, p.marks.length - MARK_LIMITS.saved);
+  p.lastDayMarks = pending.slice(-(MARK_LIMITS.voyage + MARK_LIMITS.auto));
 }
+
+/**
+ * 帰港後の印の整理: the marks of the last voyage that were waiting (`lastDayMarks`) go into the saved list when their id is in
+ * `keepIds`, the rest are dropped (with `all: false` only the ones named in `keepIds`/`dropIds` are settled and the others keep
+ * waiting); `dropSavedIds` are marks saved today (「ずっと」) that the player changed their mind about.
+ * Returns {ok, profile} with a whole new profile.
+ */
+export function resolveDayMarks(profile, { keepIds = [], dropIds = [], dropSavedIds = [], all = true } = {}) {
+  const p = JSON.parse(JSON.stringify(profile));
+  const keep = new Set(keepIds);
+  const drop = new Set(dropIds);
+  const left = [];
+  for (const m of p.lastDayMarks || []) {
+    if (keep.has(m.id)) p.marks.push({ ...m, keep: 'always' });
+    else if (!all && !drop.has(m.id)) left.push(m); // one at a time (the port's list): the others keep waiting
+  }
+  if (dropSavedIds.length) {
+    const drop = new Set(dropSavedIds);
+    p.marks = p.marks.filter((m) => !drop.has(m.id));
+  }
+  if (p.marks.length > MARK_LIMITS.saved) p.marks.splice(0, p.marks.length - MARK_LIMITS.saved);
+  p.lastDayMarks = left;
+  return { ok: true, profile: p };
+}
+
+/** The marks made on the last voyage and saved for good (「ずっと残す」）: what the 整理 can still take back. */
+export const savedToday = (profile) => ((profile && profile.marks) || []).filter((m) => m.day === profile.day && m.keep === 'always');
 
 // ---------------------------------------------------------------- the list
 
@@ -135,6 +170,7 @@ export function bearingOf(from, to) {
 export function markList(profile, v = null) {
   const rows = [];
   for (const m of (profile && profile.marks) || []) rows.push({ key: `s:${m.id}`, source: 'saved', ...m, cat: catOf(m.cat), echo: m.echo != null ? m.echo : null, title: markTitle(m) });
+  for (const m of (profile && profile.lastDayMarks) || []) rows.push({ key: `p:${m.id}`, source: 'pending', ...m, cat: catOf(m.cat), echo: m.echo != null ? m.echo : null, title: markTitle(m) });
   if (v) {
     for (const m of v.obs.marks) {
       if (m.kind === 'auto') continue;

@@ -4,7 +4,7 @@ import { START_PROFILE, BOATS, EQUIPMENT, METHODS, DIFFICULTY, fits } from './da
 import { emptyBathy } from './bathy.js';
 import { yearOf, YEAR_DAYS } from './calendar.js';
 
-export const PROFILE_SCHEMA = 13;
+export const PROFILE_SCHEMA = 14;
 
 export function createProfile({ worldSeed, now = new Date().toISOString(), difficulty = 'normal' } = {}) {
   const seed = worldSeed != null ? worldSeed >>> 0 : (Math.floor(Math.random() * 0xffffffff) >>> 0);
@@ -37,7 +37,8 @@ export function createProfile({ worldSeed, now = new Date().toISOString(), diffi
     boatSeq: 1,
     boatHistory: [], // boats traded in: {uid, model, name, tradeIn, day}
     bathy: emptyBathy(), // the player's own depth map (デプスマッピング)
-    marks: [], // the player's own marks, kept across days: {id, x, y, name, memo, day, t, kind, depth}
+    marks: [], // the player's own marks, kept across days: {id, x, y, name, memo, day, t, kind, depth, keep}
+    lastDayMarks: [], // the last voyage's marks waiting to be sorted (今日だけの印・自動の印): dropped when the next voyage starts
     markSeq: 0,
   };
 }
@@ -47,6 +48,17 @@ export function createProfile({ worldSeed, now = new Date().toISOString(), diffi
  * no orders yet; the records start from the catch logged so far (count and kg,
  * no biggest — fish had no weight of their own before); no year reviewed.
  */
+/**
+ * Schema 13 -> 14 (PLAN_R8): the marks of the last voyage wait in `lastDayMarks` to be sorted after landing; in an
+ * older save nothing waits, and the marks it has stay as they are (a mark without `keep` is kept for good).
+ */
+export function migrateProfile13to14(p13) {
+  const p = clone(p13);
+  p.schema = 14;
+  p.lastDayMarks = [];
+  return p;
+}
+
 /**
  * Schema 12 -> 13 (第5期): the sea has a new seabed, so the player's own depth map no longer fits it.
  * It is kept as `bathyR4` (never deleted, not shown) and a new, empty map starts. Marks, logs and
@@ -204,6 +216,7 @@ export function markDeparture(profile, now = new Date().toISOString(), plan = nu
   if (profile.activeVoyage) throw new Error('すでに航海中です。');
   const p = clone(profile);
   p.day += 1;
+  p.lastDayMarks = []; // the marks the player did not sort after the last voyage are let go (the saved ones stay)
   p.activeVoyage = { id: `V${p.day}`, day: p.day, departedAt: now, snapshot: null, plan, crew: crew ? 1 : 0, night: night ? 1 : 0 };
   return p;
 }
@@ -282,6 +295,7 @@ export function validateProfile(p) {
   }
   if (typeof p.boatSeq !== 'number' || !Array.isArray(p.boatHistory)) errs.push('船の記録が不正です');
   if (!p.bathy || typeof p.bathy.tiles !== 'object' || !Array.isArray(p.marks) || typeof p.markSeq !== 'number') errs.push('海図の記録（水深・印）が不正です');
+  if (!Array.isArray(p.lastDayMarks)) errs.push('帰港後に整理する印の記録がありません');
   if (p.bathyR4 != null && (typeof p.bathyR4 !== 'object' || typeof p.bathyR4.tiles !== 'object')) errs.push('前の海の水深図の記録が不正です');
   if (!Array.isArray(p.ledger)) errs.push('収支の記録がありません');
   if (typeof p.extraLines !== 'number' || p.extraLines < 0 || p.extraLines > 2) errs.push('延縄の縄の数が不正です');

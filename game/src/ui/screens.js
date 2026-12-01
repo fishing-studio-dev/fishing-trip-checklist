@@ -7,6 +7,7 @@ import { forecastText, fmtClock, fmtClockNight, tideCurve } from '../core/sea.js
 import { calendarOf, dayTimes } from '../core/calendar.js';
 import { ordersOffered, activeOrders } from '../core/orders.js';
 import { yearSummary } from '../core/review.js';
+import { MARK_KINDS, markTitle, savedToday } from '../core/marks.js';
 import { almanacOf } from '../core/almanac.js';
 import { reportLine, KIND_LABEL } from '../core/reports.js';
 import { similarLogs, todaysReports, timeBandLabel, logTags, opRate, gearOfType, logGearItems, methodGear } from '../core/knowledge.js';
@@ -466,6 +467,7 @@ export function receiptScreen(app) {
   <p class="lead">魚倉の魚を一括で水揚げし、出漁経費を精算しました（自動）。${r.heardCount ? `海上で無線で聞いた話${r.heardCount}件も記録しました。` : ''}</p>
   <div class="grid">
     ${planHtml}
+    ${dayMarksCard(app)}
     <div class="card full"><h2>売上</h2><div class="table-wrap"><table class="data"><tr><th>区分</th><th class="num">数</th><th class="num">重量</th><th class="num">単価</th><th class="num">金額</th></tr>${rows}
       <tr><th colspan="4">売上合計</th><th class="num">${money(r.sales)}</th></tr></table></div>${baitNote(r.baitUsed)}
       <p class="note">値段はその日の相場（旬で多い魚は安く、少ない魚・時化の翌日は高め）。</p>${recs ? `<h3>記録</h3><ul>${recs}</ul>` : ''}
@@ -782,6 +784,32 @@ const KIND_ICON = { manual: '▲', sounder: '■', side: '◆', sonar: '✚', ch
  * and at sea a straight run to it. `editKey` opens the form for one row,
  * `delKey` asks before deleting one.
  */
+/** 今日の印: the marks of the voyage just ended, to be kept or let go (帰港後の整理). `app.markDecide`: id -> 'keep' | 'drop'. */
+export function dayMarksCard(app) {
+  const p = app.profile;
+  const pend = p.lastDayMarks || [];
+  const saved = savedToday(p);
+  if (app.markDecided) return '<div class="card full" id="dayMarks"><h2>今日の印</h2><p class="note">整理しました。残した印は、港の「印」の一覧と海図に出ます。</p></div>';
+  if (!pend.length && !saved.length) return '';
+  const dec = app.markDecide || {};
+  const rows = [
+    ...saved.map((m) => ({ m, def: 'keep', tag: 'ずっと残す' })),
+    ...pend.map((m) => ({ m, def: 'drop', tag: m.kind === 'auto' ? '自動の印' : '今日だけ' })),
+  ]
+    .map(({ m, def, tag }) => {
+      const cur = dec[m.id] || def;
+      const kind = (MARK_KINDS[m.kind] || { label: '印' }).label;
+      const where = [m.depth != null ? `水深${Math.round(m.depth)}m` : '', m.echo != null ? `反応${Math.round(m.echo)}m` : ''].filter(Boolean).join('・');
+      return `<li class="mk-row"><div class="mk-main"><b>${esc(markTitle(m))}</b> <span class="tag">${esc(tag)}</span> <span class="sub">${esc(kind)}・${fmtClock(m.t)}${where ? `・${where}` : ''}${m.memo ? `・${esc(m.memo)}` : ''}</span></div>
+        <div class="mk-acts"><button type="button" class="btn small${cur === 'keep' ? ' primary' : ''}" data-act="markDay" data-id="${esc(m.id)}" data-v="keep">残す</button><button type="button" class="btn small${cur === 'drop' ? ' primary' : ''}" data-act="markDay" data-id="${esc(m.id)}" data-v="drop">消す</button></div></li>`;
+    })
+    .join('');
+  return `<div class="card full" id="dayMarks"><h2>今日の印 <span class="tag">${saved.length + pend.length}</span></h2>
+    <p class="note">帰港後の整理です。「残す」を選んだ印だけが、次の日以降も海図と港の一覧に残ります。「今日だけ」の印と自動の印は、はじめは「消す」になっています。決めずに出港すると、まだ残していない印は消えます。</p>
+    <ul class="mk-list">${rows}</ul>
+    <div class="actions"><button type="button" class="btn small" data-act="markDayAll" data-v="keep">全部残す</button><button type="button" class="btn small" data-act="markDayAll" data-v="drop">全部消す</button><button type="button" class="btn primary small" data-act="markDayCommit">決める</button></div></div>`;
+}
+
 /** 印を付ける: the window that asks for a name, a kind, a memo and whether the mark is for today only — nothing is made until 保存. */
 export function markConfirm(pending, { kinds = {}, cats = {}, limits = {}, keep = 'today' } = {}) {
   const k = kinds[pending.kind] || { label: '印' };
@@ -826,7 +854,7 @@ export function marksList(rows, { atSea = false, editKey = null, delKey = null, 
           return `<li class="mk-row${r.source === 'voyage' ? ' today' : ''}" data-key="${esc(r.key)}">
             <div class="mk-main">${pick}<span class="mk-icon" title="${esc(kind)}">${KIND_ICON[r.kind] || '▲'}</span><b>${esc(r.title)}</b> <span class="tag">${esc(cats[r.cat] || 'その他')}</span> <span class="sub">${esc(kind)}・${fmtDay(r)} ${fmtClock(r.t)}${depths ? `・${depths}` : ''}</span> ${where}</div>
             ${r.memo ? `<div class="mk-memo">${esc(r.memo)}</div>` : ''}
-            ${select ? '' : `<div class="mk-acts">${atSea ? `<button type="button" class="btn small" data-act="markGo" data-key="${esc(r.key)}" title="この印へまっすぐ移動（移動補助）">ここへ</button>` : ''}<button type="button" class="btn small" data-act="markShow" data-key="${esc(r.key)}">海図で見る</button><button type="button" class="btn small" data-act="markEdit" data-key="${esc(r.key)}">編集</button><button type="button" class="btn small" data-act="markDel" data-key="${esc(r.key)}">消す</button></div>`}
+            ${r.source === 'pending' ? `<div class="mk-acts"><span class="tag">昨日の印・まだ決めていない</span><button type="button" class="btn small" data-act="markPendKeep" data-key="${esc(r.key)}">残す</button><button type="button" class="btn small" data-act="markPendDrop" data-key="${esc(r.key)}">消す</button></div>` : select ? '' : `<div class="mk-acts">${atSea ? `<button type="button" class="btn small" data-act="markGo" data-key="${esc(r.key)}" title="この印へまっすぐ移動（移動補助）">ここへ</button>` : ''}<button type="button" class="btn small" data-act="markShow" data-key="${esc(r.key)}">海図で見る</button><button type="button" class="btn small" data-act="markEdit" data-key="${esc(r.key)}">編集</button><button type="button" class="btn small" data-act="markDel" data-key="${esc(r.key)}">消す</button></div>`}
             ${tail}</li>`;
         })
         .join('')

@@ -3,10 +3,10 @@
 // Keys are namespaced so they never collide with the checklist app that lives
 // at the repository root (it uses 'fishing-checklist-v1').
 import { hashString } from './rng.js';
-import { validateProfile, PROFILE_SCHEMA, migrateProfile1to2, migrateProfile2to3, migrateProfile3to4, migrateProfile4to5, migrateProfile5to6, migrateProfile6to7, migrateProfile7to8, migrateProfile8to9, migrateProfile9to10, migrateProfile10to11, migrateProfile11to12, migrateProfile12to13 } from './profile.js';
+import { validateProfile, PROFILE_SCHEMA, migrateProfile1to2, migrateProfile2to3, migrateProfile3to4, migrateProfile4to5, migrateProfile5to6, migrateProfile6to7, migrateProfile7to8, migrateProfile8to9, migrateProfile9to10, migrateProfile10to11, migrateProfile11to12, migrateProfile12to13, migrateProfile13to14 } from './profile.js';
 
 export const SAVE_FORMAT = 'ryoshi-game-save';
-export const SAVE_SCHEMA = 13;
+export const SAVE_SCHEMA = 14;
 export const KEYS = {
   main: 'ryoshi-game:save:main',
   backup: 'ryoshi-game:save:backup',
@@ -160,6 +160,14 @@ function migrate(env) {
       return { ok: false, error: `版12からの移行に失敗しました: ${e.message}` };
     }
     ver = 13;
+  }
+  if (ver === 13 && data.schema === 13) {
+    try {
+      data = migrateProfile13to14(data);
+    } catch (e) {
+      return { ok: false, error: `版13からの移行に失敗しました: ${e.message}` };
+    }
+    ver = 14;
   }
   if (ver === SAVE_SCHEMA && data.schema === PROFILE_SCHEMA) return { ok: true, envelope: { ...env, schemaVersion: ver, data }, from: from !== ver ? from : null };
   return { ok: false, error: `移行できない版です（${env.schemaVersion}/${env.data && env.data.schema}）` };

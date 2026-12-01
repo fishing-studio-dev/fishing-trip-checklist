@@ -1307,7 +1307,7 @@ export function summarizeVoyage(v) {
     jigPrice: EQUIPMENT.rod_jg1.rod.jigPrice,
     night: !!v.night,
     bathyCells: v.bathy ? v.bathy.cells : {},
-    marks: v.obs.marks.filter((m) => m.kind !== 'auto').map((m) => ({ ...m })),
+    marks: v.obs.marks.map((m) => ({ ...m })),
     opSeconds: Math.round(v.opSeconds),
     plan: v.plan,
   };

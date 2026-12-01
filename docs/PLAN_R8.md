@@ -71,6 +71,10 @@
 5. 港の「印」の一覧に「昨日の印（まだ決めていない）」の区切りを出し、そこでも［残す］［消す］。
 6. テスト（`tests/marks.test.js` に足す）：ずっと／今日だけ／自動の振り分け、`resolveDayMarks` の残す・消す、次の出港で `lastDayMarks` が空になる、上限（`MARK_LIMITS.saved`）を超えない。e2e：結果画面で「今日だけ」の印を［残す］にすると、港の印の一覧に出る。
 
+### 段3で実際にやったこと（Sonnet・記録）
+
+- 計画どおり。違い：①「ずっと」の印はこれまでどおり帰港で保存し（開いたページを閉じても失わない）、整理で「消す」にもできるようにした（`dropSavedIds`、`savedToday`）。②港の一覧で1つずつ残す／消すために `resolveDayMarks` に `all: false`・`dropIds` を足した。③自動の印は `summarizeVoyage` に含め、待ちの印に入れた（`MARK_KINDS.auto`）。④結果画面を閉じても整理は自動では行わない（決めない印は、次の出港まで港の一覧で決め直せる）。
+
 ## 段4：帰港の選択（走って帰る／すぐ港へ） — Sonnet 5.5・high
 
 1. `src/core/voyage.js` に `returnDirect(v)`：

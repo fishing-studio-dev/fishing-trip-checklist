@@ -7,7 +7,7 @@ import { createProfile, markDeparture, validateProfile } from '../src/core/profi
 import { createVoyage, advanceVoyage, setHelm, summarizeVoyage, returnToPort, addManualMark, boatSpot, addMarkAt, editVoyageMark, removeVoyageMark, routeTo } from '../src/core/voyage.js';
 import { settleVoyage } from '../src/core/economy.js';
 import { snapshotVoyage, restoreVoyage } from '../src/core/voyageSnapshot.js';
-import { editSavedMark, removeSavedMark, markList, markTitle, pushVoyageMark, MARK_LIMITS } from '../src/core/marks.js';
+import { editSavedMark, removeSavedMark, markList, markTitle, pushVoyageMark, resolveDayMarks, savedToday, MARK_LIMITS } from '../src/core/marks.js';
 import { sideToWorld } from '../src/core/sideview.js';
 import { STRUCTURES } from '../src/core/sea.js';
 import { CALM } from './helpers.js';
@@ -40,11 +40,11 @@ function landAndSettle(dep, v) {
   return s.profile;
 }
 
-test('marks made at sea are kept at landing with their names and memos, and still there the next day; auto marks are not', () => {
+test('marks made 「ずっと」 are kept at landing with their names and memos, and still there the next day; auto marks are not saved', () => {
   const { dep, v } = voyage(cruiser(), { x: 1200, y: 1200, heading: 0 });
   const a = addManualMark(v);
-  const b = addMarkAt(v, 1300, 1400, 'sonar');
-  const c = addMarkAt(v, 1250, 1300, 'sounder', { echo: 21.4, bottom: 33 });
+  const b = addMarkAt(v, 1300, 1400, 'sonar', { keep: 'always' });
+  const c = addMarkAt(v, 1250, 1300, 'sounder', { echo: 21.4, bottom: 33, keep: 'always' });
   v.obs.marks.push({ id: v.obs.markSeq++, kind: 'auto', x: 1, y: 1, t: 0, depth: null, bottom: 30 });
   assert.ok(editVoyageMark(v, b.id, { name: '沖の反応', memo: '朝 群れ大きい' }).ok);
   assert.ok(removeVoyageMark(v, a.id).ok);
@@ -161,4 +161,50 @@ test('a mark carries what the player chose when making it: name, memo, kind, and
   assert.equal(long.keep, 'today', 'anything but 「ずっと」 is for today only');
   const manual = addManualMark(v, { keep: 'always', name: 'ここ' });
   assert.deepEqual([manual.keep, manual.name], ['always', 'ここ']);
+});
+
+test('after landing: 「ずっと」 marks are saved at once; today-only and automatic marks wait to be sorted, and what is left is dropped at the next departure', () => {
+  const { dep, v } = voyage(cruiser(), { x: 1200, y: 1200, heading: 0 });
+  const always = addMarkAt(v, 1300, 1400, 'sonar', { name: 'ずっと', keep: 'always' });
+  const today = addMarkAt(v, 1310, 1410, 'chart', { name: '今日だけ' });
+  const today2 = addMarkAt(v, 1320, 1420, 'chart', { name: 'これも' });
+  v.obs.marks.push({ id: v.obs.markSeq++, kind: 'auto', x: 5, y: 6, t: 100, depth: null, bottom: 30 });
+  const p = landAndSettle(dep, v);
+  assert.deepEqual(p.marks.map((m) => m.name), ['ずっと']);
+  assert.equal(p.marks[0].keep, 'always');
+  assert.equal(p.lastDayMarks.length, 3);
+  assert.deepEqual(p.lastDayMarks.map((m) => m.keep), ['today', 'today', 'today']);
+  assert.ok(p.lastDayMarks.some((m) => m.kind === 'auto'));
+  assert.equal(savedToday(p).length, 1);
+  assert.deepEqual(validateProfile(p), []);
+  // the port's list shows them as waiting
+  const rows = markList(p);
+  assert.equal(rows.filter((r) => r.source === 'pending').length, 3);
+  assert.equal(rows.filter((r) => r.source === 'saved').length, 1);
+  void always;
+  // sorting: keep one of them, give up the saved one
+  const keepId = p.lastDayMarks.find((m) => m.name === '今日だけ').id;
+  const r = resolveDayMarks(p, { keepIds: [keepId], dropSavedIds: [p.marks[0].id] });
+  assert.ok(r.ok);
+  assert.deepEqual(r.profile.marks.map((m) => m.name), ['今日だけ']);
+  assert.equal(r.profile.marks[0].keep, 'always');
+  assert.deepEqual(r.profile.lastDayMarks, []);
+  assert.equal(p.lastDayMarks.length, 3, 'the old profile is as it was');
+  assert.deepEqual(validateProfile(r.profile), []);
+  void today;
+  void today2;
+  // not sorted at all: the next departure lets them go; the saved one stays
+  const dep2 = markDeparture(p, NOW);
+  assert.deepEqual(dep2.lastDayMarks, []);
+  assert.equal(dep2.marks.length, 1);
+});
+
+test('the saved list is capped and a 整理 never goes past it', () => {
+  const p = cruiser();
+  for (let i = 0; i < MARK_LIMITS.saved; i++) p.marks.push({ id: `M${i}`, x: i, y: 0, name: '', memo: '', day: 1, t: 0, kind: 'manual', depth: 10, echo: null, keep: 'always' });
+  p.markSeq = MARK_LIMITS.saved;
+  p.lastDayMarks = [{ id: 'M9999', x: 1, y: 1, name: 'あたらしい', memo: '', cat: 'other', day: 2, t: 0, kind: 'chart', depth: 10, echo: null, keep: 'today' }];
+  const r = resolveDayMarks(p, { keepIds: ['M9999'] });
+  assert.equal(r.profile.marks.length, MARK_LIMITS.saved);
+  assert.equal(r.profile.marks[r.profile.marks.length - 1].name, 'あたらしい');
 });
