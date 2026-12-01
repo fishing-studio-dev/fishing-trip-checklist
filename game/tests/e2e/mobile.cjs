@@ -207,6 +207,7 @@ async function layout(page) {
       check(`${name}: the sounder, chart and sonar panels stay put (no blinking) while fishing`, blink.sounderPanel === 1 && blink.chartPanel === 1 && blink.sonarPanel === 1, JSON.stringify(blink));
       await page.screenshot({ path: path.join(outDir, `${slug}-3-operating.png`) });
       await page.tap('#btnPort');
+      await page.tap('[data-act=returnRun]'); // 帰港のしかた: 走って帰る
       await page.evaluate(() => window.__ryoshi.fastForward(4000));
       await page.waitForSelector('[data-act=toPort]', { timeout: 20000 });
       const st = await page.evaluate(() => window.__ryoshi.state());

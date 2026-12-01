@@ -4,7 +4,7 @@ import { createProfile, markDeparture, resolveInterruptedVoyage, restDay, profil
 import { settleVoyage, purchaseEquipment, purchasePreview, equipFromStorage, unmountToStorage, sellStored, buyBoat, planBoatPurchase, purchaseExtraLine } from '../core/economy.js';
 import { loadSave, writeSave, exportSave, checkImport, memoryStorage, KEYS } from '../core/save.js';
 import {
-  createVoyage, advanceVoyage, isOperating, isTrolling, setHelm, setMethod, startOperation, stopOperation, redrift, returnToPort,
+  createVoyage, advanceVoyage, isOperating, isTrolling, setHelm, setMethod, startOperation, stopOperation, redrift, returnToPort, returnEstimate,
   nearPort, boatSpot, summarizeVoyage, canStartOperation, addRoutePoint, clearRoute, trollRouteFrom,
   isLonglining, lineInWater, haulLongline, lineRouteFrom, runRoute, addMarkAt, cycleSonarRange, baitInHold, editVoyageMark, removeVoyageMark, routeTo, liveBaitSteps, soakingLines, lineNo, setTanaPref, TANA_RANGE,
 } from '../core/voyage.js';
@@ -601,9 +601,11 @@ function cmd(name, arg = null) {
       r = redrift(v);
       break;
     case 'port':
-      // going home with the line in the water hauls it first: ask once
-      if (soakingLines(v).length && !(v.autopilot && v.autopilot.kind === 'return')) haulAsk('port');
-      else r = returnToPort(v);
+      askReturn();
+      break;
+    case 'returnRun':
+    case 'returnDirect':
+      returnChoose(name === 'returnDirect');
       break;
     case 'mark':
       openMarkConfirm({ ...boatSpot(v), kind: 'manual' });
@@ -807,6 +809,45 @@ function markAction(act, key) {
   }
 }
 
+// ---- 帰港: run home (with the instruments searching) or go straight to the dock with the run left out
+const RETURN_MODE_KEY = 'ryoshi-game:returnMode';
+function loadReturnMode() {
+  try {
+    return window.localStorage.getItem(RETURN_MODE_KEY) === 'direct' ? 'direct' : 'run';
+  } catch {
+    return 'run';
+  }
+}
+function askReturn() {
+  const v = app.voyage;
+  if (!v || app.screen !== 'sea' || v.phase !== 'sea') return;
+  const est = returnEstimate(v);
+  const mins = Math.max(1, Math.round(est.seconds / 60));
+  const pref = loadReturnMode();
+  const fishing = isOperating(v) || lineInWater(v);
+  modal(`<div class="card"><h2>帰港</h2><p>港までおよそ ${(est.distM / 1000).toFixed(1)}km・約${mins}分（ゲームの時間）です。${fishing ? '仕掛けを上げてから向かいます。' : ''}</p>
+  <div class="actions"><button type="button" class="btn${pref === 'run' ? ' primary' : ''}" data-act="returnRun">走って帰る<br><span class="note">魚探・ソナーで探しながら</span></button><button type="button" class="btn${pref === 'direct' ? ' primary' : ''}" data-act="returnDirect">すぐ港へ<br><span class="note">${mins}分たったことにして港へ（燃料は同じ）</span></button><button type="button" class="btn" data-act="closeModal">やめる</button></div></div>`);
+}
+function returnChoose(direct) {
+  const v = app.voyage;
+  modal(null);
+  if (!v || v.phase !== 'sea') return;
+  try {
+    window.localStorage.setItem(RETURN_MODE_KEY, direct ? 'direct' : 'run');
+  } catch {
+    /* not kept */
+  }
+  app.returnDirectWanted = direct;
+  // going home with the line in the water hauls it first: ask once
+  if (soakingLines(v).length && !(v.autopilot && v.autopilot.kind === 'return')) {
+    haulAsk('port');
+    return;
+  }
+  const r = returnToPort(v, false, { direct });
+  if (r && !r.ok && r.reason) toast(r.reason);
+  updateHudStatic();
+}
+
 function haulAsk(then) {
   const v = app.voyage;
   const soak = v ? soakingLines(v) : [];
@@ -835,7 +876,7 @@ function haulConfirm(then, which = null) {
   modal(null);
   const v = app.voyage;
   if (!v) return;
-  const r = then === 'port' ? returnToPort(v) : haulLongline(v, null, which);
+  const r = then === 'port' ? returnToPort(v, false, { direct: !!app.returnDirectWanted }) : haulLongline(v, null, which);
   if (r && !r.ok && r.reason) toast(r.reason);
   updateHudStatic();
 }

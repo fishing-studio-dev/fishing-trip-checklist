@@ -127,6 +127,7 @@ export function createVoyage(profile, opts = {}) {
     after: null, // what to do when the current operation ends: 'redrift' | 'return'
     phase: 'sea', // 'sea' | 'docked'
     flags: { warned: false, dayEnd: false },
+    directHome: false, // the player chose 「すぐ港へ」 for the way home
     opSeconds: 0,
     nextTrackT: world.time + SIM.TRACK_EVERY_S,
   };
@@ -861,6 +862,7 @@ export function startOperation(v) {
   if (!c.ok) return c;
   if (c.haul) return haulLongline(v);
   v.autopilot = null;
+  v.directHome = false;
   v.opSeq += 1;
   const depth = depthAt(v.boat.x, v.boat.y);
   if (v.method === 'longline') {
@@ -1077,8 +1079,10 @@ export function redrift(v) {
   return { ok: true };
 }
 
-export function returnToPort(v, forced = false) {
+export function returnToPort(v, forced = false, { direct = false } = {}) {
   if (v.phase !== 'sea') return { ok: false, reason: 'すでに港にいます。' };
+  // the player's choice (走って帰る／すぐ港へ); a return that waits for the gear to come up passes through here again with forced = true
+  if (!forced) v.directHome = !!direct;
   if (isLonglining(v)) {
     v.after = 'return';
     if (v.op.kind === 'set') v.afterSetHaul = true;
@@ -1096,9 +1100,51 @@ export function returnToPort(v, forced = false) {
     say(v, '縄を揚げてから帰港します。');
     return haulLongline(v, 'return');
   }
+  if (v.directHome && !(v.flags && v.flags.dayEnd)) return sailDirect(v);
+  v.directHome = false;
   v.autopilot = { kind: 'return', route: routeToPort(v.boat), leg: 0 };
   if (!forced) say(v, '港へ向かいます（移動補助）。操船するといつでも取り消せます。');
   return { ok: true };
+}
+
+/** Seconds the boat needs to settle in at the dock on top of the run itself (slowing down, stopping). */
+const DIRECT_EXTRA_S = 40;
+
+/** How far and how long the way home is from where the boat is (the run at full throttle): {distM, seconds}. */
+export function returnEstimate(v) {
+  let L = 0;
+  let p = { x: v.boat.x, y: v.boat.y };
+  for (const q of routeToPort(v.boat)) {
+    L += Math.hypot(q.x - p.x, q.y - p.y);
+    p = q;
+  }
+  const model = boatModel(v);
+  const vmax = model.speeds[model.steps.full];
+  return { distM: L, seconds: L / vmax + DIRECT_EXTRA_S };
+}
+
+/**
+ * すぐ港へ: the same trip home without the run being played — the same time passes and the same fuel is used (the distance
+ * counts), but nothing is seen on the way (no sounder columns, no depth mapping, no sightings). The sea is a function of the
+ * clock, so it simply is where it would have been at the dock.
+ */
+function sailDirect(v) {
+  v.directHome = false;
+  const { distM, seconds } = returnEstimate(v);
+  v.world.time += seconds;
+  v.boat.distance += distM;
+  v.autopilot = null;
+  v.plannedRoute = [];
+  v.boat.throttle = boatModel(v).steps.stop;
+  v.boat.rudder = 0;
+  v.boat.speed = 0;
+  v.boat.x = PORT.dock.x;
+  v.boat.y = PORT.dock.y + 20;
+  v.track.push({ x: v.boat.x, y: v.boat.y, t: v.world.time });
+  v.nextTrackT = v.world.time + SIM.TRACK_EVERY_S;
+  v.phase = 'docked';
+  say(v, `帰港しました（すぐ港へ・${Math.round(seconds / 60)}分）。水揚げします。`);
+  return { ok: true, direct: true, seconds, distM };
 }
 
 export function nearPort(v) {
