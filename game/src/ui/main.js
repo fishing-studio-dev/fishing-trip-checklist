@@ -1432,6 +1432,17 @@ document.addEventListener('click', (e) => {
       $('perfBox').hidden = !app.perf.show;
       show('port');
       break;
+    case 'fishAlarm':
+      app.fishAlarm = !app.fishAlarm;
+      try {
+        window.localStorage.setItem(ALARM_KEY, app.fishAlarm ? 'on' : 'off');
+      } catch {
+        /* not kept */
+      }
+      if (app.voyage) app.voyage.alarmOn = app.fishAlarm;
+      if (app.screen === 'port') show('port');
+      toast(`魚群アラーム：${app.fishAlarm ? '入' : '切'}`);
+      break;
     case 'chartLayers':
       chartLayersModal();
       break;
@@ -2605,6 +2616,11 @@ function consumeEvents(v) {
     app.seenEvent = ev.id;
     if (ev.type === 'radio') sound.event('radio');
     if (ev.type === 'sighting') sound.event('ui');
+    if (ev.type === 'goodEcho' && app.fishAlarm) sound.event('alarm');
+    if (ev.type === 'bigCatch') {
+      sound.event('big');
+      toast(`大物！ ${SPECIES[ev.species].name} ${ev.w.toFixed(2)}kg${ev.record ? '（自己記録）' : ''}`);
+    }
     if (ev.type === 'landed') {
       sound.event('land');
       landed += ev.fish.length;
@@ -2644,6 +2660,13 @@ function loadPerf() {
   }
 }
 app.perf = loadPerf();
+// 魚群アラーム: on or off (kept in this browser)
+const ALARM_KEY = 'ryoshi-game:fishAlarm';
+try {
+  app.fishAlarm = window.localStorage.getItem(ALARM_KEY) !== 'off';
+} catch {
+  app.fishAlarm = true;
+}
 function savePerf() {
   try {
     window.localStorage.setItem(PERF_KEY, JSON.stringify(app.perf));
@@ -2824,6 +2847,7 @@ function frame(now) {
       const sit = v.autopilot ? 'auto' : isOperating(v) ? 'operate' : 'sail';
       const scale = TIME.SCALE[sit] * TIME.USER_MULT[app.speedIdx];
       v.viewScale = TIME.SCALE[sit]; // (the sonar's turn: 15 s of the screen at ×1; the speed-up makes it quicker)
+      v.alarmOn = app.fishAlarm;
       // the simulation gets a slice of each frame (11 ms; 22 ms at 30 fps): on a slow phone at a high speed the game then runs a
       // little slower than the clock instead of freezing the screen. What is not done stays owed, but never more than a few frames' worth.
       const budgetEnd = performance.now() + (minFrameMs > 20 ? 22 : 11);

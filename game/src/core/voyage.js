@@ -128,6 +128,10 @@ export function createVoyage(profile, opts = {}) {
     phase: 'sea', // 'sea' | 'docked'
     flags: { warned: false, dayEnd: false },
     directHome: false, // the player chose 「すぐ港へ」 for the way home
+    alarmOn: true, // 魚群アラーム (the screen sets it from the player's choice)
+    alarmT: -1e9, // when the alarm last went
+    bigCatches: [], // 大物: {species, size, w, record, t} (a fish 1.35 times its size's weight or more, or a record for that fish)
+    recordsAtStart: Object.fromEntries(Object.entries(profile.records || {}).map(([sp, r]) => [sp, r && r.max ? r.max.w : 0])),
     opSeconds: 0,
     nextTrackT: world.time + SIM.TRACK_EVERY_S,
   };
@@ -298,6 +302,7 @@ export function stepVoyage(v) {
       st.maxEcho = Math.max(st.maxEcho, col.maxFish);
     }
     maybeAutoMark(v, col);
+    maybeAlarm(v);
   }
 
   // the longline's hooks fish on a fixed game-time cadence wherever the boat is
@@ -587,6 +592,7 @@ function takeLiveBait(v, species) {
 
 function landFish(v, fish) {
   if (!v.best) v.best = {};
+  if (!v.bigCatches) v.bigCatches = []; // (a voyage saved before 大物 was counted)
   for (const f of fish) {
     v.hold.counts[f.species][f.size] += 1;
     v.hold.kg += f.kg;
@@ -594,8 +600,39 @@ function landFish(v, fish) {
     // the biggest of each fish this voyage (大物記録), with where and when
     const w = f.w || f.kg;
     if (!v.best[f.species] || w > v.best[f.species].w) v.best[f.species] = { w, size: f.size, x: Math.round(v.boat.x), y: Math.round(v.boat.y), t: Math.round(v.world.time), area: areaNameAt(v.boat.x, v.boat.y) };
+    // 大物: 1.35 times the weight of its size, or heavier than every one caught of that fish before (and than the earlier ones today)
+    const nominal = SPECIES[f.species].sizes[f.size].kg;
+    const before = Math.max((v.recordsAtStart && v.recordsAtStart[f.species]) || 0, ...v.bigCatches.filter((b) => b.species === f.species).map((b) => b.w), 0);
+    const heavy = w >= nominal * 1.35;
+    const record = before > 0 && w > before;
+    if (heavy || record) {
+      v.bigCatches.push({ species: f.species, size: f.size, w, record, t: Math.round(v.world.time) });
+      say(v, `大物！ ${SPECIES[f.species].name} ${w.toFixed(2)}kg${record ? '（自己記録）' : ''}`);
+      emit(v, { type: 'bigCatch', species: f.species, w, record });
+    }
   }
   emit(v, { type: 'landed', fish: fish.map((f) => ({ species: f.species, size: f.size, kg: f.kg })) });
+}
+
+/**
+ * いい反応（魚群アラーム）: a real sounder can sound when a strong echo stands off the bottom. Here: the last three columns all show an
+ * echo of 0.6 or more at least 2 m above the bottom (the picture only — never the fish themselves); not again within 60 s.
+ */
+export function goodEchoNow(v) {
+  const cols = v.obs.cols.slice(-3);
+  if (cols.length < 3) return null;
+  for (const c of cols) if (!(c.maxFish >= 0.6) || c.fishZ == null || c.bottomCenter - c.fishZ < 2) return null;
+  const z = cols.reduce((a, c) => a + c.fishZ, 0) / 3;
+  return { depth: z, bottom: cols[2].bottomCenter };
+}
+
+function maybeAlarm(v) {
+  if (!v.alarmOn || v.world.time - v.alarmT < 60) return;
+  const g = goodEchoNow(v);
+  if (!g) return;
+  v.alarmT = v.world.time;
+  say(v, `いい反応！ ${Math.round(g.depth)}m（水深${Math.round(g.bottom)}m）`);
+  emit(v, { type: 'goodEcho', depth: Math.round(g.depth), bottom: Math.round(g.bottom) });
 }
 
 function maybeAutoMark(v, col) {
@@ -1350,6 +1387,7 @@ export function summarizeVoyage(v) {
     baitUsed: v.baitUsed ? JSON.parse(JSON.stringify(v.baitUsed)) : {},
     jigsLost: v.logs.reduce((a, l) => a + (l.jigsLost || 0), 0),
     best: v.best ? JSON.parse(JSON.stringify(v.best)) : {},
+    big: v.bigCatches ? v.bigCatches.map((b) => ({ ...b })) : [],
     jigPrice: EQUIPMENT.rod_jg1.rod.jigPrice,
     night: !!v.night,
     bathyCells: v.bathy ? v.bathy.cells : {},

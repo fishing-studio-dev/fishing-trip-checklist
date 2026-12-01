@@ -114,7 +114,9 @@ export function perfCard(app) {
   const q = (id, label) => `<button type="button" class="btn small${pf.quality === id ? ' primary' : ''}" data-act="perfQuality" data-q="${id}">${label}</button>`;
   return `<div class="card perf"><h2>表示の軽さ</h2>
     <p class="note">動きがカクつくときは、画質を下げると軽くなります（今すぐ効きます）。「軽い」「いちばん軽い」では、海の絵の動きを半分にして、さらに軽くします。「性能表示」を入にすると、海の上で画面の左上にコマ数などの数字が出ます（重いときの報告に使えます）。</p>
-    <div class="actions">${q('auto', '自動')}${q('light', '軽い')}${q('lowest', 'いちばん軽い')}<button type="button" class="btn small${pf.show ? ' primary' : ''}" data-act="perfShow">性能表示：${pf.show ? '入' : '切'}</button></div></div>`;
+    <div class="actions">${q('auto', '自動')}${q('light', '軽い')}${q('lowest', 'いちばん軽い')}<button type="button" class="btn small${pf.show ? ' primary' : ''}" data-act="perfShow">性能表示：${pf.show ? '入' : '切'}</button></div>
+    <p class="note">魚群アラーム：魚探に、底から2m以上浮いた強い反応が3回続けて映ると、音とメッセージで知らせます。</p>
+    <div class="actions"><button type="button" class="btn small${app.fishAlarm !== false ? ' primary' : ''}" data-act="fishAlarm">魚群アラーム：${app.fishAlarm !== false ? '入' : '切'}</button></div></div>`;
 }
 
 /** 日付を選ぶ（試遊）: choose any day of the calendar; the player's own progress is kept aside. */
@@ -467,6 +469,7 @@ export function receiptScreen(app) {
   <p class="lead">魚倉の魚を一括で水揚げし、出漁経費を精算しました（自動）。${r.heardCount ? `海上で無線で聞いた話${r.heardCount}件も記録しました。` : ''}</p>
   <div class="grid">
     ${planHtml}
+    ${bigCatchCard(app)}
     ${dayReviewCard(app)}
     ${dayMarksCard(app)}
     <div class="card full"><h2>売上</h2><div class="table-wrap"><table class="data"><tr><th>区分</th><th class="num">数</th><th class="num">重量</th><th class="num">単価</th><th class="num">金額</th></tr>${rows}
@@ -785,6 +788,14 @@ const KIND_ICON = { manual: '▲', sounder: '■', side: '◆', sonar: '✚', ch
  * and at sea a straight run to it. `editKey` opens the form for one row,
  * `delKey` asks before deleting one.
  */
+/** 今日の大物: the big fish of the voyage (1.35 times the weight of their size, or a record), at the top of the landing screen. */
+export function bigCatchCard(app) {
+  const big = (app.summary && app.summary.big) || [];
+  if (!big.length) return '';
+  const rows = big.map((b) => `<li><b>${esc(SPECIES[b.species].name)} ${b.w.toFixed(2)}kg</b> <span class="sub">${esc(SPECIES[b.species].sizes[b.size].label)}・${fmtClock(b.t)}</span>${b.record ? ' <span class="tag good">自己記録</span>' : ''}</li>`).join('');
+  return `<div class="card full" id="bigCatch"><h2>今日の大物 <span class="tag good">${big.length}</span></h2><ul class="mk-list">${rows}</ul></div>`;
+}
+
 /** 海図に出す印の種類（表示）: one check box for each. */
 export function chartLayersCard(layers, cats) {
   const row = (id, label) => `<label class="mk-layer"><input type="checkbox" class="chart-layer" data-layer="${id}" ${layers[id] === false ? '' : 'checked'}> ${esc(label)}</label>`;

@@ -1,0 +1,59 @@
+// ワクワクの瞬間: the 魚群アラーム (a strong echo standing off the bottom) and 大物 (PLAN_R8 段8).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { goodEchoNow, advanceVoyage, startOperation } from '../src/core/voyage.js';
+import { voyageWith, denseSchool } from './helpers.js';
+
+const col = (over = {}) => ({ t: 0, x: 0, y: 0, bottom: 40, bottomCenter: 40, bins: new Uint8Array(4), maxFish: 0.8, fishDepth: 25, fishZ: 25, ...over });
+const withCols = (v, cols) => {
+  v.obs.cols = cols;
+  return v;
+};
+
+test('魚群アラーム: three columns in a row with a strong echo at least 2 m off the bottom', () => {
+  const { v } = voyageWith({ schools: [] });
+  assert.ok(goodEchoNow(withCols(v, [col(), col(), col()])));
+  const g = goodEchoNow(withCols(v, [col({ fishZ: 20 }), col({ fishZ: 24 }), col({ fishZ: 28 })]));
+  assert.equal(Math.round(g.depth), 24);
+  assert.equal(g.bottom, 40);
+});
+
+test('魚群アラーム: not for a weak echo (0.5), an echo on the bottom, a broken run, or too few columns', () => {
+  const { v } = voyageWith({ schools: [] });
+  assert.equal(goodEchoNow(withCols(v, [col({ maxFish: 0.5 }), col({ maxFish: 0.5 }), col({ maxFish: 0.5 })])), null);
+  assert.equal(goodEchoNow(withCols(v, [col({ fishZ: 39 }), col({ fishZ: 39 }), col({ fishZ: 39 })])), null);
+  assert.equal(goodEchoNow(withCols(v, [col(), col({ maxFish: 0.2, fishZ: null }), col()])), null);
+  assert.equal(goodEchoNow(withCols(v, [col(), col()])), null);
+});
+
+test('魚群アラーム: it sounds once for a school and not again within 60 s; it can be switched off', () => {
+  const run = (alarmOn) => {
+    const { v } = voyageWith({ schools: [denseSchool({ fixedOffBottom: 12, sigmaZ: 3 })], start: { x: 1500, y: 1500, heading: 0 } });
+    v.alarmOn = alarmOn;
+    advanceVoyage(v, 240);
+    return v.events.filter((e) => e.type === 'goodEcho');
+  };
+  const on = run(true);
+  const off = run(false);
+  assert.equal(off.length, 0);
+  assert.ok(on.length >= 1 && on.length <= 4, `${on.length} alarms in 4 minutes`);
+  for (let i = 1; i < on.length; i++) assert.ok(on[i].t - on[i - 1].t >= 60);
+});
+
+test('大物: a fish 1.35 times the weight of its size, or a record for that fish, is announced and listed; an ordinary one is not', () => {
+  const { v } = voyageWith({ level: 10, reel: 'reel_electric', schools: [denseSchool({ counts: { s: 0, m: 400, l: 100 } })] });
+  v.recordsAtStart = { aji: 0.5 };
+  advanceVoyage(v, 2);
+  assert.ok(startOperation(v).ok);
+  advanceVoyage(v, 1500);
+  const big = v.bigCatches;
+  assert.ok(v.hold.count > 20);
+  for (const b of big) {
+    const nominal = { s: 0.12, m: 0.25, l: 0.45 }[b.size] || 0;
+    assert.ok(b.record || b.w >= nominal * 1.35 - 1e-9, `${b.size} ${b.w}`);
+    assert.ok(b.w > 0);
+  }
+  assert.equal(v.events.filter((e) => e.type === 'bigCatch').length, big.length);
+  assert.ok(big.length >= 1, 'a school of 100 big fish gives some');
+  assert.ok(v.messages.some((m) => /^大物！/.test(m.text)));
+});

@@ -1230,6 +1230,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     check('表示の軽さ: 「いちばん軽い」 draws the picture at ×0.6, the readout comes on, both are remembered', prLow <= 0.75 && boxOn && kept.quality === 'lowest' && kept.show === true, JSON.stringify({ prLow, boxOn, kept }));
     await pg.click('[data-act=perfShow]');
     await pg.click('[data-act=perfQuality][data-q=auto]');
+    // 魚群アラーム: on by default; the port's card switches it off and on, and the choice is remembered
+    const al0 = await pg.evaluate(() => window.__ryoshi.app.fishAlarm);
+    await pg.click('[data-act=fishAlarm]');
+    const al1 = await pg.evaluate(() => ({ on: window.__ryoshi.app.fishAlarm, kept: localStorage.getItem('ryoshi-game:fishAlarm') }));
+    await pg.click('[data-act=fishAlarm]');
+    const al2 = await pg.evaluate(() => ({ on: window.__ryoshi.app.fishAlarm, kept: localStorage.getItem('ryoshi-game:fishAlarm') }));
+    check('魚群アラーム: on at first; the card in port switches it off and on again, and the choice is kept', al0 === true && al1.on === false && al1.kept === 'off' && al2.on === true && al2.kept === 'on', JSON.stringify([al0, al1, al2]));
     const prAuto = await pg.evaluate(() => window.__ryoshi.renderInfo().pixelRatio);
     check('表示の軽さ: 「自動」 gives the sharper picture back', prAuto > prLow, `${prAuto} > ${prLow}`);
   } catch (e) {

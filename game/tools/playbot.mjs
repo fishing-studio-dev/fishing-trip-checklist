@@ -194,7 +194,7 @@ export function fishArea(seed, day, at, { budgetMin = 120, minPeak = 0.3, giveUp
     stops.push({ peak: hit.peak, sp: hit.sp, h: hit.h, n: v.hold.count - n0, min: (v.world.time - s0) / 60 });
     seen = v.obs.pingCount;
   }
-  return { area: at.id, day, n: v.hold.count, kg: v.hold.kg, fishMin: fishS / 60, searchMin: (v.world.time - t0 - fishS) / 60, stops };
+  return { area: at.id, day, n: v.hold.count, kg: v.hold.kg, good: v.events.filter((e) => e.type === 'goodEcho').length, big: v.bigCatches.length, hours: (v.world.time - t0) / 3600, fishMin: fishS / 60, searchMin: (v.world.time - t0 - fishS) / 60, stops };
 }
 
 if (import.meta.url === `file://${process.argv[1]}` && process.env.PLAYBOT_FISH) {

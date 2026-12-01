@@ -189,6 +189,22 @@ export function createSound(level = 2) {
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
       src.connect(f).connect(g).connect(master);
       src.start(t);
+    } else if (kind === 'alarm' || kind === 'big') {
+      // 魚群アラーム: two short bright beeps; 大物: three notes going up
+      const tones = kind === 'alarm' ? [1760, 1760] : [660, 880, 1320];
+      tones.forEach((fr, k) => {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = kind === 'alarm' ? 'square' : 'triangle';
+        o.frequency.value = fr;
+        const s = t + k * (kind === 'alarm' ? 0.16 : 0.12);
+        g.gain.setValueAtTime(0, s);
+        g.gain.linearRampToValueAtTime(kind === 'alarm' ? 0.07 : 0.14, s + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.001, s + (kind === 'alarm' ? 0.11 : 0.2));
+        o.connect(g).connect(master);
+        o.start(s);
+        o.stop(s + 0.22);
+      });
     } else if (kind === 'radio' || kind === 'bite' || kind === 'ui') {
       const tones = kind === 'radio' ? [880, 1320] : kind === 'bite' ? [660] : [520];
       tones.forEach((fr, k) => {
