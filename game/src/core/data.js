@@ -437,10 +437,10 @@ export const MOOD_SHAPE = {
 };
 // 沖の群れの気分（本作設定）: out at sea (w ≥ 0.5: 4 km → 9 km from the port and beyond) the days are more often all or nothing
 export const MOODS_FAR = [
-  { id: 'usual', p: 0.46, k: 1 },
+  { id: 'usual', p: 0.41, k: 1 },
   { id: 'contrary', p: 0.12, k: 1 },
   { id: 'dull', p: 0.22, k: 0.3 },
-  { id: 'hot', p: 0.2, k: 1.7 },
+  { id: 'hot', p: 0.25, k: 2.0 },
 ];
 
 // ---- 魚探の映り方（本作設定） ----
@@ -1125,7 +1125,7 @@ export const TIDE_PERIOD = 44712; // 12.42 h
 export const OFFSHORE = {
   nearR: 4000,
   farR: 9000,
-  farBase: 1.7, // an ordinary day: the far schools are this much bigger
+  farBase: 4.5, // an ordinary day: the far schools are this much bigger
   sizeShift: 0.5, // out there, this share of the small fish are the next size up
   windMin: 6.5, // m/s: from here the far grounds are rough
   windFar: 0.85,
@@ -1146,8 +1146,8 @@ export const OPEN_SEA = {
   nearR: 4000,
   minY: 3300, // beyond the small boat's navigation zone (y 3000): its sea is as it was
   fullR: 9000,
-  cell: 1700,
-  pMax: 0.6,
+  cell: 1200,
+  pMax: 0.9,
   // by kind: the share, and the depths (m) it lives over. アジ・マダイ sit over the flats; 青物 roam over any depth; イカ keep to the deep water
   mix: { aji: 0.4, madai: 0.25, blue: 0.35, squid: 0.5 },
   depth: { aji: [22, 130], madai: [22, 110], blue: [25, 400], squid: [90, 400] },
@@ -1207,11 +1207,11 @@ export const SEASON_SCRIPT = {
  * 子群れ（本作設定）: a school seldom stands alone — smaller groups of the same fish keep a few hundred metres off it and
  * move with it. Near the port they are split off the main school (the fish are not more); out at sea (w → 1) there are more
  * of them, they spread farther and they are added (the sea out there holds more fish; `farAdd`: how much of the share is added
- * rather than split off). k = min..max (+ farMore·w) groups of `share` (of the school's fish, less the farther they lie), each
+ * rather than split off: 1 adds the groups' fish; 2 adds them to the school's own count as well). k = min..max (+ farMore·w) groups of `share` (of the school's fish, less the farther they lie), each
  * `minD`..`maxD` m from it (maxD × (1 + (farD − 1)·w)); σ = sigmaK × the school's (at least minSigma). `minTotal`: no groups
  * for schools smaller than this.
  */
-export const SATELLITES = { min: 3, max: 6, farMore: 3, minD: 200, maxD: 1500, farD: 1.5, share: 0.06, sigmaK: 0.4, minSigma: 15, minTotal: 30, farAdd: 1 };
+export const SATELLITES = { min: 2, max: 4, farMore: 0, minD: 200, maxD: 1500, farD: 1.5, share: 0.12, sigmaK: 0.6, minSigma: 15, minTotal: 30, farAdd: 2 };
 
 /**
  * 散り魚（本作設定）: around every school some fish are spread wide and thin — on the sounder a few dots a ping, more of them
