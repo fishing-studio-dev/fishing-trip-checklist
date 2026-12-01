@@ -23,7 +23,8 @@ import { calendarOf, dayTimes } from '../core/calendar.js';
 import { schoolCenter, tidePhase } from '../core/world.js';
 import { buildStaticMap, drawChart, drawBriefingChart, chartToWorld, worldToChart, bathyCanvas, CHART_SPANS, SMALL_SPANS } from './chart.js';
 import { drawSideView } from './sideView.js';
-import { markList, editSavedMark, removeSavedMark, removeSavedMarks, sortMarks, resolveDayMarks, savedToday, MARK_KINDS, MARK_LIMITS, MARK_CATS } from '../core/marks.js';
+import { dayReview } from '../core/dayreview.js';
+import { saveMarkFromReview, markList, editSavedMark, removeSavedMark, removeSavedMarks, sortMarks, resolveDayMarks, savedToday, MARK_KINDS, MARK_LIMITS, MARK_CATS } from '../core/marks.js';
 import { drawSonar, sonarTap } from './sonarView.js';
 import { cellsFromBathy } from '../core/bathy.js';
 import { createSounderView } from './sounderView.js';
@@ -376,6 +377,13 @@ function arriveAndSettle() {
   const w = commit(res.profile, '水揚げ・精算');
   if (w.ok) clearVoyageSave(); // landed and saved: the voyage in progress is no longer needed
   app.receipt = res.receipt;
+  // 今日の海の答え合わせ: the day's sea read back (a pure function of seed and day; never touches the profile)
+  app.reviewSaved = [];
+  try {
+    app.dayReview = dayReview(app.profile.worldSeed, app.summary.day, { opSpots: app.summary.logs.map((l) => ({ x: l.start.x, y: l.start.y })) });
+  } catch {
+    app.dayReview = null;
+  }
   app.receiptHold = app.summary.hold;
   app.receiptLogs = app.summary.logs;
   app.voyage = null;
@@ -1534,6 +1542,18 @@ document.addEventListener('click', (e) => {
     case 'markPendDrop':
       markAction(act, b.dataset.key);
       break;
+    case 'reviewMark': {
+      const i = Number(b.dataset.i);
+      const sp = app.dayReview && app.dayReview.spots[i];
+      if (!sp || (app.reviewSaved || []).includes(i)) break;
+      const r = saveMarkFromReview(app.profile, { x: sp.x, y: sp.y, name: `${app.dayReview.day}日目の当たり`, memo: `${sp.name}・${fmtClock(sp.fromT)}〜${fmtClock(sp.toT)}`, cat: 'gyogun', day: app.dayReview.day, t: sp.fromT });
+      commit(r.profile, '振り返りの場所を印に残した');
+      app.reviewSaved = [...(app.reviewSaved || []), i];
+      const el = $('dayReview');
+      if (el) el.outerHTML = S.dayReviewCard(app);
+      toast(`「${sp.place}」を印に残しました`);
+      break;
+    }
     case 'markDay':
       app.markDecide = { ...(app.markDecide || {}), [b.dataset.id]: b.dataset.v };
       refreshDayMarks();

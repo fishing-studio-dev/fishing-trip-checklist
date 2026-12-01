@@ -810,6 +810,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     check('marks: 「ここへ」 runs the boat to the mark and stops there', !atMark.voyage.autopilot && Math.hypot(atMark.voyage.boat.x - sideMark.x, atMark.voyage.boat.y - sideMark.y) < 40, `${Math.round(Math.hypot(atMark.voyage.boat.x - sideMark.x, atMark.voyage.boat.y - sideMark.y))} m`);
     s6 = await returnAndLand('search tools', 'Direct');
     check('帰港: 「すぐ港へ」 lands at the dock at once with the time and fuel of the trip, and the landing screen follows', s6.screen === 'receipt' && (await pg.evaluate(() => window.__ryoshi.app.summary.distanceM)) > 500, `${s6.screen}`);
+    // 今日の海の答え合わせ: the day's best places anywhere on the map with a reason each; 「印に残す」 saves one as a mark
+    const rv = await pg.evaluate(() => ({ card: !!document.getElementById('dayReview'), n: document.querySelectorAll('#dayReview li').length, text: (document.getElementById('dayReview') || {}).textContent || '', marks: window.__ryoshi.app.profile.marks.length }));
+    check('今日の海の答え合わせ: the landing screen lists the day\'s best places on the whole map, each with a reason', rv.card && rv.n >= 3 && /近海/.test(rv.text) && /食った/.test(rv.text), `${rv.n} places`);
+    await pg.click('#dayReview [data-act=reviewMark]');
+    const rv2 = await pg.evaluate(() => ({ marks: window.__ryoshi.app.profile.marks.length, last: window.__ryoshi.app.profile.marks[window.__ryoshi.app.profile.marks.length - 1] }));
+    check('今日の海の答え合わせ: 「印に残す」 saves the place as a mark that stays', rv2.marks === rv.marks + 1 && /日目の当たり/.test(rv2.last.name) && rv2.last.keep === 'always', JSON.stringify(rv2.last));
     // 帰港後の印の整理: the 「ずっと」 sonar mark is saved already; today's chart mark waits, and is kept from the landing screen
     const dm = await pg.evaluate(() => ({ card: !!document.getElementById('dayMarks'), text: (document.getElementById('dayMarks') || {}).textContent || '', pend: window.__ryoshi.app.profile.lastDayMarks.map((m) => m.name), saved: window.__ryoshi.app.profile.marks.map((m) => m.name) }));
     check('marks: the landing screen lists today\'s marks: 「ずっと」 saved already, 「今日だけ」 waiting', dm.card && /ソナーの反応/.test(dm.text) && /右の硬い反応/.test(dm.text) && dm.pend.includes('右の硬い反応') && !dm.saved.includes('右の硬い反応') && dm.saved.includes('ソナーの反応'), JSON.stringify(dm).slice(0, 200));

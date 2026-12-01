@@ -151,6 +151,31 @@ export function resolveDayMarks(profile, { keepIds = [], dropIds = [], dropSaved
   return { ok: true, profile: p };
 }
 
+/**
+ * A place the player chose to keep without having marked it at sea (the 今日の振り返り' 「印に残す」): a saved mark with its
+ * name and memo. Returns {ok, profile} with a whole new profile.
+ */
+export function saveMarkFromReview(profile, { x, y, name, memo = '', cat = 'gyogun', day, t = 0 }) {
+  const p = JSON.parse(JSON.stringify(profile));
+  p.markSeq += 1;
+  p.marks.push({
+    id: `M${p.markSeq}`,
+    x: Math.round(x),
+    y: Math.round(y),
+    name: cleanText(name, MARK_LIMITS.name),
+    memo: cleanText(memo, MARK_LIMITS.memo),
+    cat: catOf(cat),
+    day,
+    t: Math.round(t),
+    kind: 'chart',
+    depth: Math.round(depthAt(x, y) * 10) / 10,
+    echo: null,
+    keep: 'always',
+  });
+  if (p.marks.length > MARK_LIMITS.saved) p.marks.splice(0, p.marks.length - MARK_LIMITS.saved);
+  return { ok: true, profile: p };
+}
+
 /** The marks made on the last voyage and saved for good (「ずっと残す」）: what the 整理 can still take back. */
 export const savedToday = (profile) => ((profile && profile.marks) || []).filter((m) => m.day === profile.day && m.keep === 'always');
 

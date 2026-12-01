@@ -1,5 +1,5 @@
 // HTML for the menu screens. Pure functions of state -> markup.
-import { TRIAL, EQUIPMENT, BOATS, ECONOMY, METHODS, SPECIES, PEERS, CREW, GUIDES, DIFFICULTY, SEASONALITY, ECHO, ORDERS, skillForLevel, trollSkillForLevel, longlineSkillForLevel, fits, LONGLINE_LINES } from '../core/data.js';
+import { AREA, PORT, TRIAL, EQUIPMENT, BOATS, ECONOMY, METHODS, SPECIES, PEERS, CREW, GUIDES, DIFFICULTY, SEASONALITY, ECHO, ORDERS, skillForLevel, trollSkillForLevel, longlineSkillForLevel, fits, LONGLINE_LINES } from '../core/data.js';
 import { xpProgress, cycleEstimate, trollCycleEstimate, levelFromXp } from '../core/progress.js';
 import { purchasePreview, boatOffers, planBoatPurchase } from '../core/economy.js';
 import { itemPrice, boatPrice, tradeInOf, extraLinePrice, sellPrice, marketBoard, difficultyOf } from '../core/market.js';
@@ -467,6 +467,7 @@ export function receiptScreen(app) {
   <p class="lead">魚倉の魚を一括で水揚げし、出漁経費を精算しました（自動）。${r.heardCount ? `海上で無線で聞いた話${r.heardCount}件も記録しました。` : ''}</p>
   <div class="grid">
     ${planHtml}
+    ${dayReviewCard(app)}
     ${dayMarksCard(app)}
     <div class="card full"><h2>売上</h2><div class="table-wrap"><table class="data"><tr><th>区分</th><th class="num">数</th><th class="num">重量</th><th class="num">単価</th><th class="num">金額</th></tr>${rows}
       <tr><th colspan="4">売上合計</th><th class="num">${money(r.sales)}</th></tr></table></div>${baitNote(r.baitUsed)}
@@ -784,6 +785,37 @@ const KIND_ICON = { manual: '▲', sounder: '■', side: '◆', sonar: '✚', ch
  * and at sea a straight run to it. `editKey` opens the form for one row,
  * `delKey` asks before deleting one.
  */
+/** 今日の海の答え合わせ: where the fish fed best anywhere on the map today, and why (after the day; see dayreview.js). */
+export function dayReviewCard(app) {
+  const r = app.dayReview;
+  if (!r || !r.spots.length) return '';
+  const saved = app.reviewSaved || [];
+  const W = 240;
+  const sx = (x) => ((x - AREA.X0) / AREA.W) * W;
+  const sy = (y) => ((AREA.H - y) / AREA.H) * (W * (AREA.H / AREA.W));
+  const H = W * (AREA.H / AREA.W);
+  const mine = (app.receiptLogs || []).map((l) => `<circle cx="${sx(l.start.x).toFixed(1)}" cy="${sy(l.start.y).toFixed(1)}" r="2.6" fill="#ffe14d"/>`).join('');
+  const dots = r.spots.map((p, i) => `<circle cx="${sx(p.x).toFixed(1)}" cy="${sy(p.y).toFixed(1)}" r="5" fill="${p.zone === 'near' ? '#35c9a8' : '#ff8a5c'}" stroke="#fff" stroke-width="1"/><text x="${sx(p.x).toFixed(1)}" y="${(sy(p.y) + 3).toFixed(1)}" font-size="8" text-anchor="middle" fill="#04202a">${i + 1}</text>`).join('');
+  const map = `<svg class="review-map" viewBox="0 0 ${W} ${H.toFixed(0)}" role="img" aria-label="今日よく食った場所の地図"><rect width="${W}" height="${H.toFixed(0)}" fill="#0d2238"/><circle cx="${sx(PORT.dock.x).toFixed(1)}" cy="${sy(PORT.dock.y).toFixed(1)}" r="3" fill="#fff"/>${mine}${dots}</svg>`;
+  const row = (p, i) => {
+    const t = (x) => fmtClock(x);
+    const near = p.nearestM == null ? '' : p.nearestM < 1500 ? `<span class="tag good">この近くで操業しました（${p.nearestM}m）</span>` : `<span class="note">自分の操業場所から ${p.nearestM >= 1000 ? `${(p.nearestM / 1000).toFixed(1)}km` : `${p.nearestM}m`}</span>`;
+    const done = saved.includes(i);
+    return `<li class="mk-row"><div class="mk-main"><b>${i + 1}. ${esc(p.name)}</b> <span class="tag">${esc(p.level)}</span> <span class="sub">${esc(p.place)}・港から${p.distKm}km・${t(p.fromT)}〜${t(p.toT)}</span> ${near}</div>
+      <div class="mk-memo">${esc(p.reason)}</div>
+      <div class="mk-acts"><button type="button" class="btn small" data-act="reviewMark" data-i="${i}" ${done ? 'disabled' : ''}>${done ? '印に残しました' : '印に残す'}</button></div></li>`;
+  };
+  const part = (zone, title, note) => {
+    const rows = r.spots.map((p, i) => ({ p, i })).filter(({ p }) => p.zone === zone).map(({ p, i }) => row(p, i)).join('');
+    return rows ? `<h3>${title}</h3><p class="note">${note}</p><ul class="mk-list">${rows}</ul>` : '';
+  };
+  return `<div class="card full" id="dayReview"><h2>今日の海の答え合わせ</h2>
+    <p class="note">帰港後に、その日の海を振り返った記録です（今日の自分の釣果とは別に、海全体で魚がよく食った場所）。海の上の候補や魚探には出ていません。自然相手なので、理由が分からない日もあります。</p>
+    ${map}
+    ${part('near', '近海（港から6.5km以内）', '緑の丸。潮・まずめ・潮表など、通説どおりに説明できることが多い場所です。')}
+    ${part('far', '遠い海', 'オレンジの丸。沖は当たり外れが大きく、潮に関係なく食う日もあります。黄色の点は今日の自分の操業場所。')}</div>`;
+}
+
 /** 今日の印: the marks of the voyage just ended, to be kept or let go (帰港後の整理). `app.markDecide`: id -> 'keep' | 'drop'. */
 export function dayMarksCard(app) {
   const p = app.profile;

@@ -22,7 +22,7 @@ export function trialPlan(seed) {
         if (!have || total(s) > total(have)) best.set(g, s);
       }
     }
-    base = [...best].map(([g, s]) => ({ ...s, id: `T-${g}`, mood: 'usual' }));
+    base = [...best].map(([g, s]) => ({ ...s, id: `T-${g}`, mood: { id: 'usual', k: 1 } }));
     cache.set(seed, base);
   }
   return { schools: base.map((s) => ({ ...s, a: { ...s.a }, b: s.b ? { ...s.b } : s.b, counts: { ...s.counts }, holdTo: s.holdTo ? { ...s.holdTo } : s.holdTo })), scripted: false, trial: true };

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TRIAL, isTrialDay, PORT } from '../src/core/data.js';
-import { createWorld, schoolTotal, schoolCenter } from '../src/core/world.js';
+import { createWorld, schoolTotal, schoolCenter, activityAt } from '../src/core/world.js';
 import { trialPlan } from '../src/core/trial.js';
 import { dayPlan } from '../src/core/season.js';
 import { makeDayConditions, afterRough, isLand, depthAt } from '../src/core/sea.js';
@@ -50,7 +50,12 @@ test('1日試遊：世界は試遊の群れで、前日（ピアの昨日）も�
   const w = createWorld(SEED, TRIAL.day, 6 * 3600);
   const eve = createWorld(SEED, TRIAL.day - 1, 6 * 3600);
   assert.equal(w.schools.length, eve.schools.length);
-  assert.ok(w.schools.every((s) => s.id.startsWith('T-') && s.mood === 'usual'));
+  assert.ok(w.schools.every((s) => s.id.startsWith('T-') && s.mood && s.mood.id === 'usual' && s.mood.k === 1));
+  // (every school can feed: the activity is a real number, not NaN)
+  for (const s of w.schools.filter((q) => schoolTotal(q) > 0).slice(0, 80)) {
+    const a = activityAt(w, s, 9 * 3600);
+    assert.ok(Number.isFinite(a) && a > 0, `${s.id}: ${a}`);
+  }
   const kinds = new Set(w.schools.map((s) => s.species));
   for (const k of ['aji', 'madai', 'isaki', 'kasago', 'buri', 'hiramasa', 'kanpachi', 'sawara', 'kensaki', 'yari', 'iwashi']) assert.ok(kinds.has(k), k);
 });
