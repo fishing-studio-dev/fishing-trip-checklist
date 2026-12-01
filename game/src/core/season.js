@@ -3,7 +3,7 @@
 // out before leaving; サワラ come in waves while the water is warm enough.
 // Days covered by SEASON_SCRIPT use scripted fish; later days are procedural.
 // Everything is a pure function of (worldSeed, day) — no stored world state.
-import { SEASON_SCRIPT, SPECIES, MOODS, OFFSHORE, OPEN_SEA, PORT } from './data.js';
+import { SEASON_SCRIPT, SPECIES, MOODS, OFFSHORE, OPEN_SEA, PORT, SATELLITES } from './data.js';
 import { hashFloat, hashString } from './rng.js';
 import { makeDayConditions, STRUCTURES, FEATURES, BANKS, areaNameAt, depthAt, isLand, nanatsuXY } from './sea.js';
 import { abundanceOf, bigShareOf } from './almanac.js';
@@ -920,8 +920,46 @@ export function dayPlan(seed, d) {
   schools.push(...squidSchools(seed, d));
   schools.push(...secondRound(seed, d));
   schools.push(...openSeaSchools(seed, d));
+  schools.push(...satellitesOf(seed, d, schools));
   for (const s of schools) s.mood = moodOf(seed, d, s.id);
   return { schools, scripted: false };
+}
+
+/**
+ * 子群れ（SATELLITES）: smaller groups of the same fish around each big school (a pure function of seed, day and the schools).
+ * Changes the main schools' counts in place: split off near the port, added out at sea. Returns the new groups.
+ */
+function satellitesOf(seed, d, schools) {
+  const out = [];
+  const C = SATELLITES;
+  for (const s of schools) {
+    const sp = SPECIES[s.species];
+    if (!sp || sp.bait || sp.habit === 'reef' || sp.habit === 'burrow' || s.holdTo) continue;
+    const n = s.counts.s + s.counts.m + s.counts.l;
+    if (n < C.minTotal) continue;
+    const w = Math.max(0, Math.min(1, (Math.hypot(s.a.x - PORT.dock.x, s.a.y - PORT.dock.y) - OFFSHORE.nearR) / (OFFSHORE.farR - OFFSHORE.nearR)));
+    const key = keyOf(s.id);
+    const k = C.min + Math.floor(hashFloat(seed, d, key, 871) * (C.max - C.min + 1)) + Math.round(C.farMore * w);
+    const maxD = C.maxD * (1 + (C.farD - 1) * w);
+    let shared = 0; // the share of the school's fish that went to the groups
+    for (let i = 0; i < k; i++) {
+      const r = (j) => hashFloat(seed, d, key, i, j, 872);
+      const dist = C.minD + Math.pow(r(1), 0.7) * (maxD - C.minD);
+      const ang = r(2) * Math.PI * 2;
+      const dx = Math.sin(ang) * dist;
+      const dy = Math.cos(ang) * dist;
+      const ax = s.a.x + dx;
+      const ay = s.a.y + dy;
+      if (isLand(ax, ay) || depthAt(ax, ay) < 6) continue;
+      const share = C.share * (1 - (0.6 * dist) / maxD);
+      shared += share;
+      const b = s.b ? { x: s.b.x + dx, y: s.b.y + dy } : undefined;
+      out.push({ ...s, satellite: true, id: `${s.id}-c${i}`, area: areaNameAt(ax, ay), a: { x: ax, y: ay }, b, sigmaH: Math.max(C.minSigma, s.sigmaH * C.sigmaK), noiseSeed: (s.noiseSeed || 0) + i + 1, counts: { s: Math.round(s.counts.s * share), m: Math.round(s.counts.m * share), l: Math.round(s.counts.l * share) } });
+    }
+    const keep = Math.max(0, 1 - shared * (1 - w * C.farAdd));
+    s.counts = { s: Math.round(s.counts.s * keep), m: Math.round(s.counts.m * keep), l: Math.round(s.counts.l * keep) };
+  }
+  return out;
 }
 
 /**

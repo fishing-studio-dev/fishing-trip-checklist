@@ -73,18 +73,20 @@ export function pingColumn(world, x, y, spec, pingIndex) {
   const clouds = [];
   const singles = [];
   const fringes = []; // the fish spread wide around a school (散り魚): a few dots a ping
-  for (let i = 0; i < world.schools.length; i++) {
+  const live = poses.live;
+  const nLoop = live ? live.length : world.schools.length;
+  for (let li = 0; li < nLoop; li++) {
+    const i = live ? live[li] : li;
+    const p = poses[i];
+    if (p.stub) continue; // out of reach of this beam (see posesAt)
     const s = world.schools[i];
     if (schoolTotal(s) <= 0) continue;
     const e = ECHO[s.species] || { kind: 'school', ts: 1 };
     if (e.kind === 'none') continue;
-    const p = poses[i];
-    if (!p.stub) {
-      const fs = fringeSigma(s);
-      if (fs > 0) {
-        const d2 = (p.x - x) ** 2 + (p.y - y) ** 2;
-        if (d2 <= (3 * fs) ** 2) fringes.push({ s, p, fs, d2 });
-      }
+    const fs = fringeSigma(s);
+    if (fs > 0) {
+      const d2 = (p.x - x) ** 2 + (p.y - y) ** 2;
+      if (d2 <= (3 * fs) ** 2) fringes.push({ s, p, fs, d2 });
     }
     const reach = 3 * s.sigmaH * (p.hs || 1) + bottom * tanA;
     if (Math.hypot(p.x - x, p.y - y) > reach) continue;

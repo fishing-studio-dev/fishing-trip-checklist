@@ -1187,6 +1187,16 @@ export const SEASON_SCRIPT = {
 };
 
 /**
+ * 子群れ（本作設定）: a school seldom stands alone — smaller groups of the same fish keep a few hundred metres off it and
+ * move with it. Near the port they are split off the main school (the fish are not more); out at sea (w → 1) there are more
+ * of them, they spread farther and they are added (the sea out there holds more fish; `farAdd`: how much of the share is added
+ * rather than split off). k = min..max (+ farMore·w) groups of `share` (of the school's fish, less the farther they lie), each
+ * `minD`..`maxD` m from it (maxD × (1 + (farD − 1)·w)); σ = sigmaK × the school's (at least minSigma). `minTotal`: no groups
+ * for schools smaller than this.
+ */
+export const SATELLITES = { min: 3, max: 6, farMore: 3, minD: 200, maxD: 1500, farD: 1.5, share: 0.06, sigmaK: 0.4, minSigma: 15, minTotal: 30, farAdd: 1 };
+
+/**
  * 散り魚（本作設定）: around every school some fish are spread wide and thin — on the sounder a few dots a ping, more of them
  * the nearer the school. `share`: the school's fish that are spread (the same fish as the school's counts, drawn a second time
  * for the echo and the catch: whatever is caught comes off the school). σF = clamp(k·σH, minR, maxR) × (1 + (farK − 1)·w)

@@ -359,10 +359,10 @@ export function schoolDensity(s, p, x, y, z, bottom = -1) {
   return ((p.dm || 1) * n / (SQRT2PI3 * sh * sh * sz)) * Math.exp(-0.5 * (dh2 + dz * dz));
 }
 
-/** The geometry of a school's 散り魚 (σF, m; 0 for 根魚, アマダイ and lit squid): from its place and its size alone, not its counts. */
+/** The geometry of a school's 散り魚 (σF, m; 0 for 根魚, アマダイ, lit squid and the 子群れ, whose fish are the school's own): from its place and its size alone, not its counts. */
 export function fringeSpread(s) {
   const sp = SPECIES[s.species];
-  if (s.light || !sp || sp.habit === 'reef' || sp.habit === 'burrow') return 0;
+  if (s.light || s.satellite || !sp || sp.habit === 'reef' || sp.habit === 'burrow') return 0;
   const wFar = Math.max(0, Math.min(1, (Math.hypot(s.a.x - PORT.dock.x, s.a.y - PORT.dock.y) - OFFSHORE.nearR) / (OFFSHORE.farR - OFFSHORE.nearR)));
   return Math.min(FRINGE.maxR, Math.max(FRINGE.minR, FRINGE.k * s.sigmaH)) * (1 + (FRINGE.farK - 1) * wFar);
 }
@@ -373,6 +373,15 @@ export function fringeSpread(s) {
  */
 export function fringeSigma(s) {
   return schoolTotal(s) >= FRINGE.minTotal ? reachOf(s).fs : 0;
+}
+
+/** The cheap part of fringeDensity (no seabed asked): is the point within 3σF across and 3σz·zK up and down of the school's centre? */
+function fringeInReach(s, p, x, y, z, fs) {
+  const dx = x - p.x;
+  const dy = y - p.y;
+  if (dx * dx + dy * dy > 9 * fs * fs) return false;
+  const sz = (p.sz || s.sigmaZ * (p.zs || 1)) * FRINGE.zK;
+  return Math.abs(z - p.z) <= 3 * sz;
 }
 
 /**
@@ -405,8 +414,11 @@ export function densityAt(world, x, y, z, poses, species = null) {
   let bestRho = 0;
   const many = Array.isArray(species);
   let bottom = -1; // the depth here, asked once for all the reef schools
-  for (let i = 0; i < world.schools.length; i++) {
-    if (poses && poses[i].stub) continue; // out of reach (see posesAt): the first thing asked, most schools stop here
+  const live = poses && poses.live; // (posesAt with `near` lists the schools it posed in full)
+  const nLoop = live ? live.length : world.schools.length;
+  for (let li = 0; li < nLoop; li++) {
+    const i = live ? live[li] : li;
+    if (poses && poses[i].stub) continue; // out of reach (see posesAt)
     const s = world.schools[i];
     if (species && (many ? !species.includes(s.species) : s.species !== species)) continue;
     // the instruments (no species asked) never see アマダイ in their burrows
@@ -420,12 +432,9 @@ export function densityAt(world, x, y, z, poses, species = null) {
     if (s.hug && bottom < 0) bottom = depthAt(x, y);
     let rho = schoolDensity(s, p, x, y, z, bottom);
     // (the fish spread around the school count too: far from the school this is all there is, so the school that holds them is `best`)
-    if (rc.fs > 0 && !p.stub) {
-      const fs = fringeSigma(s);
-      if (fs > 0) {
-        if (bottom < 0) bottom = depthAt(x, y);
-        rho += fringeDensity(s, p, x, y, z, fs, bottom);
-      }
+    if (rc.fs > 0 && !p.stub && fringeInReach(s, p, x, y, z, rc.fs)) {
+      if (bottom < 0) bottom = depthAt(x, y);
+      rho += fringeDensity(s, p, x, y, z, fringeSigma(s), bottom);
     }
     if (rho <= 0) continue;
     total += rho;
@@ -470,7 +479,10 @@ export function echoCandidatesAlong(world, poses, x0, y0, x1, y1) {
   const dx = x1 - x0;
   const dy = y1 - y0;
   const len2 = dx * dx + dy * dy || 1;
-  for (let i = 0; i < world.schools.length; i++) {
+  const live = poses.live;
+  const nLoop = live ? live.length : world.schools.length;
+  for (let li = 0; li < nLoop; li++) {
+    const i = live ? live[li] : li;
     const p = poses[i];
     if (p.stub) continue;
     const s = world.schools[i];
@@ -508,6 +520,7 @@ export function posesAt(world, t = world.time, near = null) {
   // so the far ones are told apart without working out where they are now: a 1 km grid says which schools can be near at all
   const idx = schoolIndex(world);
   const out = idx.stubs.slice();
+  out.live = []; // the indices of the schools posed in full: the callers walk these, not every school of the sea
   const stamp = ++idx.stamp;
   const check = (i) => {
     if (idx.mark[i] === stamp) return;
@@ -517,7 +530,11 @@ export function posesAt(world, t = world.time, near = null) {
     const lim = near.r + 6 * s.sigmaH + 60 + rc.R;
     const dx = rc.mx - near.x;
     const dy = rc.my - near.y;
-    out[i] = dx * dx + dy * dy > lim * lim ? rc.stub : cachedPose(world, s, t, i, rc);
+    if (dx * dx + dy * dy > lim * lim) out[i] = rc.stub;
+    else {
+      out[i] = cachedPose(world, s, t, i, rc);
+      out.live.push(i);
+    }
   };
   const rr = near.r + GRID_PAD;
   const x0 = Math.floor((near.x - rr) / GRID_CELL);

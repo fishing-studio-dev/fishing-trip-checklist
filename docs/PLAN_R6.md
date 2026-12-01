@@ -145,6 +145,11 @@
 - `playbot`（探す）：近海以外の「最初の 中（0.3以上）」の中央値を記録。
 - 小型和船の一本釣り `node tools/econone.mjs handline 10,11,12,13 1 skiff_1` が **31,000〜43,000G**（今 36,881G）。外れたら `SATELLITES.share` を下げる（0.06→0.04）。2回やって外れたら止める。
 
+### 段2で実際にやったこと（Sonnet・記録）
+
+- 計画どおり。違い：①子群れには散り魚を付けない（`satellite` 印。付けると計算が重くなる）。②子群れの `area` は置かれた場所の名前にした（松じいの報告が本体の場所名を言わないように）。③計算の目標（≦0.20ms）を守るため、`posesAt` が `poses.live`（姿勢を求めた群れの番号）を持つようにし、`densityAt`・`echoCandidatesAlong`・`pingColumn` はそれだけ回る。
+- 数字は `docs/VALIDATION.md` の「子群れ」。反応の映る割合は段1から変わらなかったので、段4で `SATELLITES.share`・`maxD` を上げて合わせる。
+
 ## 段3：反応の形で食いが分かる・沖は当たり外れが大きい — Sonnet 5.5・high
 
 ### 変更

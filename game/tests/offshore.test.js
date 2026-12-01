@@ -107,7 +107,7 @@ test('沖の群れ：近海と小型和船の海は元のまま、沖には群�
   for (let d = 7; d <= 66; d++) {
     const ids = new Set(dayPlan(77, d).schools.map((s) => s.id));
     for (const s of dayPlan(77, d).schools) {
-      if (!s.id.includes('-open-')) continue;
+      if (!s.id.includes('-open-') || s.satellite) continue; // (the 子群れ of an open-sea school lie where they lie)
       open++;
       kinds.add(s.species);
       const dist = Math.hypot(s.a.x - PORT.dock.x, s.a.y - PORT.dock.y);

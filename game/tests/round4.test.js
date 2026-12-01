@@ -84,7 +84,11 @@ test('the sea that existed before is unchanged: every earlier school of the base
     for (const [id, [cs, cm, cl, ax, ay, sg]] of Object.entries(schools)) {
       const s = now.get(id);
       assert.ok(s, `day ${d}: ${id} is still there`);
-      assert.deepEqual([s.counts.s, s.counts.m, s.counts.l, Math.round(s.a.x), Math.round(s.a.y), +s.sigmaH.toFixed(1)], [cs, cm, cl, ax, ay, sg], `day ${d} ${id}`);
+      assert.deepEqual([Math.round(s.a.x), Math.round(s.a.y), +s.sigmaH.toFixed(1)], [ax, ay, sg], `day ${d} ${id}`);
+      // the fish: split into the school and its 子群れ near the port, with more out at sea — never fewer in all than before
+      const sum = plan.schools.filter((q) => q.id === id || q.id.startsWith(`${id}-c`)).reduce((a, q) => a + q.counts.s + q.counts.m + q.counts.l, 0);
+      const was = cs + cm + cl;
+      assert.ok(sum >= was - 12 && sum <= was * 1.45 + 12, `day ${d} ${id}: ${sum} fish in all, ${was} before`);
       checked++;
     }
   }
