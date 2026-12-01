@@ -897,7 +897,7 @@ export function marksList(rows, { atSea = false, editKey = null, delKey = null, 
     ${select ? `<button type="button" class="btn small warn" data-act="markBulkDel" ${pickedSet.size ? '' : 'disabled'}>選んだ印を消す（${pickedSet.size}）</button><button type="button" class="btn small" data-act="markSelect">選ぶのをやめる</button>` : '<button type="button" class="btn small" data-act="markSelect">選んで消す</button>'}</div>
     ${bulkAsk ? `<div class="mk-form"><p>選んだ${pickedSet.size}個の印を消します。元に戻せません。</p><div class="actions"><button type="button" class="btn warn small" data-act="markBulkDelYes">消す</button><button type="button" class="btn small" data-act="marks">やめる</button></div></div>` : ''}`;
   return `<div class="card marks-card"><h2>自分の印 <span class="tag">${rows.length}</span></h2>
-    <p class="note">印は見たときの位置・時刻・水深の記録です（今そこに魚がいるとは限りません）。帰港すると残り、翌日以降の海図と港の海図にも出ます。海図の印をタップしても編集できます。${atSea ? '開いている間、海は止まっています。' : ''}</p>
+    <p class="note">印は見たときの位置・時刻・水深の記録です（今そこに魚がいるとは限りません）。「ずっと残す」印は帰港後も残り、翌日以降の海図と港の海図にも出ます（「今日だけ」の印は帰港後に整理します）。海図の印をタップしても編集できます。${atSea ? '開いている間、海は止まっています。' : ''}</p>
     ${tools}
     <ul class="mk-list">${body}</ul>
     <div class="actions"><button type="button" class="btn" data-act="closeModal">閉じる</button></div></div>`;

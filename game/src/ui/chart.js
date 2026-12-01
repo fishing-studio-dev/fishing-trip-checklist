@@ -154,7 +154,7 @@ function nearStatic(cx, cy, halfW) {
 // layer: depth shading in colour (shallow red → yellow → green → cyan → blue →
 // violet deep), contour lines every 2 m and bold every 10 m with the depth.
 // Only cells the player's sounder measured are drawn.
-import { NX as MAP_NX, I0 as MAP_I0 } from '../core/bathy.js';
+import { NX as MAP_NX, I0 as MAP_I0, CHART_TILE, takeDirty } from '../core/bathy.js';
 const DEPTH_STOPS = [
   [0, [215, 38, 30]],
   [5, [245, 115, 25]],
@@ -183,49 +183,79 @@ export function depthShade(d) {
   return DEPTH_STOPS[DEPTH_STOPS.length - 1][1];
 }
 
-let bathyCache = null;
-let bathyKey = '';
+// ---- 測った水深の層: the measured depths are drawn in tiles (CHART_TILE × CHART_TILE cells = 640 m square), each its own picture and
+// contour lines, and only the tiles whose cells changed are built again — a few at a time, within a small time budget — so a map that
+// has grown large costs the same to keep up to date as a small one. (A tile reads one cell more on its east and north sides, so the
+// contour lines run on across the seams; its picture is the 64 × 64 cells inside.)
+const DEPTH_SETS = new WeakMap(); // the voyage's cells object (or NOVOY) -> {base, layers: Map, pending: Set, set}
+const NOVOY = {};
+
+function buildTile(ti, tj, baseCells, voyCells) {
+  const n = CHART_TILE + 1;
+  const i0 = ti * CHART_TILE;
+  const j0 = tj * CHART_TILE;
+  const depth = new Float32Array(n * n).fill(NaN);
+  let any = false;
+  for (let jj = 0; jj < n; jj++) {
+    const row = (j0 + jj) * MAP_NX + i0;
+    for (let ii = 0; ii < n; ii++) {
+      const b = (voyCells && voyCells[row + ii]) || (baseCells && baseCells[row + ii]);
+      if (b) {
+        depth[jj * n + ii] = b / 2;
+        any = true;
+      }
+    }
+  }
+  if (!any) return null;
+  const layer = buildDepthLayer(depth, n, n, 10, (i0 - MAP_I0) * 10, j0 * 10);
+  // the picture is the inside 64 × 64 cells (the extra row and column belong to the next tile)
+  const wx0 = (i0 - MAP_I0) * 10;
+  const wy0 = j0 * 10;
+  layer.box = { x: wx0, y: wy0 + CHART_TILE * 10, w: CHART_TILE * 10, h: CHART_TILE * 10 };
+  layer.src = { sx: 0, sy: 1, sw: CHART_TILE, sh: CHART_TILE };
+  return layer;
+}
 
 /**
- * Build (when the measured cells change) the colour layer (10 m per pixel) and
- * the contour lines (world coordinates, marching squares over the measured
- * grid). Returns { layer, minor: [x1,y1,x2,y2,...], major: [...], majorLevel: [...] } or null.
+ * The layers of the measured depths for the chart: {layers: [...], version, res}. The same object comes back while nothing changes;
+ * `version` goes up when a tile was built. With `all` every tile is built at once (the port's chart, drawn once); otherwise at most
+ * `ms` milliseconds are spent on tiles in this call and the rest wait for the next. Returns null when nothing has been measured.
  */
-export function bathyCanvas(baseCells, voyCells) {
-  const nV = voyCells ? Object.keys(voyCells).length : 0;
-  const nB = baseCells ? Object.keys(baseCells).length : 0;
-  const key = `${nB}:${nV}`;
-  if (bathyCache && key === bathyKey) return bathyCache;
-  if (!nB && !nV) return null;
-  bathyKey = key;
-  // only the box around the measured cells (the sea is large; the measured part is small)
-  let i0 = Infinity;
-  let i1 = -Infinity;
-  let j0 = Infinity;
-  let j1 = -Infinity;
-  for (const src of [baseCells, voyCells]) {
-    for (const k in src || {}) {
-      const idx = Number(k);
-      const i = idx % MAP_NX;
-      const j = Math.floor(idx / MAP_NX);
-      if (i < i0) i0 = i;
-      if (i > i1) i1 = i;
-      if (j < j0) j0 = j;
-      if (j > j1) j1 = j;
+export function bathyCanvas(baseCells, voyCells, { all = false, ms = 6 } = {}) {
+  const key = voyCells || NOVOY;
+  let st = DEPTH_SETS.get(key);
+  if (!st || st.base !== baseCells) {
+    st = { base: baseCells, layers: new Map(), pending: new Set(), set: { res: 10, layers: [], version: 0 } };
+    DEPTH_SETS.set(key, st);
+    // every tile with a measured cell (found once)
+    for (const src of [baseCells, voyCells]) {
+      for (const k in src || {}) {
+        const idx = Number(k);
+        st.pending.add(`${Math.floor((idx % MAP_NX) / CHART_TILE)},${Math.floor(Math.floor(idx / MAP_NX) / CHART_TILE)}`);
+      }
+    }
+    if (voyCells) takeDirty(voyCells);
+  } else if (voyCells) {
+    for (const k of takeDirty(voyCells)) st.pending.add(k);
+  }
+  if (st.pending.size) {
+    const t0 = performance.now();
+    for (const k of st.pending) {
+      const [ti, tj] = k.split(',').map(Number);
+      if (ti < 0 || tj < 0) {
+        st.pending.delete(k);
+        continue;
+      }
+      const layer = buildTile(ti, tj, baseCells, voyCells);
+      if (layer) st.layers.set(k, layer);
+      else st.layers.delete(k);
+      st.pending.delete(k);
+      st.set.version++;
+      st.set.layers = [...st.layers.values()];
+      if (!all && performance.now() - t0 > ms) break;
     }
   }
-  const bw = i1 - i0 + 1;
-  const bh = j1 - j0 + 1;
-  const depth = new Float32Array(bw * bh).fill(NaN);
-  for (const src of [baseCells, voyCells]) {
-    for (const k in src || {}) {
-      if (!src[k]) continue;
-      const idx = Number(k);
-      depth[(Math.floor(idx / MAP_NX) - j0) * bw + ((idx % MAP_NX) - i0)] = src[k] / 2;
-    }
-  }
-  bathyCache = buildDepthLayer(depth, bw, bh, 10, (i0 - MAP_I0) * 10, j0 * 10);
-  return bathyCache;
+  return st.layers.size ? st.set : null;
 }
 
 /**
@@ -386,14 +416,24 @@ export function fullBathy(x0, y0, x1, y1) {
 }
 
 /** Draw the own depth map (colour, contours, depth labels) with a world→screen transform. */
-function drawDepthMap(ctx, bathy, toPx, scale, W, H, { labels = true } = {}) {
+function drawDepthMap(ctx, bathy, toPx, scale, W, H, { labels = true, placed = [] } = {}) {
+  if (bathy.layers) {
+    // the tiles of the measured depths: only those on the screen (the number labels are spread out over all of them)
+    for (const t of bathy.layers) {
+      const [tx, ty] = toPx(t.box.x, t.box.y);
+      if (tx > W || ty > H || tx + t.box.w * scale < 0 || ty + t.box.h * scale < 0) continue;
+      drawDepthMap(ctx, t, toPx, scale, W, H, { labels, placed });
+    }
+    return;
+  }
   const res = bathy.res || 10; // metres per cell of this layer
   const [ox, oy] = toPx(0, AREA.H); // the world origin on screen (for the contour paths)
   const [bx, by] = toPx(bathy.box.x, bathy.box.y);
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   ctx.globalAlpha = 0.92;
-  ctx.drawImage(bathy.layer, bx, by, bathy.box.w * scale, bathy.box.h * scale);
+  if (bathy.src) ctx.drawImage(bathy.layer, bathy.src.sx, bathy.src.sy, bathy.src.sw, bathy.src.sh, bx, by, bathy.box.w * scale, bathy.box.h * scale);
+  else ctx.drawImage(bathy.layer, bx, by, bathy.box.w * scale, bathy.box.h * scale);
   ctx.globalAlpha = 1;
   const seg = (arr, i) => {
     const [x1, y1] = toPx(arr[i], arr[i + 1]);
@@ -441,7 +481,6 @@ function drawDepthMap(ctx, bathy, toPx, scale, W, H, { labels = true } = {}) {
   strokeWorld(bathy.paths && bathy.paths.major, bathy.major, scale * res >= 1.4 ? 1.6 : 1);
   if (labels && scale * res >= 0.8) {
     // depth numbers on the bold lines, spread out
-    const placed = [];
     ctx.font = 'bold 10px sans-serif';
     ctx.textAlign = 'center';
     ctx.lineWidth = 3;
@@ -513,11 +552,79 @@ function viewOf(v, big, W, H = W, span = null, small = 1300) {
   return { cx: v.boat.x, cy: v.boat.y, scale: W / small };
 }
 
+// 自船移動: the view stands still while the boat moves; when the boat comes within 20% of an edge the view jumps to put it 25% in from the
+// opposite side (like a chart plotter). The whole-sea view never moves. The view of each canvas is kept here, and the click ↔ world
+// conversions read it, so a click lands where it is drawn.
+const VIEW = new WeakMap(); // chart canvas -> {mode, cx, cy, scale, W, H, big}
+
+const clampView = (cx, cy, scale, W, H) => {
+  const hw = W / 2 / scale;
+  const hh = H / 2 / scale;
+  const midX = AREA.X0 + AREA.W / 2;
+  return {
+    cx: hw * 2 >= AREA.W ? midX : Math.max(AREA.X0 + hw, Math.min(AREA.X0 + AREA.W - hw, cx)),
+    cy: hh * 2 >= AREA.H ? AREA.H / 2 : Math.max(hh, Math.min(AREA.H - hh, cy)),
+  };
+};
+
+/** The view of this canvas for this frame (and remembers it). */
+function viewFor(canvas, v, big, W, H, span, small) {
+  if (big && !span) {
+    const o = viewOf(v, big, W, H, span, small);
+    VIEW.set(canvas, { mode: 'all', ...o, W, H, big });
+    return o;
+  }
+  const scale = big ? Math.min(W, H) / span : W / small;
+  const mode = `${big ? 1 : 0}|${span}|${small}|${W}x${H}`;
+  let st = VIEW.get(canvas);
+  let cx;
+  let cy;
+  if (!st || st.mode !== mode) {
+    ({ cx, cy } = clampView(v.boat.x, v.boat.y, scale, W, H)); // (a new view: the boat in the middle)
+  } else {
+    cx = st.cx;
+    cy = st.cy;
+    const px = (v.boat.x - cx) * scale + W / 2;
+    const py = H / 2 - (v.boat.y - cy) * scale;
+    if (px < 0.2 * W || px > 0.8 * W || py < 0.2 * H || py > 0.8 * H) {
+      // jump so the boat stands 25% in from the side it was nearing the edge of
+      let nx = cx;
+      let ny = cy;
+      if (px < 0.2 * W) nx = v.boat.x - (0.25 * W) / scale;
+      else if (px > 0.8 * W) nx = v.boat.x + (0.25 * W) / scale;
+      if (py < 0.2 * H) ny = v.boat.y + (0.25 * H) / scale;
+      else if (py > 0.8 * H) ny = v.boat.y - (0.25 * H) / scale;
+      const c = clampView(nx, ny, scale, W, H);
+      cx = c.cx;
+      cy = c.cy;
+    }
+  }
+  st = { mode, cx, cy, scale, W, H, big };
+  VIEW.set(canvas, st);
+  return { cx, cy, scale };
+}
+
+/** The view last drawn on this canvas ({cx, cy, scale, W, H, big}), or null (for the tests). */
+export function chartViewOf(canvas) {
+  const st = VIEW.get(canvas);
+  return st ? { cx: st.cx, cy: st.cy, scale: st.scale, W: st.W, H: st.H, big: st.big } : null;
+}
+
+/** The view a click on the canvas is measured against: the one last drawn, or (before any drawing) the plain one. */
+function viewForClick(canvas, v, big, W, H, span) {
+  const st = VIEW.get(canvas);
+  if (st && st.big === big && st.W === W && st.H === H) {
+    const expected = big ? (span ? Math.min(W, H) / span : Math.min(W / AREA.W, H / AREA.H)) : null;
+    if (!big || Math.abs(st.scale - expected) < 1e-9) return st;
+  }
+  return viewOf(v, big, W, H, span);
+}
+
 /** World coordinates of a click on the chart canvas (CSS pixels). */
 export function chartToWorld(canvas, v, big, px, py, span = null) {
   const W = canvas.clientWidth || canvas.width;
   const H = canvas.clientHeight || canvas.height;
-  const { cx, cy, scale } = viewOf(v, big, W, H, span);
+  const { cx, cy, scale } = viewForClick(canvas, v, big, W, H, span);
   return { x: (px - W / 2) / scale + cx, y: cy - (py - H / 2) / scale };
 }
 
@@ -525,7 +632,7 @@ export function chartToWorld(canvas, v, big, px, py, span = null) {
 export function worldToChart(canvas, v, big, x, y, span = null) {
   const W = canvas.clientWidth || canvas.width;
   const H = canvas.clientHeight || canvas.height;
-  const { cx, cy, scale } = viewOf(v, big, W, H, span);
+  const { cx, cy, scale } = viewForClick(canvas, v, big, W, H, span);
   return { px: (x - cx) * scale + W / 2, py: H / 2 - (y - cy) * scale };
 }
 
@@ -664,21 +771,21 @@ function drawLongline(ctx, line, toPx, label) {
 /**
  * Draw the chart at sea. opts: { big, dev, reports: [{r, label}], route: {points, live}, hint, line, lineLabel }
  */
-export function drawChart(canvas, staticMap, v, { big = false, span = null, dev = false, reports = [], route = null, hint = '', line = null, lineLabel = '', lines = null, bathy = null, saved = [], selected = null, fullMap = false, smallSpan = 1300 } = {}) {
-  if (!isShown(canvas)) return; // not on screen (display:none): its size would read as 0
-  const dpr = canvasDpr();
-  const cssW = canvas.clientWidth || canvas.width;
-  const cssH = canvas.clientHeight || canvas.height;
-  if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
-    canvas.width = Math.round(cssW * dpr);
-    canvas.height = Math.round(cssH * dpr);
-  }
-  const ctx = canvas.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const W = cssW;
-  const H = cssH;
-  const { cx, cy, scale } = viewOf(v, big, W, H, span, smallSpan);
-  const toPx = (x, y) => [(x - cx) * scale + W / 2, H / 2 - (y - cy) * scale];
+
+/** How many times the still layer was painted / the frame was drawn (for the tests and the performance readout). */
+export const chartStats = { back: 0, front: 0, noCache: false, noDev: false }; // (noCache / noDev: switches for measuring: ?chartcache=0 and ?chartdev=0)
+const BACK = new WeakMap(); // chart canvas -> {canvas, key}: the layer that stands still
+const OBJ_IDS = new WeakMap();
+let objSeq = 0;
+/** A small number that stands for an object (so a changed picture or depth map changes the key of the layer). */
+function objId(o) {
+  if (!o) return 0;
+  let id = OBJ_IDS.get(o);
+  if (!id) OBJ_IDS.set(o, (id = ++objSeq));
+  return id;
+}
+
+function paintBack(ctx, { v, staticMap, bathy, reports, saved, selected, big, W, H, cx, cy, scale, toPx, nTrack }) {
   ctx.fillStyle = '#0a244e';
   ctx.fillRect(0, 0, W, H);
   // static map: map pixel (i,j) covers world x=X0+i*RES, y=AREA.H-j*RES
@@ -691,7 +798,6 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
     const [nx, ny] = toPx(nr.x0, nr.y1);
     ctx.drawImage(nr.canvas, nx, ny, nr.w * scale, nr.h * scale);
   }
-  if (fullMap) bathy = fullBathy(cx - W / 2 / scale, cy - H / 2 / scale, cx + W / 2 / scale, cy + H / 2 / scale);
   if (bathy) drawDepthMap(ctx, bathy, toPx, scale, W, H);
 
   ctx.font = `${big ? 13 : 10}px sans-serif`;
@@ -711,18 +817,17 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
     ctx.fillStyle = '#fff';
     ctx.fillText('港', px, py + 16);
   }
-  // track
-  if (v.track.length > 1) {
+  // track (the part drawn before the last few points; the rest is drawn with the boat)
+  if (nTrack > 1) {
     ctx.strokeStyle = 'rgba(255,255,255,0.55)';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
-    v.track.forEach((p, i) => {
+    for (let i = 0; i < nTrack; i++) {
+      const p = v.track[i];
       const [px, py] = toPx(p.x, p.y);
       if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
-    });
-    const [bx, by] = toPx(v.boat.x, v.boat.y);
-    ctx.lineTo(bx, by);
+    }
     ctx.stroke();
   }
   // (no automatic catch records on the chart: the player marks what matters with M)
@@ -758,13 +863,70 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
     if (px < -40 || py < -20 || px > W + 40 || py > H + 20) continue;
     drawReportMarker(ctx, r, px, py, big ? label : '', !big);
   }
+  if (bathy && big) drawDepthLegend(ctx, W, H);
+}
+
+export function drawChart(canvas, staticMap, v, { big = false, span = null, dev = false, reports = [], route = null, hint = '', line = null, lineLabel = '', lines = null, bathy = null, saved = [], selected = null, fullMap = false, smallSpan = 1300 } = {}) {
+  if (!isShown(canvas)) return; // not on screen (display:none): its size would read as 0
+  const dpr = canvasDpr();
+  const cssW = canvas.clientWidth || canvas.width;
+  const cssH = canvas.clientHeight || canvas.height;
+  if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+  }
+  const ctx = canvas.getContext('2d');
+  const W = cssW;
+  const H = cssH;
+  const { cx, cy, scale } = viewFor(canvas, v, big, W, H, span, smallSpan);
+  const toPx = (x, y) => [(x - cx) * scale + W / 2, H / 2 - (y - cy) * scale];
+  if (fullMap) bathy = fullBathy(cx - W / 2 / scale, cy - H / 2 / scale, cx + W / 2 / scale, cy + H / 2 / scale);
+  // the part that stands still while the boat moves (sea, depth map, names, marks, the older track) is drawn into a layer of its own and
+  // only redrawn when the view, the marks or the depth map change; every frame then lays it down and draws the boat and the lines on it
+  const nTrack = Math.floor(v.track.length / 20) * 20;
+  const key = [chartStats.noCache ? Math.random() : 0, W, H, dpr, Math.round(cx), Math.round(cy), scale.toFixed(6), big ? 1 : 0, fullMap ? 1 : 0, bathy && bathy.layers ? `${objId(bathy)}.${bathy.version}` : objId(bathy), objId(staticMap), saved.length, saved.map((m) => m.name || '').join('').length, selected || '', v.obs.marks.map((m) => `${m.id}${m.name || ''}${m.kind}`).join(','), reports.length, reports.map((q) => q.r.originId || q.r.id || '').join(','), nTrack, v.modelId].join('|');
+  let back = BACK.get(canvas);
+  if (!back || back.key !== key) {
+    if (!back) back = { canvas: document.createElement('canvas'), key: '' };
+    if (back.canvas.width !== canvas.width || back.canvas.height !== canvas.height) {
+      back.canvas.width = canvas.width;
+      back.canvas.height = canvas.height;
+    }
+    back.key = key;
+    BACK.set(canvas, back);
+    const bctx = back.canvas.getContext('2d');
+    bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    chartStats.back++;
+    paintBack(bctx, { v, staticMap, bathy, reports, saved, selected, big, W, H, cx, cy, scale, toPx, nTrack });
+  }
+  chartStats.front++;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(back.canvas, 0, 0);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.font = `${big ? 13 : 10}px sans-serif`;
+  ctx.textAlign = 'left';
+  // track: the newest points, joined to the part in the back layer, and on to the boat
+  if (v.track.length > 1) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    const from = Math.max(0, nTrack - 1);
+    v.track.slice(from).forEach((p, i) => {
+      const [px, py] = toPx(p.x, p.y);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    const [bx, by] = toPx(v.boat.x, v.boat.y);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+  }
   // trolling route / where the longline would be laid (planned or being run)
   if (route) drawRoute(ctx, route.points, toPx, route.live ? { color: '#7cf2d6', width: 2.5 } : { color: route.color || 'rgba(124,242,214,0.85)', dash: [6, 4] });
   // every longline in the water, each with its number and state (several lines: R07)
   if (lines) for (const l of lines) drawLongline(ctx, l.line, toPx, l.label);
   else if (line) drawLongline(ctx, line, toPx, lineLabel);
   // dev overlay
-  if (dev) {
+  if (dev && !chartStats.noDev) {
     ctx.strokeStyle = '#ff5cf0';
     ctx.fillStyle = '#ffb3f6';
     for (const st of STRUCTURES) {
@@ -854,7 +1016,6 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
   ctx.fillText(`${bar}m`, 8, H - 16);
   ctx.textAlign = 'right';
   ctx.fillText('N↑', W - 6, 14);
-  if (bathy && big) drawDepthLegend(ctx, W, H);
   // boat speed, large, top left: how fast the boat moves over the ground, under way or drifting alike
   const sp = `船速 ${(sog * 1.944).toFixed(1)}kt`;
   ctx.textAlign = 'left';
@@ -881,6 +1042,7 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
     ctx.fillText(hint, 12, hintY + (big ? 16 : 12));
   }
 }
+
 
 /** Port briefing chart: whole area, candidates, peers' observations and own operation spots. */
 export function drawBriefingChart(canvas, staticMap, { candidates = [], reports = [], boatModel = null, bathy = null, marks = [], selected = null, fullMap = false }) {

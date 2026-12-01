@@ -39,6 +39,34 @@ export function emptyBathy() {
   return { res: RES, tiles: {} };
 }
 
+// 描き直しの印: the chart draws the measured depths in tiles of CHART_TILE cells and redraws only the tiles whose cells changed.
+// Which tiles changed is kept beside the cells object (not in it: the cells are saved), by recordDepth.
+export const CHART_TILE = 64;
+const DIRTY = new WeakMap();
+function markDirty(cells, idx) {
+  let set = DIRTY.get(cells);
+  if (!set) DIRTY.set(cells, (set = new Set()));
+  const i = idx % NX;
+  const j = Math.floor(idx / NX);
+  const ti = Math.floor(i / CHART_TILE);
+  const tj = Math.floor(j / CHART_TILE);
+  set.add(`${ti},${tj}`);
+  // a cell on the west / south edge of a tile also sits in the margin the neighbouring tile reads for its contour lines
+  const w = i % CHART_TILE === 0;
+  const s = j % CHART_TILE === 0;
+  if (w) set.add(`${ti - 1},${tj}`);
+  if (s) set.add(`${ti},${tj - 1}`);
+  if (w && s) set.add(`${ti - 1},${tj - 1}`);
+}
+/** The chart tiles ('ti,tj') whose cells changed since the last call (and forget them). */
+export function takeDirty(cells) {
+  const set = DIRTY.get(cells);
+  if (!set || !set.size) return [];
+  const out = [...set];
+  set.clear();
+  return out;
+}
+
 /** Record one measured depth (voyage cells: plain object, JSON-ready). */
 export function recordDepth(cells, x, y, depth) {
   const idx = cellIndex(x, y);
@@ -46,6 +74,7 @@ export function recordDepth(cells, x, y, depth) {
   const b = Math.max(1, Math.min(255, Math.round(depth * 2)));
   const was = cells[idx];
   cells[idx] = b;
+  if (was !== b) markDirty(cells, idx);
   return was !== b;
 }
 

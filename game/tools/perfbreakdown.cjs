@@ -13,7 +13,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const page = await ctx.newPage();
   // PERF_QUALITY=auto|light|lowest picks the 表示の軽さ
   await page.addInitScript((q) => { localStorage.setItem('ryoshi-game:perf', JSON.stringify({ quality: q, show: true })); }, process.env.PERF_QUALITY || 'auto');
-  await page.goto(`http://localhost:${port}/?dev=1&seed=77`);
+  await page.goto(`http://localhost:${port}/?dev=1&seed=77${process.env.PERF_URL || ''}`); // PERF_URL='&chartdev=0&chartcache=0' etc.
   await page.click('[data-act=newGame]'); await page.click('[data-act=startDiff][data-diff=easy]');
   await page.waitForSelector('#portChart');
   await page.click('[data-act=market]'); await page.click('[data-act=playtestLoad]'); await page.click('[data-act=playtestLoadConfirm]');

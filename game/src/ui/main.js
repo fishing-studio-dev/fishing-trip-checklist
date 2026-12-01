@@ -21,7 +21,7 @@ import { fmtClock, fmtClockNight, compass8, areaNameAt, currentAt, makeDayCondit
 import { levelFromXp } from '../core/progress.js';
 import { calendarOf, dayTimes } from '../core/calendar.js';
 import { schoolCenter, tidePhase } from '../core/world.js';
-import { buildStaticMap, drawChart, drawBriefingChart, chartToWorld, worldToChart, bathyCanvas, CHART_SPANS, SMALL_SPANS } from './chart.js';
+import { buildStaticMap, drawChart, drawBriefingChart, chartToWorld, worldToChart, chartViewOf, chartStats, bathyCanvas, CHART_SPANS, SMALL_SPANS } from './chart.js';
 import { drawSideView } from './sideView.js';
 import { dayReview } from '../core/dayreview.js';
 import { saveMarkFromReview, markList, editSavedMark, removeSavedMark, removeSavedMarks, sortMarks, resolveDayMarks, savedToday, MARK_KINDS, MARK_LIMITS, MARK_CATS } from '../core/marks.js';
@@ -41,6 +41,8 @@ import { snapshotVoyageRaw, restoreVoyage } from '../core/voyageSnapshot.js';
 
 const params = new URLSearchParams(location.search);
 const DEV = params.get('dev') === '1';
+chartStats.noCache = params.get('chartcache') === '0';
+chartStats.noDev = params.get('chartdev') === '0';
 // set by tools/build-artifact.mjs when the game is published as a claude.ai page
 const BUILD = window.__RYOSHI_BUILD__ || { hosted: false };
 const $ = (id) => document.getElementById(id);
@@ -201,7 +203,7 @@ function show(screen) {
   shownScreen = screen;
   if (screen === 'port') {
     const c = $('portChart');
-    if (c) drawBriefingChart(c, staticMap, { candidates: app.candidates, reports: chartReports(app.profile.knowledge.reports, app.profile.day + 1), boatModel: app.profile.boat.model, bathy: bathyCanvas(ownCells(), null), marks: app.profile.marks, selected: app.markSel, fullMap: app.fullMap });
+    if (c) drawBriefingChart(c, staticMap, { candidates: app.candidates, reports: chartReports(app.profile.knowledge.reports, app.profile.day + 1), boatModel: app.profile.boat.model, bathy: bathyCanvas(ownCells(), null, { all: true }), marks: app.profile.marks, selected: app.markSel, fullMap: app.fullMap });
   }
   if (screen === 'equip') drawSounderDemos(el);
   // 1年の振り返り: on the first morning of a new year, once
@@ -2817,7 +2819,7 @@ function frame(now) {
     const many = v.equip.lineCount > 1;
     const chartLines = (v.lines || []).filter((l) => l.state !== 'aboard').map((l) => ({ line: l, label: `${many ? `${lineNo(v, l)}番 ` : ''}${longlineLabel(l, l === v.line ? v.op : null, v.world.time)}` }));
     updateGuide(v, now);
-    if (now - bathyAt > 4000 && !heavyDrawn) { // (the colour layer and contours of the measured depths: rebuilt when the cells changed, at most every 4 s)
+    if (now - bathyAt > 500 && !heavyDrawn) { // (the colour layer and contours of the measured depths: only the tiles whose cells changed are built again, a few ms at a time)
       bathyAt = now;
       heavyDrawn = true;
       bathyNow = bathyCanvas(ownCells(), v.bathy && v.bathy.cells);
@@ -3076,6 +3078,12 @@ function devApi() {
       };
     },
     /** Page coordinates of a world point on the sea chart (tests click the chart like a player). */
+    chartView() {
+      return chartViewOf($('chart'));
+    },
+    chartStats() {
+      return { ...chartStats };
+    },
     chartPoint(x, y) {
       const c = $('chart');
       const r = c.getBoundingClientRect();

@@ -758,6 +758,27 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const sv = await pg.evaluate(() => ({ side: window.__ryoshi.app.voyage.obs.side.length, cells: Object.keys(window.__ryoshi.app.voyage.bathy.cells).length }));
     check('search tools: the side view draws port and starboard, and the depth map fills in while running', (await pg.isVisible('#sideview')) && sv.side > 50 && sv.cells > 100, JSON.stringify(sv));
     await shot('27-sideview');
+    // 海図は止まった絵の上を船が動く: the view stands still while the boat moves and jumps only when the boat comes near an edge
+    {
+      let last = await pg.evaluate(() => window.__ryoshi.chartView());
+      let jumps = 0;
+      let inside = true;
+      for (let i = 0; i < 14; i++) {
+        await ff(20);
+        await sleep(260);
+        const cur = await pg.evaluate(() => window.__ryoshi.chartView());
+        if (Math.abs(cur.cx - last.cx) + Math.abs(cur.cy - last.cy) > 1) jumps++;
+        last = cur;
+        const bp = await pg.evaluate(() => {
+          const b = window.__ryoshi.app.voyage.boat;
+          const p = window.__ryoshi.chartPoint(b.x, b.y);
+          const r = document.getElementById('chart').getBoundingClientRect();
+          return { x: p.x - r.left, y: p.y - r.top, w: r.width, h: r.height };
+        });
+        if (bp.x < -2 || bp.x > bp.w + 2 || bp.y < -2 || bp.y > bp.h + 2) inside = false;
+      }
+      check('chart: the picture stands still while the boat moves (it jumps only when the boat nears an edge) and the boat stays on it', inside && jumps <= 7, `${jumps} jumps in 14 looks`);
+    }
     // marks: a touch on the side view or the sounder never makes a mark; a long press on the big chart asks, and 保存 makes it
     let tapped = 0;
     for (const [id, fx, fy] of [['#sideview', 0.7, 0.4], ['#sounder', 0.6, 0.5]]) {
