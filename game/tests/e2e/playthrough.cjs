@@ -1124,6 +1124,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await pg.waitForSelector('#portChart');
     const dpBack = await st();
     check('日付を選ぶ: 「自分の進行に戻す」 brings back the own day and funds', dpBack.day === dayBefore && dpBack.funds === own.funds, `${dpBack.day} vs ${dayBefore}`);
+    // 1日試遊（絶好調の日）: the port shows it; the sea has many schools and a calm fine day; the own progress comes back
+    await pg.click('[data-act=trialDay]');
+    await pg.click('[data-act=trialDayConfirm]');
+    await pg.waitForSelector('#portChart');
+    const trText = await pg.textContent('#screen');
+    const trSt = await st();
+    check('1日試遊: the port shows 1日試遊 on the trial day, with the own progress kept aside', /1日試遊/.test(trText) && /自分の進行に戻す/.test(trText) && trSt.day === 2962 - 1, trText.slice(0, 120));
+    await pg.click('[data-act=playtestRestore]');
+    await pg.click('[data-act=playtestRestoreConfirm]');
+    await pg.waitForSelector('#portChart');
+    const trBack = await st();
+    check('1日試遊: 「自分の進行に戻す」 brings back the own day and funds', trBack.day === dayBefore && trBack.funds === own.funds, `${trBack.day} vs ${dayBefore}`);
     // 表示の軽さ: the lightest choice draws fewer pixels; the readout can be switched on; both are remembered, and 自動 brings the picture back
     await pg.click('[data-act=perfQuality][data-q=lowest]');
     const prLow = await pg.evaluate(() => window.__ryoshi.renderInfo().pixelRatio);

@@ -1,8 +1,9 @@
 // World state: game time, the day's conditions and fish schools.
 // One shared state feeds the sounder, the catch and the logs (A05).
-import { SPECIES, FEEDING, TIDE_PERIOD, ECHO, BAIT_SHAPES, OFFSHORE, PORT } from './data.js';
+import { SPECIES, FEEDING, TIDE_PERIOD, ECHO, BAIT_SHAPES, OFFSHORE, PORT, TRIAL, isTrialDay } from './data.js';
 import { createRng, rngNext, noise1, hashFloat } from './rng.js';
 import { dayPlan, zoneLuck } from './season.js';
+import { trialPlan } from './trial.js';
 import { depthAt, makeDayConditions, currentAt, flowAt } from './sea.js';
 import { dayTimes, daylightAt, twilightAt } from './calendar.js';
 
@@ -19,9 +20,9 @@ export function createWorld(worldSeed, day, startTime, scenario = null) {
   if (scenario && scenario.schools) {
     schools = scenario.schools.map((s, i) => normalizeSchool({ ...s, id: s.id || `S${i + 1}` }));
   } else {
-    const plan = dayPlan(worldSeed, day);
+    const plan = isTrialDay(day) ? trialPlan(worldSeed) : dayPlan(worldSeed, day);
     // the scripted first days teach the basics: they keep their fish; from then on the sea has near and far days
-    if (!plan.scripted) applyZoneLuck(plan.schools, zoneLuck(cond));
+    if (!plan.scripted) applyZoneLuck(plan.schools, plan.trial ? TRIAL.luck : zoneLuck(cond));
     schools = plan.schools.map(normalizeSchool);
   }
   // fish tied to a reef follow this day's tidal stream from face to face (潮表)

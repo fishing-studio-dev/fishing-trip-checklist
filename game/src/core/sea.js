@@ -1,6 +1,6 @@
 // Fixed geography of the fictional sea area and the day's sea conditions.
 // Coordinates: metres, x = east, y = north. Port is on the south coast.
-import { AREA, PORT, TIDE_CYCLE, TIDE_PERIOD, TIDE_OFFSET, SEASON_SCRIPT, KURO_SEASON } from './data.js';
+import { AREA, PORT, TIDE_CYCLE, TIDE_PERIOD, TIDE_OFFSET, SEASON_SCRIPT, KURO_SEASON, TRIAL, isTrialDay } from './data.js';
 import { hashFloat, noise1 } from './rng.js';
 import { YEAR_DAYS, yearPos, yearDay, calendarOf, dayTimes } from './calendar.js';
 
@@ -641,7 +641,7 @@ function typhoonOn(worldSeed, day) {
 }
 export function weatherOf(worldSeed, day) {
   const fair = { kind: 'fine', label: '晴れ', storm: false, rough: false, fog: null };
-  if (SEASON_SCRIPT[day] || day < 1) return fair;
+  if (SEASON_SCRIPT[day] || day < 1 || isTrialDay(day)) return fair;
   const si = calendarOf(day).seasonIndex;
   if (typhoonOn(worldSeed, day)) return { kind: 'rough', label: '台風のうねり（風が強い）', storm: false, rough: true, typhoon: true, fog: null };
   if (hashFloat(worldSeed, day, 703) < ROUGH_BY_SEASON[si]) return { kind: 'rough', label: si === 3 ? 'やや時化（北西の季節風）' : 'やや時化（風が強い）', storm: false, rough: true, fog: null };
@@ -687,7 +687,10 @@ export function makeDayConditions(worldSeed, day) {
     if (script.cond.waterTemp != null) waterTemp = script.cond.waterTemp;
   }
   const weather = weatherOf(worldSeed, day);
-  if (weather.typhoon) windSpeed = 9 + hashFloat(worldSeed, day, 708) * 2.5;
+  if (isTrialDay(day)) {
+    windSpeed = TRIAL.windSpeed; // 1日試遊: a calm, fine day
+    waterTemp = TRIAL.waterTemp;
+  } else if (weather.typhoon) windSpeed = 9 + hashFloat(worldSeed, day, 708) * 2.5;
   else if (weather.rough) windSpeed = 8 + hashFloat(worldSeed, day, 708) * 2.5;
   const axis = (40 * Math.PI) / 180; // flood current flows toward NE
   return {

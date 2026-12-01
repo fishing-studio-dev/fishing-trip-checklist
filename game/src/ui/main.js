@@ -1,5 +1,5 @@
 // App controller: boot, screens, input, main loop.
-import { TIME, BOATS, PORT, EQUIPMENT, METHODS, SIM, SPECIES, CREW, GUIDES, ECONOMY } from '../core/data.js';
+import { TIME, BOATS, PORT, EQUIPMENT, METHODS, SIM, SPECIES, CREW, GUIDES, ECONOMY, TRIAL } from '../core/data.js';
 import { createProfile, markDeparture, resolveInterruptedVoyage, restDay, profileAtDay } from '../core/profile.js';
 import { settleVoyage, purchaseEquipment, purchasePreview, equipFromStorage, unmountToStorage, sellStored, buyBoat, planBoatPurchase, purchaseExtraLine } from '../core/economy.js';
 import { loadSave, writeSave, exportSave, checkImport, memoryStorage, KEYS } from '../core/save.js';
@@ -1248,6 +1248,12 @@ document.addEventListener('click', (e) => {
     case 'datePickConfirm':
       datePickConfirm();
       break;
+    case 'trialDay':
+      trialDayGo();
+      break;
+    case 'trialDayConfirm':
+      trialDayConfirm();
+      break;
     case 'playtestLoad':
       playtestLoad();
       break;
@@ -1527,7 +1533,24 @@ function datePickConfirm() {
   if (![y, s, d].every(Number.isFinite)) return;
   const day = (y - 1) * 60 + s * 15 + d;
   modal(null);
-  // keep the player's own progress aside (once: a second pick keeps the original)
+  enterDay(day, `${calendarOf(day).label}（${day}日目）に切り替えました。自分の進行は別に残してあります（「自分の進行に戻す」で戻せます）。`);
+}
+
+/** 1日試遊: the made-up day on which every ground is at its best (TRIAL in data.js). */
+function trialDayGo() {
+  if (!app.profile || app.profile.activeVoyage) return;
+  modal(`<div class="card"><h2>1日試遊（絶好調の日）</h2><p>マップ全体の漁場が、それぞれいちばん調子のいい日の群れをそろえた、特別な1日です。天気は晴れで凪、近海も沖も当たりの日。どこへ行っても魚がいるので、漁法や魚探の使い方を試せます。</p>
+  <p class="note">${app.inPlaytest ? '' : '今の自分の進行は別に残します。「自分の進行に戻す」でいつでも戻せます。'}この1日の稼ぎは、自分の進行には入りません。</p>
+  <div class="actions"><button type="button" class="btn primary" data-act="trialDayConfirm">この日にする</button><button type="button" class="btn" data-act="closeModal">やめる</button></div></div>`);
+}
+
+function trialDayConfirm() {
+  modal(null);
+  enterDay(TRIAL.day, '1日試遊（絶好調の日）です。マップ全体の漁場が最高の状態にそろっています。自分の進行は別に残してあります（「自分の進行に戻す」で戻せます）。');
+}
+
+/** Switch to the morning of `day`, keeping the player's own progress aside (once: a second switch keeps the original). */
+function enterDay(day, notice) {
   const raw = readKey(KEYS.main);
   if (raw != null && readKey(KEYS.beforePlaytest) == null) {
     try {
@@ -1542,7 +1565,7 @@ function datePickConfirm() {
     }
   }
   commit(profileAtDay(app.profile, day), '日付を選んだ');
-  app.notice = `${calendarOf(day).label}（${day}日目）に切り替えました。自分の進行は別に残してあります（「自分の進行に戻す」で戻せます）。`;
+  app.notice = notice;
   show('port');
 }
 

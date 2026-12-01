@@ -175,6 +175,10 @@ oyogase    day 12 op false  sim c3e0a972  sonar 162889162  side 679223915  hold 
 
 世界に群れが増えた（C255）ので、`simgolden` の `sim` の値だけが変わった。新しい基準：`handline 2fb425c1`・`negyo 1f846ed4`・`otoshikomi 79473d53`・`oyogase 311148f0`（`sonar`・`side` は前と同じ）。
 
+## 追記2：指紋の基準が変わった（2026-12-01、沖の群れをさらに増やしたあと：C256）
+
+新しい基準：`handline c12e095d`・`negyo eb7d064c`・`otoshikomi d448d04a`・`oyogase ceba21be`（`sonar`・`side` は前と同じ）。
+
 ## 段1で実際にやったこと（Sonnet・記録）
 
 - 計画どおり。違いは次のとおり。

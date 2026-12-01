@@ -1,5 +1,5 @@
 // HTML for the menu screens. Pure functions of state -> markup.
-import { EQUIPMENT, BOATS, ECONOMY, METHODS, SPECIES, PEERS, CREW, GUIDES, DIFFICULTY, SEASONALITY, ECHO, ORDERS, skillForLevel, trollSkillForLevel, longlineSkillForLevel, fits, LONGLINE_LINES } from '../core/data.js';
+import { TRIAL, EQUIPMENT, BOATS, ECONOMY, METHODS, SPECIES, PEERS, CREW, GUIDES, DIFFICULTY, SEASONALITY, ECHO, ORDERS, skillForLevel, trollSkillForLevel, longlineSkillForLevel, fits, LONGLINE_LINES } from '../core/data.js';
 import { xpProgress, cycleEstimate, trollCycleEstimate, levelFromXp } from '../core/progress.js';
 import { purchasePreview, boatOffers, planBoatPurchase } from '../core/economy.js';
 import { itemPrice, boatPrice, tradeInOf, extraLinePrice, sellPrice, marketBoard, difficultyOf } from '../core/market.js';
@@ -119,9 +119,10 @@ export function perfCard(app) {
 /** 日付を選ぶ（試遊）: choose any day of the calendar; the player's own progress is kept aside. */
 export function datePickCard(app) {
   const c = calendarOf(app.profile.day + 1);
+  const trial = app.profile.day + 1 === TRIAL.day;
   return `<div class="card datepick"><h2>日付を選ぶ（試遊）</h2>
-    <p class="note">いまは<b>${esc(c.label)}</b>（${app.profile.day + 1}日目）。好きな日付へ切り替えて、季節ごとの海・魚・潮を確かめられます。${app.inPlaytest ? '' : '今の進行は別に残し、あとで「自分の進行に戻す」で戻せます。'}</p>
-    <div class="actions"><button type="button" class="btn" data-act="datePick">日付を選ぶ</button>${app.inPlaytest ? '<button type="button" class="btn" data-act="playtestRestore">自分の進行に戻す</button>' : ''}</div></div>`;
+    <p class="note">いまは<b>${esc(c.label)}</b>（${app.profile.day + 1}日目）${trial ? '＝<b>1日試遊（絶好調の日）</b>' : ''}。好きな日付へ切り替えて、季節ごとの海・魚・潮を確かめられます。${app.inPlaytest ? '' : '今の進行は別に残し、あとで「自分の進行に戻す」で戻せます。'}</p>
+    <div class="actions"><button type="button" class="btn" data-act="datePick">日付を選ぶ</button><button type="button" class="btn" data-act="trialDay">1日試遊（絶好調の日）</button>${app.inPlaytest ? '<button type="button" class="btn" data-act="playtestRestore">自分の進行に戻す</button>' : ''}</div></div>`;
 }
 
 /** The playtest save's funds in words (e.g. 「200万G」). */

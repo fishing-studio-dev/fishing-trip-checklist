@@ -1185,3 +1185,19 @@ export const SEASON_SCRIPT = {
   5: { cond: { windSpeed: 7.6, windDirDeg: 45, waterTemp: 15.8 }, aji: [['kita_s', 380, 0.3], ['nishi', 420, 0.25]], sawara: [['higashi', 50], ['oki', 35]] },
   6: { cond: { windSpeed: 3.4, windDirDeg: 60, waterTemp: 15.9 }, aji: [['kita_s', 420, 0.3], ['nishi', 400, 0.25], ['higashi_n', 320, 0.2]], sawara: [['oki', 40]] },
 };
+
+/**
+ * 1日試遊（本作設定）: a single made-up day on which every ground is at its best. The sea is the one real world of the seed,
+ * but each school is the biggest one that ground held on any of the `scanDays` days from `scanFrom` (a year), the weather is
+ * fair and calm, the water is at the middle of the fishes' comfortable range and both near and far grounds are lucky.
+ * `day` is the day number used for it (the day before it shows the same sea to the peers' yesterday); a middle tide.
+ */
+export const TRIAL = {
+  day: 2962,
+  scanFrom: 61,
+  scanDays: 60,
+  windSpeed: 2.2,
+  waterTemp: 19,
+  luck: { near: 1.3, far: 1.4 },
+};
+export const isTrialDay = (d) => d === TRIAL.day || d === TRIAL.day - 1;
