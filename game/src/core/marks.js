@@ -80,8 +80,10 @@ export function removeSavedMarks(profile, ids) {
 }
 
 /** The list sorted and filtered as the player chose: sort 'new' | 'name' | 'dist' | 'cat'; filter 'all' | 'today' | a category. */
-export function sortMarks(rows, { sort = 'new', filter = 'all' } = {}) {
-  let out = rows.filter((r) => filter === 'all' || (filter === 'today' ? r.source === 'voyage' : catOf(r.cat) === filter));
+export function sortMarks(rows, { sort = 'new', filter = 'all', layers = null } = {}) {
+  // 'shown': only the kinds the chart is set to show (表示)
+  const shown = (r) => !layers || (layers[catOf(r.cat)] !== false && (r.source !== 'voyage' || layers.today !== false));
+  let out = rows.filter((r) => filter === 'all' || (filter === 'shown' ? shown(r) : filter === 'today' ? r.source === 'voyage' : catOf(r.cat) === filter));
   const by = {
     new: (a, b) => b.day - a.day || b.t - a.t,
     name: (a, b) => a.title.localeCompare(b.title, 'ja'),

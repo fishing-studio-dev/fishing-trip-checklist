@@ -785,6 +785,14 @@ const KIND_ICON = { manual: '▲', sounder: '■', side: '◆', sonar: '✚', ch
  * and at sea a straight run to it. `editKey` opens the form for one row,
  * `delKey` asks before deleting one.
  */
+/** 海図に出す印の種類（表示）: one check box for each. */
+export function chartLayersCard(layers, cats) {
+  const row = (id, label) => `<label class="mk-layer"><input type="checkbox" class="chart-layer" data-layer="${id}" ${layers[id] === false ? '' : 'checked'}> ${esc(label)}</label>`;
+  return `<div class="card"><h2>海図に出す印</h2><p class="note">海図の見た目だけが変わります（印は消えません）。広い縮尺（5km幅以上）では、近い印は数字の丸にまとまり、タップするとそこへ寄って拡大します。</p>
+    <div class="mk-layers">${Object.entries(cats).map(([k, l]) => row(k, `${l}の印`)).join('')}${row('today', '今日打った印')}${row('auto', '魚探の自動の印')}${row('peers', '仲間の話の場所')}</div>
+    <div class="actions"><button type="button" class="btn small" data-act="chartLayersAll" data-v="1">全部出す</button><button type="button" class="btn small" data-act="chartLayersAll" data-v="0">全部消す</button><button type="button" class="btn primary" data-act="closeModal">閉じる</button></div></div>`;
+}
+
 /** 今日の海の答え合わせ: where the fish fed best anywhere on the map today, and why (after the day; see dayreview.js). */
 export function dayReviewCard(app) {
   const r = app.dayReview;
@@ -892,7 +900,7 @@ export function marksList(rows, { atSea = false, editKey = null, delKey = null, 
         .join('')
     : '<li class="note">該当する印がありません。海で M（現在地）、ソナーの画面のタップ、拡大した海図の長押しで付けられます（保存を押すまで付きません）。</li>';
   const opt = (v, l, cur) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${esc(l)}</option>`;
-  const tools = `<div class="mk-tools"><label>表示 <select id="markFilter">${opt('all', 'すべて', filter)}${atSea ? opt('today', '今日の印', filter) : ''}${Object.entries(cats).map(([k, l]) => opt(k, l, filter)).join('')}</select></label>
+  const tools = `<div class="mk-tools"><label>表示 <select id="markFilter">${opt('all', 'すべて', filter)}${opt('shown', '海図に出している種類だけ', filter)}${atSea ? opt('today', '今日の印', filter) : ''}${Object.entries(cats).map(([k, l]) => opt(k, l, filter)).join('')}</select></label>
     <label>並べ方 <select id="markSort">${opt('new', '新しい順', sort)}${opt('name', '名前', sort)}${atSea ? opt('dist', '近い順', sort) : ''}${opt('cat', '種類', sort)}</select></label>
     ${select ? `<button type="button" class="btn small warn" data-act="markBulkDel" ${pickedSet.size ? '' : 'disabled'}>選んだ印を消す（${pickedSet.size}）</button><button type="button" class="btn small" data-act="markSelect">選ぶのをやめる</button>` : '<button type="button" class="btn small" data-act="markSelect">選んで消す</button>'}</div>
     ${bulkAsk ? `<div class="mk-form"><p>選んだ${pickedSet.size}個の印を消します。元に戻せません。</p><div class="actions"><button type="button" class="btn warn small" data-act="markBulkDelYes">消す</button><button type="button" class="btn small" data-act="marks">やめる</button></div></div>` : ''}`;

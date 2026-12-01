@@ -556,6 +556,24 @@ function viewOf(v, big, W, H = W, span = null, small = 1300) {
 // opposite side (like a chart plotter). The whole-sea view never moves. The view of each canvas is kept here, and the click ↔ world
 // conversions read it, so a click lands where it is drawn.
 const VIEW = new WeakMap(); // chart canvas -> {mode, cx, cy, scale, W, H, big}
+const FOCUS = new WeakMap(); // chart canvas -> {x, y}: the next view is centred there (a tap on a numbered circle)
+const CLUSTERS = new WeakMap(); // the chart canvas (or its still layer) -> the numbered circles drawn: [{px, py, x, y, n}]
+
+/** The next view of this chart is centred on (x, y) instead of the boat. */
+export function chartFocus(canvas, x, y) {
+  FOCUS.set(canvas, { x, y });
+}
+
+/** The numbered circles on this chart now (for the tests): [{px, py, x, y, n}]. */
+export function chartClustersOf(canvas) {
+  return (CLUSTERS.get(canvas) || []).map((c) => ({ ...c }));
+}
+
+/** A numbered circle at a point of the canvas (CSS pixels), or null. */
+export function chartClusterAt(canvas, px, py) {
+  const list = CLUSTERS.get(canvas) || [];
+  return list.find((c) => Math.hypot(c.px - px, c.py - py) <= 14) || null;
+}
 
 const clampView = (cx, cy, scale, W, H) => {
   const hw = W / 2 / scale;
@@ -579,7 +597,11 @@ function viewFor(canvas, v, big, W, H, span, small) {
   let st = VIEW.get(canvas);
   let cx;
   let cy;
-  if (!st || st.mode !== mode) {
+  const focus = FOCUS.get(canvas);
+  if (focus) {
+    FOCUS.delete(canvas);
+    ({ cx, cy } = clampView(focus.x, focus.y, scale, W, H));
+  } else if (!st || st.mode !== mode) {
     ({ cx, cy } = clampView(v.boat.x, v.boat.y, scale, W, H)); // (a new view: the boat in the middle)
   } else {
     cx = st.cx;
@@ -773,7 +795,7 @@ function drawLongline(ctx, line, toPx, label) {
  */
 
 /** How many times the still layer was painted / the frame was drawn (for the tests and the performance readout). */
-export const chartStats = { back: 0, front: 0, noCache: false, noDev: false }; // (noCache / noDev: switches for measuring: ?chartcache=0 and ?chartdev=0)
+export const chartStats = { back: 0, front: 0, marks: 0, circles: 0, noCache: false, noDev: false }; // (noCache / noDev: switches for measuring: ?chartcache=0 and ?chartdev=0)
 const BACK = new WeakMap(); // chart canvas -> {canvas, key}: the layer that stands still
 const OBJ_IDS = new WeakMap();
 let objSeq = 0;
@@ -785,7 +807,7 @@ function objId(o) {
   return id;
 }
 
-function paintBack(ctx, { v, staticMap, bathy, reports, saved, selected, big, W, H, cx, cy, scale, toPx, nTrack }) {
+function paintBack(ctx, { v, staticMap, bathy, reports, saved, selected, big, W, H, cx, cy, scale, toPx, nTrack, layers }) {
   ctx.fillStyle = '#0a244e';
   ctx.fillRect(0, 0, W, H);
   // static map: map pixel (i,j) covers world x=X0+i*RES, y=AREA.H-j*RES
@@ -835,12 +857,15 @@ function paintBack(ctx, { v, staticMap, bathy, reports, saved, selected, big, W,
   // (labels only on the enlarged chart, or when the player named the mark)
   ctx.textAlign = 'left';
   const off = (px, py) => px < -20 || py < -20 || px > W + 20 || py > H + 20;
+  const items = [];
   for (const m of saved) {
+    if (layers[m.cat || 'other'] === false) continue;
     const [px, py] = toPx(m.x, m.y);
     if (off(px, py)) continue;
-    drawMarkSymbol(ctx, m, px, py, { old: true, label: big || m.name ? markTitle(m) : '', selected: selected === `s:${m.id}` });
+    items.push({ m, px, py, old: true, label: big || m.name ? markTitle(m) : '', selected: selected === `s:${m.id}` });
   }
   for (const m of v.obs.marks) {
+    if (m.kind === 'auto' ? layers.auto === false : layers.today === false || layers[m.cat || 'other'] === false) continue; // (today's marks: by 「今日打った印」 and by their kind)
     const [px, py] = toPx(m.x, m.y);
     if (off(px, py)) continue;
     if (m.kind === 'auto') {
@@ -854,19 +879,60 @@ function paintBack(ctx, { v, staticMap, bathy, reports, saved, selected, big, W,
       }
       continue;
     }
-    drawMarkSymbol(ctx, m, px, py, { label: big || m.name ? markTitle(m, true) : '', selected: selected === `v:${m.id}` });
+    items.push({ m, px, py, old: false, label: big || m.name ? markTitle(m, true) : '', selected: selected === `v:${m.id}` });
   }
+  // a wide view (5 km across or more): marks that would sit on one another (within 12 px) are drawn as one numbered circle; a tap on it
+  // zooms in there
+  const clusters = [];
+  if (W / scale >= 5000 && items.length > 1) {
+    for (const it of items) {
+      const c = clusters.find((q) => Math.hypot(q.px - it.px, q.py - it.py) <= 12);
+      if (c) c.items.push(it);
+      else clusters.push({ px: it.px, py: it.py, items: [it] });
+    }
+  } else for (const it of items) clusters.push({ px: it.px, py: it.py, items: [it] });
+  const found = [];
+  for (const c of clusters) {
+    if (c.items.length === 1) {
+      const it = c.items[0];
+      drawMarkSymbol(ctx, it.m, it.px, it.py, { old: it.old, label: it.label, selected: it.selected });
+      continue;
+    }
+    const n = c.items.length;
+    const x = c.items.reduce((a, it) => a + it.m.x, 0) / n;
+    const y = c.items.reduce((a, it) => a + it.m.y, 0) / n;
+    ctx.save();
+    ctx.fillStyle = c.items.some((it) => !it.old) ? '#ffe14d' : '#d9b93a';
+    ctx.strokeStyle = 'rgba(10,16,30,0.9)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(c.px, c.py, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#0a1020';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(String(n), c.px, c.py + 4);
+    ctx.restore();
+    found.push({ px: c.px, py: c.py, x, y, n });
+  }
+  CLUSTERS.set(ctx.canvas, found);
+  chartStats.marks = items.length;
+  chartStats.circles = found.length;
+  ctx.textAlign = 'left';
   // peers' observations (where and when they were made)
-  for (const { r, label } of reports) {
-    if (!r.spot) continue;
-    const [px, py] = toPx(r.spot.x, r.spot.y);
-    if (px < -40 || py < -20 || px > W + 40 || py > H + 20) continue;
-    drawReportMarker(ctx, r, px, py, big ? label : '', !big);
+  if (layers.peers !== false) {
+    for (const { r, label } of reports) {
+      if (!r.spot) continue;
+      const [px, py] = toPx(r.spot.x, r.spot.y);
+      if (px < -40 || py < -20 || px > W + 40 || py > H + 20) continue;
+      drawReportMarker(ctx, r, px, py, big ? label : '', !big);
+    }
   }
   if (bathy && big) drawDepthLegend(ctx, W, H);
 }
 
-export function drawChart(canvas, staticMap, v, { big = false, span = null, dev = false, reports = [], route = null, hint = '', line = null, lineLabel = '', lines = null, bathy = null, saved = [], selected = null, fullMap = false, smallSpan = 1300 } = {}) {
+export function drawChart(canvas, staticMap, v, { big = false, span = null, dev = false, reports = [], route = null, hint = '', line = null, lineLabel = '', lines = null, bathy = null, saved = [], selected = null, fullMap = false, smallSpan = 1300, layers = {} } = {}) {
   if (!isShown(canvas)) return; // not on screen (display:none): its size would read as 0
   const dpr = canvasDpr();
   const cssW = canvas.clientWidth || canvas.width;
@@ -884,7 +950,7 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
   // the part that stands still while the boat moves (sea, depth map, names, marks, the older track) is drawn into a layer of its own and
   // only redrawn when the view, the marks or the depth map change; every frame then lays it down and draws the boat and the lines on it
   const nTrack = Math.floor(v.track.length / 20) * 20;
-  const key = [chartStats.noCache ? Math.random() : 0, W, H, dpr, Math.round(cx), Math.round(cy), scale.toFixed(6), big ? 1 : 0, fullMap ? 1 : 0, bathy && bathy.layers ? `${objId(bathy)}.${bathy.version}` : objId(bathy), objId(staticMap), saved.length, saved.map((m) => m.name || '').join('').length, selected || '', v.obs.marks.map((m) => `${m.id}${m.name || ''}${m.kind}`).join(','), reports.length, reports.map((q) => q.r.originId || q.r.id || '').join(','), nTrack, v.modelId].join('|');
+  const key = [chartStats.noCache ? Math.random() : 0, W, H, dpr, Math.round(cx), Math.round(cy), scale.toFixed(6), big ? 1 : 0, fullMap ? 1 : 0, bathy && bathy.layers ? `${objId(bathy)}.${bathy.version}` : objId(bathy), objId(staticMap), saved.length, saved.map((m) => m.name || '').join('').length, selected || '', v.obs.marks.map((m) => `${m.id}${m.name || ''}${m.kind}`).join(','), reports.length, reports.map((q) => q.r.originId || q.r.id || '').join(','), nTrack, v.modelId, ['ne', 'gyogun', 'bait', 'other', 'today', 'auto', 'peers'].map((k) => (layers[k] === false ? 0 : 1)).join('')].join('|');
   let back = BACK.get(canvas);
   if (!back || back.key !== key) {
     if (!back) back = { canvas: document.createElement('canvas'), key: '' };
@@ -897,7 +963,8 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
     const bctx = back.canvas.getContext('2d');
     bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     chartStats.back++;
-    paintBack(bctx, { v, staticMap, bathy, reports, saved, selected, big, W, H, cx, cy, scale, toPx, nTrack });
+    paintBack(bctx, { v, staticMap, bathy, reports, saved, selected, big, W, H, cx, cy, scale, toPx, nTrack, layers });
+    CLUSTERS.set(canvas, CLUSTERS.get(bctx.canvas) || []);
   }
   chartStats.front++;
   ctx.setTransform(1, 0, 0, 1, 0, 0);

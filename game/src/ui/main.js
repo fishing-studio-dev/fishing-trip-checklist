@@ -21,7 +21,7 @@ import { fmtClock, fmtClockNight, compass8, areaNameAt, currentAt, makeDayCondit
 import { levelFromXp } from '../core/progress.js';
 import { calendarOf, dayTimes } from '../core/calendar.js';
 import { schoolCenter, tidePhase } from '../core/world.js';
-import { buildStaticMap, drawChart, drawBriefingChart, chartToWorld, worldToChart, chartViewOf, chartStats, bathyCanvas, CHART_SPANS, SMALL_SPANS } from './chart.js';
+import { buildStaticMap, drawChart, drawBriefingChart, chartToWorld, worldToChart, chartViewOf, chartStats, chartFocus, chartClusterAt, chartClustersOf, bathyCanvas, CHART_SPANS, SMALL_SPANS } from './chart.js';
 import { drawSideView } from './sideView.js';
 import { dayReview } from '../core/dayreview.js';
 import { saveMarkFromReview, markList, editSavedMark, removeSavedMark, removeSavedMarks, sortMarks, resolveDayMarks, savedToday, MARK_KINDS, MARK_LIMITS, MARK_CATS } from '../core/marks.js';
@@ -665,9 +665,34 @@ function marksModal(opts = {}) {
   const atSea = app.screen === 'sea' && !!app.voyage;
   const mv = app.markView || (app.markView = { sort: 'new', filter: 'all', select: false, picked: [] });
   const rows = markList(app.profile, atSea ? app.voyage : null);
-  const shown = opts.single ? rows : sortMarks(rows, mv);
+  const shown = opts.single ? rows : sortMarks(rows, { ...mv, layers: app.chartLayers });
   modal(S.marksList(shown, { atSea, kinds: MARK_KINDS, limits: MARK_LIMITS, cats: MARK_CATS, sort: mv.sort, filter: mv.filter, select: mv.select, picked: mv.picked, ...opts }));
   if (opts.editKey && $('markName')) $('markName').focus();
+}
+
+// ---- 海図に出す印の種類（表示）: kept in this browser
+const LAYERS_KEY = 'ryoshi-game:chartLayers';
+const LAYER_IDS = [...Object.keys(MARK_CATS), 'today', 'auto', 'peers'];
+function loadLayers() {
+  const out = Object.fromEntries(LAYER_IDS.map((k) => [k, true]));
+  try {
+    const o = JSON.parse(window.localStorage.getItem(LAYERS_KEY) || '{}');
+    for (const k of LAYER_IDS) if (o[k] === false) out[k] = false;
+  } catch {
+    /* all shown */
+  }
+  return out;
+}
+function saveLayers() {
+  try {
+    window.localStorage.setItem(LAYERS_KEY, JSON.stringify(app.chartLayers));
+  } catch {
+    /* not kept */
+  }
+}
+app.chartLayers = loadLayers();
+function chartLayersModal() {
+  modal(S.chartLayersCard(app.chartLayers, MARK_CATS));
 }
 
 // ---- 印を付ける: nothing is made until the player saves it in the window (a stray touch makes no mark)
@@ -910,6 +935,15 @@ function onChartClick(ev) {
   }
   const c = $('chart');
   const rect = c.getBoundingClientRect();
+  // a tap on a numbered circle (marks that sit close together on a wide view) zooms in there
+  const cl = chartClusterAt(c, ev.clientX - rect.left, ev.clientY - rect.top);
+  if (cl) {
+    chartFocus(c, cl.x, cl.y);
+    app.chartSpanIdx = 3;
+    toast(`印${cl.n}個のあたりへ寄りました（海図：幅${(CHART_SPANS[3] / 1000).toFixed(1)}km）`);
+    chartAt = 0;
+    return;
+  }
   const w = chartToWorld(c, v, true, ev.clientX - rect.left, ev.clientY - rect.top, CHART_SPANS[app.chartSpanIdx]);
   // a tap on one of the player's marks opens it (name, kind, memo); elsewhere it adds a route point
   const w2 = chartToWorld(c, v, true, ev.clientX - rect.left + 14, ev.clientY - rect.top, CHART_SPANS[app.chartSpanIdx]);
@@ -1213,6 +1247,12 @@ $('sonar').addEventListener('click', (ev) => {
   openMarkConfirm({ x: p.x, y: p.y, kind: 'sonar', echo: null, bottom: null });
 });
 document.addEventListener('change', (e) => {
+  if (e.target && e.target.classList && e.target.classList.contains('chart-layer')) {
+    app.chartLayers[e.target.dataset.layer] = e.target.checked;
+    saveLayers();
+    chartAt = 0; // draw the chart again at once
+    return;
+  }
   // 印の一覧: filter, sort and the picks for 選んで消す
   if (e.target && (e.target.id === 'markFilter' || e.target.id === 'markSort')) {
     app.markView = { ...(app.markView || { select: false, picked: [] }), [e.target.id === 'markFilter' ? 'filter' : 'sort']: e.target.value };
@@ -1391,6 +1431,15 @@ document.addEventListener('click', (e) => {
       savePerf();
       $('perfBox').hidden = !app.perf.show;
       show('port');
+      break;
+    case 'chartLayers':
+      chartLayersModal();
+      break;
+    case 'chartLayersAll':
+      for (const k of LAYER_IDS) app.chartLayers[k] = b.dataset.v === '1';
+      saveLayers();
+      chartAt = 0;
+      chartLayersModal();
       break;
     case 'markConfirmSave':
       markConfirmSave();
@@ -2848,7 +2897,7 @@ function frame(now) {
       chartAt = now;
       heavyDrawn = true;
     } else chartSkip = true;
-    if (!chartSkip) drawChart($('chart'), staticMap, v, { big: app.chartBig, span: CHART_SPANS[app.chartSpanIdx], dev: DEV, reports: reps, route, hint, lines: chartLines, bathy: bathyNow, saved: app.profile.marks, selected: app.markSel, fullMap: app.fullMap, smallSpan: SMALL_SPANS[app.smallSpanIdx] });
+    if (!chartSkip) drawChart($('chart'), staticMap, v, { big: app.chartBig, span: CHART_SPANS[app.chartSpanIdx], dev: DEV, reports: reps, route, hint, lines: chartLines, bathy: bathyNow, saved: app.profile.marks, selected: app.markSel, fullMap: app.fullMap, smallSpan: SMALL_SPANS[app.smallSpanIdx], layers: app.chartLayers });
     if ((app.sonarOpen || hudMode().inst) && v.sonar && now - sonarAt > 200 && !heavyDrawn) {
       sonarAt = now;
       heavyDrawn = true;
@@ -3083,6 +3132,10 @@ function devApi() {
     },
     chartStats() {
       return { ...chartStats };
+    },
+    chartClusters() {
+      const r = $('chart').getBoundingClientRect();
+      return chartClustersOf($('chart')).map((c) => ({ ...c, cx: r.left + c.px, cy: r.top + c.py }));
     },
     chartPoint(x, y) {
       const c = $('chart');

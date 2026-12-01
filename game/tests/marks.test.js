@@ -7,7 +7,7 @@ import { createProfile, markDeparture, validateProfile } from '../src/core/profi
 import { createVoyage, advanceVoyage, setHelm, summarizeVoyage, returnToPort, addManualMark, boatSpot, addMarkAt, editVoyageMark, removeVoyageMark, routeTo } from '../src/core/voyage.js';
 import { settleVoyage } from '../src/core/economy.js';
 import { snapshotVoyage, restoreVoyage } from '../src/core/voyageSnapshot.js';
-import { editSavedMark, removeSavedMark, markList, markTitle, pushVoyageMark, resolveDayMarks, savedToday, MARK_LIMITS } from '../src/core/marks.js';
+import { editSavedMark, removeSavedMark, markList, markTitle, pushVoyageMark, resolveDayMarks, savedToday, sortMarks, MARK_LIMITS } from '../src/core/marks.js';
 import { sideToWorld } from '../src/core/sideview.js';
 import { STRUCTURES } from '../src/core/sea.js';
 import { CALM } from './helpers.js';
@@ -207,4 +207,19 @@ test('the saved list is capped and a 整理 never goes past it', () => {
   const r = resolveDayMarks(p, { keepIds: ['M9999'] });
   assert.equal(r.profile.marks.length, MARK_LIMITS.saved);
   assert.equal(r.profile.marks[r.profile.marks.length - 1].name, 'あたらしい');
+});
+
+test('the marks list can be cut to the kinds the chart shows (表示): a kind switched off, or today\'s marks switched off, drops out', () => {
+  const rows = [
+    { key: 's:1', source: 'saved', cat: 'ne', title: 'a', day: 1, t: 1 },
+    { key: 's:2', source: 'saved', cat: 'gyogun', title: 'b', day: 1, t: 2 },
+    { key: 'v:3', source: 'voyage', cat: 'ne', title: 'c', day: 2, t: 3 },
+    { key: 'v:4', source: 'voyage', cat: 'bait', title: 'd', day: 2, t: 4 },
+  ];
+  const keys = (layers) => sortMarks(rows, { filter: 'shown', layers }).map((r) => r.key).sort();
+  assert.deepEqual(keys({}), ['s:1', 's:2', 'v:3', 'v:4']);
+  assert.deepEqual(keys({ ne: false }), ['s:2', 'v:4']);
+  assert.deepEqual(keys({ today: false }), ['s:1', 's:2']);
+  assert.deepEqual(keys(null), ['s:1', 's:2', 'v:3', 'v:4']);
+  assert.equal(sortMarks(rows, { filter: 'all', layers: { ne: false } }).length, 4, 'all still shows everything');
 });

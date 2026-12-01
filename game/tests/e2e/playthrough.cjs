@@ -812,6 +812,36 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const quick = sideMark;
     check('marks: 保存 makes the chart mark with its name and kind; it is for today unless 「ずっと」 is chosen', !!quick && quick.name === '右の根' && quick.cat === 'ne' && quick.keep === 'today' && (await pg.isHidden('#modal')), JSON.stringify(quick));
     const sideKey = `v:${sideMark.id}`;
+    // 海図の表示（印の種類の出し入れ）と、重なった印のまとめ
+    {
+      await pg.click('[data-act=chartLayers]');
+      const nBefore = (await pg.evaluate(() => window.__ryoshi.chartStats())).marks;
+      await pg.uncheck('.chart-layer[data-layer=ne]');
+      await sleep(400);
+      const nAfter = (await pg.evaluate(() => window.__ryoshi.chartStats())).marks;
+      check('chart: 「表示」 hides one kind of mark (the 根・漁礁 mark) and the choice is remembered', nAfter === nBefore - 1 && (await pg.evaluate(() => JSON.parse(localStorage.getItem('ryoshi-game:chartLayers') || '{}').ne === false)), `${nBefore} -> ${nAfter}`);
+      await pg.check('.chart-layer[data-layer=ne]');
+      await pg.click('#modal [data-act=closeModal]');
+      // two more marks right beside the 右の根 one, then a wide view: they become one numbered circle; a tap on it zooms in there
+      await pg.evaluate(() => {
+        const v = window.__ryoshi.app.voyage;
+        const base = v.obs.marks.find((m) => m.kind === 'chart');
+        for (let i = 0; i < 2; i++) v.obs.marks.push({ ...base, id: v.obs.markSeq++, x: base.x + 20 + i * 15, y: base.y + 10, name: `近い印${i}` });
+        window.__ryoshi.app.chartSpanIdx = 1;
+      });
+      await sleep(500);
+      const cl = await pg.evaluate(() => window.__ryoshi.chartClusters());
+      check('chart: marks that sit within 12 px of each other on a wide view are drawn as one numbered circle', cl.length >= 1 && cl.some((c) => c.n >= 3), JSON.stringify(cl.map((c) => c.n)));
+      const big = cl.find((c) => c.n >= 3);
+      await pg.mouse.click(big.cx, big.cy);
+      await sleep(500);
+      const z = await pg.evaluate(() => ({ idx: window.__ryoshi.app.chartSpanIdx, v: window.__ryoshi.chartView() }));
+      check('chart: a tap on the numbered circle zooms in on the marks', z.idx === 3 && Math.hypot(z.v.cx - big.x, z.v.cy - big.y) < 400, JSON.stringify(z));
+      await pg.evaluate(() => {
+        const v = window.__ryoshi.app.voyage;
+        v.obs.marks = v.obs.marks.filter((m) => !/^近い印/.test(m.name));
+      });
+    }
     await press('k');
     await pg.waitForSelector('.mk-list');
     await pg.selectOption('#markFilter', 'ne');
