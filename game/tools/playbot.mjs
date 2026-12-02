@@ -182,6 +182,7 @@ export function fishArea(seed, day, at, { budgetMin = 120, minPeak = 0.3, giveUp
     if (!V.startOperation(v).ok) continue;
     const s0 = v.world.time;
     const n0 = v.hold.count;
+    const kg0 = v.hold.kg;
     let lastFishT = s0;
     let lastN = n0;
     while (v.world.time < end && v.world.time - lastFishT < giveUpMin * 60) {
@@ -191,7 +192,7 @@ export function fishArea(seed, day, at, { budgetMin = 120, minPeak = 0.3, giveUp
     V.stopOperation(v);
     for (let i = 0; i < 300 && V.isOperating(v); i++) V.advanceVoyage(v, 1);
     fishS += v.world.time - s0;
-    stops.push({ peak: hit.peak, sp: hit.sp, h: hit.h, n: v.hold.count - n0, min: (v.world.time - s0) / 60 });
+    stops.push({ peak: hit.peak, sp: hit.sp, h: hit.h, n: v.hold.count - n0, kg: v.hold.kg - kg0, min: (v.world.time - s0) / 60 });
     seen = v.obs.pingCount;
   }
   return { area: at.id, day, n: v.hold.count, kg: v.hold.kg, good: v.events.filter((e) => e.type === 'goodEcho').length, big: v.bigCatches.length, hours: (v.world.time - t0) / 3600, fishMin: fishS / 60, searchMin: (v.world.time - t0 - fishS) / 60, stops };

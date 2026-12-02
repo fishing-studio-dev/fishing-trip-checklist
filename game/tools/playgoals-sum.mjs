@@ -21,3 +21,15 @@ console.log(`seed ${rows.map((r) => r.seed).join('・')}（近海 ${near.length}
 console.log(`C 近海以外の中央値：${Cs.map((c) => c.toFixed(0)).join('/')}分 → まとめ ${med(Cs).toFixed(1)}分（≦10）${ok(med(Cs) <= 10)}`);
 console.log(`E 沖の日ごとの中央値 ${med(off).toFixed(1)}kg ÷ 近海 ${med(near).toFixed(1)}kg = ${E.toFixed(2)}（≧1.0）${ok(E >= 1)}`);
 console.log(`F 上位10% 沖 ${q90(off).toFixed(1)}kg ÷ 近海 ${q90(near).toFixed(1)}kg = ${F.toFixed(2)}（≧1.2）${ok(F >= 1.2)}／当たり外れ 沖 ${so.toFixed(2)} 近海 ${sn.toFixed(2)}（沖≧近海）${ok(so >= sn)}`);
+
+// PLAN_R10 段1: 釣っている時間あたりの kg
+const nr = rows.flatMap((r) => r.nearRate || []);
+const or = rows.flatMap((r) => r.offRate || []);
+const ns = rows.flatMap((r) => r.nearStop || []);
+const os = rows.flatMap((r) => r.offStop || []);
+if (nr.length && or.length) {
+  const E2 = med(or) / Math.max(0.01, med(nr));
+  const F2 = q90(os) / Math.max(0.01, q90(ns));
+  console.log(`E'' 釣っている1時間あたり kg の中央値 沖 ${med(or).toFixed(1)} ÷ 近海 ${med(nr).toFixed(1)} = ${E2.toFixed(2)}（≧1.3）${ok(E2 >= 1.3)}`);
+  console.log(`F'' 止まり1回の1時間あたり kg の上位10% 沖 ${q90(os).toFixed(1)} ÷ 近海 ${q90(ns).toFixed(1)} = ${F2.toFixed(2)}（≧1.5）${ok(F2 >= 1.5)}`);
+}

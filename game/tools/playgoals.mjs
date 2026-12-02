@@ -28,6 +28,8 @@ for (const at of AREAS) {
     C: med(s.map((r) => r.first['中'] ?? 30)),
     D: f.reduce((a, r) => a + r.searchMin, 0) / f.length,
     daily: f.map((r) => r.kg), // 日ごとの釣果（kg）
+    rate: f.filter((r) => r.fishMin >= 5).map((r) => r.kg / (r.fishMin / 60)), // 釣っていた1時間あたりの kg（日ごと）
+    stopRate: f.flatMap((r) => r.stops.filter((x) => x.min >= 3).map((x) => x.kg / (x.min / 60))), // 止まり1回の1時間あたり kg
     kg: f.reduce((a, r) => a + r.kg, 0) / f.length,
     kgMax: Math.max(...f.map((r) => r.kg)),
     good: f.reduce((a, r) => a + r.good, 0) / Math.max(0.01, f.reduce((a, r) => a + r.hours, 0)), // いい反応（魚群アラーム）の回数／時間
@@ -47,6 +49,13 @@ for (const r of rows) console.log(r.id.padEnd(14), `A ${r.A.toFixed(1)}%  B ${r.
 const medC = med(rest.map((r) => r.C));
 const nearDaily = near.daily;
 const offDaily = off.flatMap((r) => r.daily);
+const offRate = off.flatMap((r) => r.rate);
+const nearRate = near.rate;
+const offStop = off.flatMap((r) => r.stopRate);
+const nearStop = near.stopRate;
+const E2 = med(offRate) / Math.max(0.01, med(nearRate));
+const F2 = q90(offStop) / Math.max(0.01, q90(nearStop));
+console.log(`E'' 釣っている1時間あたり kg の中央値 沖 ${med(offRate).toFixed(1)} ÷ 近海 ${med(nearRate).toFixed(1)} = ${E2.toFixed(2)}（≧1.3）  F'' 止まり1回の1時間あたり kg の上位10% 沖 ${q90(offStop).toFixed(1)} ÷ 近海 ${q90(nearStop).toFixed(1)} = ${F2.toFixed(2)}（≧1.5）`);
 const E = med(offDaily) / Math.max(0.01, med(nearDaily));
 const F = q90(offDaily) / Math.max(0.01, q90(nearDaily));
 const spreadOff = q90(offDaily) / Math.max(0.01, med(offDaily));
@@ -54,4 +63,4 @@ const spreadNear = q90(nearDaily) / Math.max(0.01, med(nearDaily));
 console.log(`A 近海以外の最小 ${Math.min(...rest.map((r) => r.A)).toFixed(1)}%（目標≧6）  B 近海以外の最大 ${Math.max(...rest.map((r) => r.B)).toFixed(0)}分（≦3）  C 近海以外の中央値 ${medC.toFixed(0)}分（≦10）  D 平均 ${(rest.reduce((a, r) => a + r.D, 0) / rest.length).toFixed(0)}分（≦45）`);
 console.log(`E 沖の日ごとの中央値÷近海 ${E.toFixed(2)}（≧1.0）  F 上位10%の比 ${F.toFixed(2)}（≧1.2）・当たり外れ 沖${spreadOff.toFixed(2)} 近海${spreadNear.toFixed(2)}（沖≧近海）`);
 // 3 seed をまとめるための1行 JSON（tools/playgoals-sum.mjs が読む）
-console.log(JSON.stringify({ playgoals: 1, seed, C: rest.map((r) => r.C), A: rest.map((r) => r.A), B: rest.map((r) => r.B), D: rest.map((r) => r.D), nearDaily, offDaily }));
+console.log(JSON.stringify({ playgoals: 1, seed, C: rest.map((r) => r.C), A: rest.map((r) => r.A), B: rest.map((r) => r.B), D: rest.map((r) => r.D), nearDaily, offDaily, nearRate, offRate, nearStop, offStop }));
