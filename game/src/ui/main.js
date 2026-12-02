@@ -17,6 +17,10 @@ import { acquireBriefing, buildCandidates, planSummary } from '../core/knowledge
 import { reportLine, peerName } from '../core/reports.js';
 import { trollLineLabel } from '../core/troll.js';
 import { linePhaseLabel, recentPace } from '../core/fishing.js';
+import { boatModel } from '../core/voyage.js';
+import { predictDrift, driftStartFor, driftVelocity, driftOffTide } from '../core/boat.js';
+import { DRIFT_AID } from '../core/data.js';
+import { difficultyOf } from '../core/market.js';
 import { fmtClock, fmtClockNight, compass8, areaNameAt, currentAt, makeDayConditions, forecastOf, visibilityAt } from '../core/sea.js';
 import { levelFromXp } from '../core/progress.js';
 import { calendarOf, dayTimes } from '../core/calendar.js';
@@ -154,6 +158,7 @@ function paintReviewChart() {
 }
 
 function show(screen) {
+  if (screen !== 'sea') app.driftStart = null;
   app.screen = screen;
   const el = $('screen');
   const hud = $('hud');
@@ -641,7 +646,7 @@ function cmd(name, arg = null) {
       const avail = availableMethods(v);
       const next = avail[(avail.indexOf(v.method) + 1) % avail.length];
       r = setMethod(v, next);
-      const tip = { ika: v.world.time < 17.5 * 3600 ? '（暗くなるほど集魚灯が効く。沖の深い所で停船してSpace）' : '（沖の深い所で停船してSpace。集魚灯でイカを寄せる）', oyogase: `（魚倉の活きアジ${baitInHold(v, 'aji')}尾。根・瀬の周りやベイトの反応の下で停船してSpace）`, negyo: '（根・漁礁の真上か少し潮上で停船してSpace。外れたら R で流し直し）', jigging: '（ベイトや青物の反応の上、根の周りで停船してSpace。底からしゃくり上げる）', troll: '（海図 C をクリックして航路、Spaceで開始）', longline: lineInWater(v) ? '（Spaceで揚げ縄）' : '（今の向きか海図 C で張る向きを決めて、Spaceで投縄）' };
+      const tip = { ika: v.world.time < 17.5 * 3600 ? '（暗くなるほど集魚灯が効く。沖の深い所で停船してSpace）' : '（沖の深い所で停船してSpace。集魚灯でイカを寄せる）', oyogase: `（魚倉の活きアジ${baitInHold(v, 'aji')}尾。根・瀬の周りやベイトの反応の下で停船してSpace）`, negyo: '（根・漁礁の真上か少し流れの上手で停船してSpace。風が強い日は「流れ」の向きで。外れたら R で流し直し）', jigging: '（ベイトや青物の反応の上、根の周りで停船してSpace。底からしゃくり上げる）', troll: '（海図 C をクリックして航路、Spaceで開始）', longline: lineInWater(v) ? '（Spaceで揚げ縄）' : '（今の向きか海図 C で張る向きを決めて、Spaceで投縄）' };
       if (r.ok) toast(`漁法：${METHODS[v.method].name}${tip[v.method] || ''}`);
       break;
     }
@@ -667,6 +672,27 @@ function cmd(name, arg = null) {
  * accidental press would end the soak). The sea is paused while the question
  * is open; Space cannot answer it — only a tap / click on the button.
  */
+// ---------------------------------------------------------------- 流され方の手助け (R9 段4)
+/** 'full' | 'line' | 'chip': how much of the drift the difficulty shows (from the profile; old saves count as ふつう). */
+function driftAidLevel() {
+  const d = app.profile ? difficultyOf(app.profile) : null;
+  return (d && d.driftAid) || 'line';
+}
+
+/** The drift of the boat with its engine stopped, now: {dir (compass word), kt, off (° from the tide's direction)}. */
+/** The predicted drift line for the chart (ふつう・やさしい). Pure: tide, wind and hull only. */
+function driftLinePts(v) {
+  if (driftAidLevel() === 'chip' || v.phase !== 'sea') return null;
+  return predictDrift(boatModel(v), v.world.cond, v.world.time, v.boat.x, v.boat.y, DRIFT_AID.lineS, 10);
+}
+
+function driftNow(v) {
+  const m = boatModel(v);
+  const d = driftVelocity(m, v.world.cond, v.world.time, v.boat.x, v.boat.y);
+  const sp = Math.hypot(d.x, d.y);
+  return { dir: sp > 0.03 ? compass8(d.x, d.y) : '—', kt: sp * 1.944, off: driftOffTide(m, v.world.cond, v.world.time, v.boat.x, v.boat.y), still: sp <= 0.03 };
+}
+
 // ---------------------------------------------------------------- the player's marks
 function marksModal(opts = {}) {
   if (!app.profile) return;
@@ -674,7 +700,7 @@ function marksModal(opts = {}) {
   const mv = app.markView || (app.markView = { sort: 'new', filter: 'all', select: false, picked: [] });
   const rows = markList(app.profile, atSea ? app.voyage : null);
   const shown = opts.single ? rows : sortMarks(rows, { ...mv, layers: app.chartLayers });
-  modal(S.marksList(shown, { atSea, kinds: MARK_KINDS, limits: MARK_LIMITS, cats: MARK_CATS, sort: mv.sort, filter: mv.filter, select: mv.select, picked: mv.picked, ...opts }));
+  modal(S.marksList(shown, { driftFull: atSea && driftAidLevel() === 'full', atSea, kinds: MARK_KINDS, limits: MARK_LIMITS, cats: MARK_CATS, sort: mv.sort, filter: mv.filter, select: mv.select, picked: mv.picked, ...opts }));
   if (opts.editKey && $('markName')) $('markName').focus();
 }
 
@@ -837,6 +863,20 @@ function markAction(act, key) {
       modal(null);
       app.markSel = key;
       toast(r.ok ? `「${row.title}」へ向かいます（移動補助・操船で取り消し）` : r.reason);
+      updateHudStatic();
+      break;
+    }
+    case 'markDriftGo': {
+      const st = driftStartFor(boatModel(v), v.world.cond, v.world.time, { x: row.x, y: row.y }, 30);
+      if (!st) {
+        toast('ほとんど流れていません。印の上でそのまま止まれます。');
+        break;
+      }
+      const r = routeTo(v, { x: st.x, y: st.y });
+      modal(null);
+      app.markSel = key;
+      app.driftStart = r.ok ? { x: Math.round(st.x), y: Math.round(st.y), tx: row.x, ty: row.y } : null;
+      toast(r.ok ? `「${row.title}」の流れの上手（${compass8(-Math.sin(st.dir), -Math.cos(st.dir))}寄り）へ向かいます。着いたら止まって流し始めます` : r.reason);
       updateHudStatic();
       break;
     }
@@ -1481,6 +1521,13 @@ document.addEventListener('click', (e) => {
       if (app.screen === 'port') show('port');
       toast(`魚群アラーム：${app.fishAlarm ? '入' : '切'}`);
       break;
+    case 'driftHelp': {
+      const v0 = app.voyage;
+      if (!v0) break;
+      const dn = driftNow(v0);
+      toast(dn.off >= DRIFT_AID.warnDeg ? `風で潮と違う向き（約${Math.round(dn.off)}°）に流されます。止まる場所は「流れ」の向きで決めましょう。` : `エンジンを止めると${dn.dir}へ${dn.kt.toFixed(1)}ktで流れます（潮と風の合計）。根の上流に止めて流します。`);
+      break;
+    }
     case 'chartHome':
       app.chartPan = null;
       chartAt = 0;
@@ -2413,6 +2460,7 @@ function updateHud(now) {
   updateHudStatic();
   updateHelmGauges(v);
   const b = v.boat;
+  if (app.driftStart && (isOperating(v) || Math.hypot(b.x - app.driftStart.x, b.y - app.driftStart.y) < 40)) app.driftStart = null; // (arrived, or already fishing)
   const sog = Math.hypot(b.vx, b.vy);
   const hdg = Math.round(((b.heading * 180) / Math.PI + 360) % 360);
   const last = v.obs.cols[v.obs.cols.length - 1];
@@ -2430,6 +2478,12 @@ function updateHud(now) {
   if (!opMode) add('sog', '対地', `${(sog * 1.944).toFixed(1)}kt ${sog > 0.05 ? compass8(b.vx, b.vy) : ''}`);
   add('depth', '水深', last ? `${last.bottom.toFixed(1)}m` : '--');
   items.push({ id: 'tide', k: '潮', v: tideLabel(v, narrow), cls: 'chip-btn', tag: 'button', act: 'tideGraph', title: 'タイドグラフ（潮位と潮流）' });
+  {
+    // 流れ: where the boat goes with the engine stopped (the stream and the wind together); amber when it differs from the tide chip
+    const dn = driftNow(v);
+    const off = !dn.still && dn.off >= DRIFT_AID.warnDeg;
+    if (!narrow || off) items.push({ id: 'drift', k: '流れ', v: dn.still ? 'ほぼ止まる' : `${dn.dir}へ ${dn.kt.toFixed(1)}kt`, cls: `chip-btn${off ? ' warn' : ''}`, tag: 'button', act: 'driftHelp', title: '船が流される向き（潮と風の合計）' });
+  }
   if (!(narrow && opMode)) add('place', '場所', S.esc(areaNameAt(b.x, b.y)));
   if (!opMode) {
     add('method', '漁法', METHODS[v.method].name);
@@ -2996,7 +3050,7 @@ function frame(now) {
     }
     if (now - chartAt >= 100) chartAt = now; // (at most 10 looks a second; most of them paint nothing: the map layer only moves)
     else chartSkip = true;
-    if (!chartSkip && drawChart($('chart'), staticMap, v, { big: app.chartBig, span: CHART_SPANS[app.chartSpanIdx], dev: DEV, reports: reps, route, hint, lines: chartLines, bathy: bathyNow, saved: app.profile.marks, selected: app.markSel, fullMap: app.fullMap, smallSpan: SMALL_SPANS[app.smallSpanIdx], layers: app.chartLayers, pan: app.chartPan, ahead: !!app.chartAhead })) heavyDrawn = true;
+    if (!chartSkip && drawChart($('chart'), staticMap, v, { big: app.chartBig, span: CHART_SPANS[app.chartSpanIdx], dev: DEV, reports: reps, route, hint, lines: chartLines, bathy: bathyNow, saved: app.profile.marks, selected: app.markSel, fullMap: app.fullMap, smallSpan: SMALL_SPANS[app.smallSpanIdx], layers: app.chartLayers, pan: app.chartPan, ahead: !!app.chartAhead, driftLine: driftLinePts(v), driftStart: app.driftStart })) heavyDrawn = true;
     if ((app.sonarOpen || hudMode().inst) && v.sonar && now - sonarAt > 200 && !heavyDrawn) {
       sonarAt = now;
       heavyDrawn = true;
@@ -3231,6 +3285,10 @@ function devApi() {
     },
     chartStats() {
       return { ...chartStats };
+    },
+    driftAid() {
+      const v = app.voyage;
+      return v ? { level: driftAidLevel(), line: (driftLinePts(v) || []).length, now: driftNow(v) } : null;
     },
     chartClusters() {
       const r = $('chart').getBoundingClientRect();

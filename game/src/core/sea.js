@@ -1,6 +1,6 @@
 // Fixed geography of the fictional sea area and the day's sea conditions.
 // Coordinates: metres, x = east, y = north. Port is on the south coast.
-import { AREA, PORT, TIDE_CYCLE, TIDE_PERIOD, TIDE_OFFSET, SEASON_SCRIPT, KURO_SEASON, TRIAL, isTrialDay } from './data.js';
+import { AREA, PORT, TIDE_CYCLE, TIDE_PERIOD, TIDE_OFFSET, SEASON_SCRIPT, KURO_SEASON, TRIAL, isTrialDay, OFFSHORE } from './data.js';
 import { hashFloat, noise1 } from './rng.js';
 import { YEAR_DAYS, yearPos, yearDay, calendarOf, dayTimes } from './calendar.js';
 
@@ -831,7 +831,9 @@ export function forecastText(cond) {
   if (cond.weather) lines.push(`天気：${cond.weather.label}`);
   lines.push(`潮回り：${cond.tideName}`);
   const from = compass8(-Math.sin(cond.windDir), -Math.cos(cond.windDir));
-  lines.push(`風：${from}の風 ${cond.windSpeed.toFixed(1)}m/s 前後`);
+  // 風を言葉で: how easily the boat is pushed (流されやすさ), and the far sea getting rough (沖の群れが減る) from 6.5 m/s
+  const drifty = cond.windSpeed >= 6 ? '強い' : cond.windSpeed < 3 ? '弱い' : 'ふつう';
+  lines.push(`風：${from}の風 ${cond.windSpeed.toFixed(1)}m/s 前後（流されやすさ：${drifty}）${cond.windSpeed >= OFFSHORE.windMin ? '・沖は荒れ気味（沖の群れが減る）' : ''}`);
   lines.push(`水温：${cond.waterTemp.toFixed(1)}℃前後`);
   if (cond.season) lines.push(`季節：${cond.season.calendar || ''}・${cond.season.label}（ここ2日で水温${cond.season.trend >= 0 ? '+' : ''}${cond.season.trend.toFixed(1)}℃/日）${cond.season.nokkomi ? '・マダイの乗っ込みの頃' : ''}`);
   if (cond.sun) lines.push(`日の出 ${fmtClock(cond.sun.sunrise)}・日の入り ${fmtClock(cond.sun.sunset)}（出港 ${fmtClock(cond.sun.depart)}、${fmtClock(cond.sun.end)}に帰港を始める）`);

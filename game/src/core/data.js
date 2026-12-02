@@ -1055,13 +1055,17 @@ export const CREW = {
 export const LONGLINE_LINES = { max: 3, extraPrice: 15000 };
 
 // ---- 難易度（R05）: chosen when a new game starts and fixed for that save. ----
-// Only the money changes — the sea, the fish, their bite and the weather are
+// Mostly the money changes (and, since R9, how much of the drift is shown) — the sea, the fish, their bite and the weather are
 // the same at every level. price: what the fish fetch; cost: ice, bait, fuel,
 // the deckhand; gear: equipment, boats, lines, jigs (and what they sell for).
+// 流され方の手助け（R9 段4）: how much of the boat's drift the screen shows before the boat stops. 'full' = the predicted line, the place
+// to stop over a reef and the drift chip; 'line' = the line and the chip; 'chip' = the chip only (what the boat does now).
+// Computed from the tide, the wind and the boat's windage only — never from the fish.
+export const DRIFT_AID = { lineS: 180, settleS: 60, warnDeg: 30 };
 export const DIFFICULTY = {
-  easy: { id: 'easy', name: 'やさしい', price: 1.2, cost: 0.75, gear: 0.8, startFunds: 30000, desc: '魚が高く売れ、経費と装備が安い。のんびり漁師を楽しみたい人向け。' },
-  normal: { id: 'normal', name: 'ふつう', price: 1, cost: 1, gear: 1, startFunds: 10000, desc: '釣れない日は赤字。腕と判断で少しずつ船と装備を良くしていく。' },
-  hard: { id: 'hard', name: 'きびしい', price: 0.85, cost: 1.3, gear: 1.25, startFunds: 3000, desc: '相場が安く経費がかさむ。漁場と漁法の選び方が暮らしに直結する。' },
+  easy: { id: 'easy', driftAid: 'full', name: 'やさしい', price: 1.2, cost: 0.75, gear: 0.8, startFunds: 30000, desc: '魚が高く売れ、経費と装備が安い。のんびり漁師を楽しみたい人向け。' },
+  normal: { id: 'normal', driftAid: 'line', name: 'ふつう', price: 1, cost: 1, gear: 1, startFunds: 10000, desc: '釣れない日は赤字。腕と判断で少しずつ船と装備を良くしていく。' },
+  hard: { id: 'hard', driftAid: 'chip', name: 'きびしい', price: 0.85, cost: 1.3, gear: 1.25, startFunds: 3000, desc: '相場が安く経費がかさむ。漁場と漁法の選び方が暮らしに直結する。' },
 };
 
 // ---- 相場（R19・本作設定） ----

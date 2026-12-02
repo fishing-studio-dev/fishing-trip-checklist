@@ -839,6 +839,25 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const quick = sideMark;
     check('marks: 保存 makes the chart mark with its name and kind; it is for today unless 「ずっと」 is chosen', !!quick && quick.name === '右の根' && quick.cat === 'ne' && quick.keep === 'today' && (await pg.isHidden('#modal')), JSON.stringify(quick));
     const sideKey = `v:${sideMark.id}`;
+    // 流され方の手助け（R9段4）: the 流れ chip shows where the boat goes with the engine stopped; the difficulty decides the predicted line
+    {
+      const da = await pg.evaluate(() => window.__ryoshi.driftAid());
+      const chipText = await pg.textContent('#hudTop');
+      check('R9段4: 状況帯に「流れ」の札（潮と風の合計の向き）が出る', /流れ/.test(chipText) && da && da.now && typeof da.now.kt === 'number', chipText.slice(0, 120));
+      check('R9段4: 予想の線（3分先）が出る（この海上の難易度は ふつう か やさしい）', ['line', 'full'].includes(da.level) && da.line >= 10, JSON.stringify(da));
+      const lv = await pg.evaluate(() => {
+        const a = window.__ryoshi.app;
+        const keep = a.profile.difficulty;
+        const out = {};
+        for (const d of ['easy', 'normal', 'hard']) {
+          a.profile.difficulty = d;
+          out[d] = window.__ryoshi.driftAid();
+        }
+        a.profile.difficulty = keep;
+        return out;
+      });
+      check('R9段4: やさしいは全部、ふつうは予想の線、きびしいは線なし（札だけ）', lv.easy.level === 'full' && lv.easy.line >= 10 && lv.normal.level === 'line' && lv.normal.line >= 10 && lv.hard.level === 'chip' && lv.hard.line === 0, JSON.stringify(lv));
+    }
     // 拡大海図のドラッグ（R9段3）: a drag slides the view (no route point, no mark); 「船に戻る」 puts the boat back in the middle
     {
       await pg.evaluate(() => { window.__ryoshi.app.chartSpanIdx = 2; });

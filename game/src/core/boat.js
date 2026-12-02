@@ -1,6 +1,6 @@
 // Boat motion: manual helm, drift from tide + wind, simple autopilot for
 // "帰港" and "流し直し" (movement assistance only — it never searches for fish).
-import { AREA, PORT } from './data.js';
+import { AREA, PORT, DRIFT_AID } from './data.js';
 import { isLand, currentAt, windAt } from './sea.js';
 
 export function createBoatRuntime(model, x, y, heading) {
@@ -139,4 +139,53 @@ export function stepBoat(boat, model, cond, t, dt, mode) {
   boat.vx = vx;
   boat.vy = vy;
   if (mode !== 'drift') boat.distance += Math.abs(boat.speed) * dt;
+}
+
+/** How a boat with its engine stopped moves over the ground at (x, y, t): the stream plus the wind times the hull's windage (m/s). */
+export function driftVelocity(model, cond, t, x, y) {
+  const c = currentAt(cond, t, x, y);
+  const w = windAt(cond, t);
+  return { x: c.x + w.x * model.windage, y: c.y + w.y * model.windage };
+}
+
+/**
+ * 流され方の予想: the points a boat with its engine stopped would pass over the next `seconds` (the same sum as stepBoat's drift),
+ * every `step` s. A pure function of the sea's tide and wind and the hull — it never looks at the fish or draws a random number.
+ */
+export function predictDrift(model, cond, t, x, y, seconds = DRIFT_AID.lineS, step = 5) {
+  const pts = [{ x, y, t }];
+  let px = x;
+  let py = y;
+  for (let s = 0; s < seconds - 1e-9; s += step) {
+    const d = driftVelocity(model, cond, t + s, px, py);
+    const nx = px + d.x * step;
+    const ny = py + d.y * step;
+    if (isLand(nx, ny)) break;
+    px = nx;
+    py = ny;
+    pts.push({ x: px, y: py, t: t + s + step });
+  }
+  return pts;
+}
+
+/**
+ * Where to stop so the drift carries the boat over `target` (a reef or a mark of radius `radius`): up-stream of it by the distance the
+ * boat drifts while it stops and the rig goes down (DRIFT_AID.settleS), plus half the radius. null when it hardly drifts.
+ */
+export function driftStartFor(model, cond, t, target, radius = 30) {
+  const d = driftVelocity(model, cond, t, target.x, target.y);
+  const sp = Math.hypot(d.x, d.y);
+  if (sp < 0.02) return null;
+  const dist = sp * DRIFT_AID.settleS + radius * 0.5;
+  return { x: target.x - (d.x / sp) * dist, y: target.y - (d.y / sp) * dist, speed: sp, dir: Math.atan2(d.x, d.y) };
+}
+
+/** The angle (degrees, 0–180) between the stream alone and the boat's real drift: how far the tide chip would mislead. */
+export function driftOffTide(model, cond, t, x, y) {
+  const c = currentAt(cond, t, x, y);
+  const d = driftVelocity(model, cond, t, x, y);
+  if (Math.hypot(c.x, c.y) < 0.02 || Math.hypot(d.x, d.y) < 0.02) return 0;
+  let a = Math.abs(Math.atan2(d.x, d.y) - Math.atan2(c.x, c.y));
+  if (a > Math.PI) a = 2 * Math.PI - a;
+  return (a * 180) / Math.PI;
 }

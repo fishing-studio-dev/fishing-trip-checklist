@@ -1014,7 +1014,7 @@ function mapKey({ W, H, dpr, scale, big, fullMap, bathy, staticMap, saved, selec
 /**
  * Draw the chart. Returns true when something was painted (the map layer or the front), false when nothing had changed.
  */
-export function drawChart(canvas, staticMap, v, { big = false, span = null, dev = false, reports = [], route = null, hint = '', line = null, lineLabel = '', lines = null, bathy = null, saved = [], selected = null, fullMap = false, smallSpan = 1300, layers = {}, pan = null, ahead = false } = {}) {
+export function drawChart(canvas, staticMap, v, { big = false, span = null, dev = false, reports = [], route = null, hint = '', line = null, lineLabel = '', lines = null, bathy = null, saved = [], selected = null, fullMap = false, smallSpan = 1300, layers = {}, pan = null, ahead = false, driftLine = null, driftStart = null } = {}) {
   if (!isShown(canvas)) return false; // not on screen (display:none): its size would read as 0
   const dpr = canvasDpr();
   // (the size comes from the ResizeObserver: asking the page for it in the middle of a frame lays it out on the spot)
@@ -1100,7 +1100,7 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
   const sog = Math.hypot(v.boat.vx || 0, v.boat.vy || 0);
   const lineKey = lines ? lines.map((l) => `${l.label}${l.line.hooks.length}${l.line.hooks.filter((h) => h.up).length}`).join(',') : line ? `${line.hooks.length}` : '';
   const rk = route ? `${route.points.length}:${route.points.length ? `${Math.round(route.points[route.points.length - 1].x)},${Math.round(route.points[route.points.length - 1].y)}` : ''}:${route.live ? 1 : 0}` : '';
-  const fsig = [W, H, dpr, big ? 1 : 0, span, smallSpan, dev ? 1 : 0, Math.round((v.boat.heading * 180) / Math.PI / 2), Math.round(sog * 20), v.track.length, rk, lineKey, lineLabel, hint, selected || '', fullMap ? 1 : 0, saved.length, v.obs.marks.length, v.sights ? v.sights.length : 0].join('|');
+  const fsig = [W, H, dpr, big ? 1 : 0, span, smallSpan, dev ? 1 : 0, Math.round((v.boat.heading * 180) / Math.PI / 2), Math.round(sog * 20), v.track.length, rk, lineKey, lineLabel, hint, selected || '', fullMap ? 1 : 0, saved.length, v.obs.marks.length, v.sights ? v.sights.length : 0, driftLine ? `${Math.round(driftLine[driftLine.length - 1].x)},${Math.round(driftLine[driftLine.length - 1].y)}` : '', driftStart ? `${driftStart.x},${driftStart.y}` : ''].join('|');
   const moved = Math.abs(cx - L.fcx) * scale >= 1 || Math.abs(cy - L.fcy) * scale >= 1 || Math.abs(v.boat.x - L.fbx) * scale >= 1 || Math.abs(v.boat.y - L.fby) * scale >= 1;
   if (!(fsig !== L.fsig || moved || nowMs - L.fAt >= 1000 || painted)) return false;
   L.fsig = fsig;
@@ -1130,6 +1130,58 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
         ctx.font = `${big ? 13 : 10}px sans-serif`;
       }
     }
+  }
+  // 流され方の予想: the line the boat would take with the engine stopped (3 minutes), and the place to stop over a reef
+  if (driftLine && driftLine.length > 1) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    driftLine.forEach((p, i) => {
+      const [px, py] = toPx(p.x, p.y);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+    ctx.strokeStyle = '#ffe14d';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const e = driftLine[driftLine.length - 1];
+    const [ex, ey] = toPx(e.x, e.y);
+    ctx.fillStyle = '#ffe14d';
+    ctx.beginPath();
+    ctx.arc(ex, ey, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = '10px sans-serif';
+    ctx.fillStyle = '#ffe9a0';
+    ctx.fillText(`${Math.round((e.t - driftLine[0].t) / 60)}分`, ex + 6, ey + 3);
+    ctx.restore();
+  }
+  if (driftStart) {
+    const [sx2, sy2] = toPx(driftStart.x, driftStart.y);
+    const [tx2, ty2] = toPx(driftStart.tx, driftStart.ty);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,225,77,0.8)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3, 4]);
+    ctx.beginPath();
+    ctx.moveTo(sx2, sy2);
+    ctx.lineTo(tx2, ty2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(sx2 - 6, sy2);
+    ctx.lineTo(sx2 + 6, sy2);
+    ctx.moveTo(sx2, sy2 - 6);
+    ctx.lineTo(sx2, sy2 + 6);
+    ctx.stroke();
+    ctx.fillStyle = '#ffe14d';
+    ctx.font = '11px sans-serif';
+    ctx.fillText('ここで止めて流す', sx2 + 9, sy2 - 6);
+    ctx.restore();
   }
   if (v.sights && v.sights.length) drawSights(ctx, v.sights, v.world.time, toPx, W, H, big);
   // track: the newest points, joined to the part in the map layer, and on to the boat

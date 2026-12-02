@@ -4,13 +4,14 @@
 //   A「潮読み」  : D m up-current along the tide vector only (what the HUD 潮 chip shows)
 //   B「流れ読み」: D m up-drift along tide + wind×windage (what the chart's yellow drift arrow shows once stopped)
 //   C「風なし」  : the tide-only game — BOATS.*.windage set to 0 in this process — played as A
+//   D「予想の線」: the game's drift aid (R9 段4): stops where driftStartFor() says (D = 'aid'), the line a ふつう/やさしい player sees
 // The world's school truth is used only to pick the target and its centre (this measures positioning, not searching).
 // Each pass: run to the point (movement assistance), stop, start, watch the chart; when the boat has drifted past the
 // target (or wandered off / 15 min), retrieve and set up again from the then-current tide/drift.
 //
 // Usage (run inside game/):
 //   node tools/driftbot.mjs run  [--seeds 77,5] [--days 61-120] [--hours 8,11,14] [--min 30] [--D 40,80,120,auto]
-//                                [--boat skiff_1] [--methods handline,negyo] [--shard 0/1] [--out file.jsonl] [--pairs 77:105,5:61-120]
+//                                [--boat skiff_1] [--methods handline,negyo] [--players A,B,C] [--shard 0/1] [--out file.jsonl] [--pairs 77:105,5:61-120]
 //   node tools/driftbot.mjs report file.jsonl [more.jsonl ...]      (tables in Japanese, markdown)
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 
@@ -20,6 +21,7 @@ const V = await import(C + 'voyage.js');
 const { schoolCenter, schoolPose, schoolTotal } = await import(C + 'world.js');
 const { currentAt, windAt, STRUCTURES, depthAt, isLand } = await import(C + 'sea.js');
 const { PROGRESSION, BOATS, METHODS } = await import(C + 'data.js');
+const { driftStartFor: aidStart } = await import(C + 'boat.js');
 
 const NOW = '2026-12-01T00:00:00.000Z';
 const REEF_SP = ['kasago', 'kijihata', 'ara', 'oomonhata', 'akahata', 'kue'];
@@ -120,6 +122,11 @@ function session({ seed, day, hour, boat, method, tg, player, D, minutes, level 
       // auto: the boat must still be up-stream when the rig reaches the bottom (stop ~25 s + drop), and start half a radius out
       let Dp = D === 'auto' ? Math.max(25, Math.min(200, sp * (25 + tgt.z / dropSpeed) + 0.5 * tgt.R)) : Number(D);
       let P = null;
+      if (player === 'D') {
+        // the aid: the game says where to stop so the drift carries the boat over the target
+        const st = aidStart(V.boatModel(v), v.world.cond, v.world.time, tgt, tgt.R);
+        if (st && !isLand(st.x, st.y) && depthAt(st.x, st.y) >= 8) P = { x: st.x, y: st.y };
+      }
       for (let k = 0; k < 6 && !P; k++, Dp *= 0.7) {
         const q = { x: tgt.x - ux * Dp, y: tgt.y - uy * Dp };
         if (!isLand(q.x, q.y) && depthAt(q.x, q.y) >= 8) P = q;
@@ -193,6 +200,7 @@ function run(o) {
   const [si, sn] = (o.shard || '0/1').split('/').map(Number);
   const outFile = o.out || 'driftbot.jsonl';
   let job = 0;
+  const players = (o.players || 'A,B,C').split(',');
   const tStart = Date.now();
   // --pairs 77:105,5:61-70 runs just those (seed, day) pairs (to finish an interrupted run)
   const pairs = o.pairs ? o.pairs.split(',').flatMap((x) => { const [sd, ds] = x.split(':'); return range(ds).map((d) => [Number(sd), d]); }) : seeds.flatMap((sd) => days.map((d) => [sd, d]));
@@ -207,7 +215,8 @@ function run(o) {
       const pv = newVoyage(seed, day, boat, level, { x: 1500, y: 600 }, hour);
       let tgs = targetsOf(pv, method, boat);
       if (method === 'negyo') tgs = Array.from({ length: Math.min(negyoPerDay, tgs.length) }, (_, k) => tgs[(day * 7 + hour + k * 3) % tgs.length]).filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i);
-      for (const tg of tgs) for (const D of Ds) for (const player of ['A', 'B', 'C']) {
+      for (const tg of tgs) for (const D of Ds) for (const player of players) {
+        if ((player === 'D') !== (D === 'aid')) continue; // the aid player uses its own start point; the others a distance
         const r = session({ seed, day, hour, boat, method, tg, player, D, minutes, level });
         appendFileSync(outFile, JSON.stringify(r) + '\n');
       }
@@ -307,6 +316,19 @@ function report(files) {
       const sel = (p) => refRows.filter((r) => r.player === p && fn(slotAngle.get(slotKey(r)) ?? NaN));
       const [a, b, c] = ['A', 'B', 'C'].map((p) => agg(sel(p)));
       out.push(`| ${an} | ${pct(sel('B').length / Math.max(1, refRows.filter((r) => r.player === 'B').length))} | ${f(a.fph)} | ${f(b.fph)} | ${f(c.fph)} | ${pct(a.fph / b.fph)} | ${pct(a.inShare)} | ${pct(b.inShare)} | ${pct(a.miss)} | ${pct(b.miss)} |`);
+    }
+    out.push('');
+  }
+  // R9 段4: the drift aid (D) against reading the real drift by yourself (B, auto distance)
+  const dRows = rows.filter((r) => r.player === 'D' && r.method === 'negyo');
+  if (dRows.length) {
+    out.push('### 予想の線を使う人（D）と流れ読み（B・自動）：根魚釣り');
+    out.push('| 風 | D の釣果/時 | B の釣果/時 | D÷B |');
+    out.push('| --- | ---: | ---: | ---: |');
+    for (const [bn, fn] of BANDS) {
+      const d = agg(dRows.filter((r) => fn(r.wind)));
+      const b = agg(rows.filter((r) => r.method === 'negyo' && r.player === 'B' && String(r.D) === 'auto' && fn(r.wind)));
+      out.push(`| ${bn} | ${f(d.fph)} | ${f(b.fph)} | ${pct(d.fph / b.fph)} |`);
     }
     out.push('');
   }
