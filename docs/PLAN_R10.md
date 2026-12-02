@@ -51,6 +51,21 @@
 
 - lint・test・build:page・e2e・mobile・simgolden（段1で変われば記録）・perfbreakdown・qabot。DECISIONS・STATUS・VALIDATION。公開ページを更新。
 
+## 段6：沖の魚を一回り大きく（E''・F'' の決着） — Sonnet 5.5・medium
+
+**決めたこと（Opus、2026-12-02）**：(a) を採る。理由：
+- 沖の当たり日の倍率（(b)）は群れを大きくするだけで、`farBase` と同じく手際の上限に当たって kg は増えない（段2で確かめ済み）。
+- 手際の上限の中で沖に差を付けられるのは1尾の重さだけ。sizeShift は F''（当たったときの爆発力）を単調に上げ、近海は変えない。
+- E''（ふつうの日）は 1.24 で、「沖のほうが少し良い」は既に出ている。ユーザーの言う「沖ほど爆発力」は F'' の側。
+- 新しい目標：**E'' ≧ 1.2、F'' ≧ 1.3**（3 seed まとめ）。
+
+1. `src/core/data.js` の `OFFSHORE.sizeShift` 0.5 → **0.85**。
+2. `tools/playgoals.mjs`・`tools/playgoals-sum.mjs` の目標の表示を E''≧1.2・F''≧1.3 に。
+3. 測る：`for s in 77 5 123; do node tools/playgoals.mjs $s | tail -1; done | node tools/playgoals-sum.mjs` で E''≧1.2・F''≧1.3（段1では 1.24・1.30）。
+4. 守るもの：`node tools/econone.mjs handline 10,11,12,13 1 skiff_1` が 31,000〜43,000G、`node tools/simbench.mjs`（3回の中央値）≦0.20ms。外れたら sizeShift を 0.75 にして測り直す（1回だけ）。それでも外れたら 0.5 に戻して未決事項に。
+5. `npm test`（数を固定で数えている試験が落ちたら、範囲で数えるように直す。決めた方針は変えない）・`node tools/simgolden.mjs`（値が変わる → PLAN_PERF の追記）・`npm run e2e`・`node tests/e2e/mobile.cjs`。
+6. DECISIONS・STATUS・VALIDATION、公開ページの更新。
+
 ## 段と担当
 
 | 段 | 内容 | モデル | 考える深さ |
@@ -60,8 +75,9 @@
 | 3 | 3D の舞台（描かない時・見る） | Sonnet 5.5 | medium |
 | 4 | 港の上の帯 | Sonnet 5.5 | medium |
 | 5 | 通しの確認・記録・公開 | Sonnet 5.5 | medium |
+| 6 | 沖の魚を一回り大きく（sizeShift 0.85、E''≧1.2・F''≧1.3） | Sonnet 5.5 | medium |
 
 ## 未決事項
 
-1. **E''・F'' が届かない（段1、2026-12-02 Sonnet）**：基準 E''=1.24・F''=1.16。sizeShift 0.7／0.85 で F'' は 1.21／1.30、E'' は動かず 1.24（`docs/VALIDATION.md`「PLAN_R10 段1」）。数字は戻した。Opus に確認：(a) 目標を E''≧1.2・F''≧1.3 に改めて sizeShift 0.85 を採る、(b) 「沖が当たる日」の沖の倍率（`OFFSHORE.modes` の far 1.5）を上げて F'' を狙う、(c) このまま。**段2以降はこのまま進める**（画面の段）。
+1. **（2026-12-02 Opus 決着 → 段6：(a) を採る）** **E''・F'' が届かない（段1、2026-12-02 Sonnet）**：基準 E''=1.24・F''=1.16。sizeShift 0.7／0.85 で F'' は 1.21／1.30、E'' は動かず 1.24（`docs/VALIDATION.md`「PLAN_R10 段1」）。数字は戻した。Opus に確認：(a) 目標を E''≧1.2・F''≧1.3 に改めて sizeShift 0.85 を採る、(b) 「沖が当たる日」の沖の倍率（`OFFSHORE.modes` の far 1.5）を上げて F'' を狙う、(c) このまま。**段2以降はこのまま進める**（画面の段）。
 2. 舵が効かない件は、ユーザーからどの状況だったかを聞いてから。
