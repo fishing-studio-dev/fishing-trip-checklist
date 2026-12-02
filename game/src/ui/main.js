@@ -1530,6 +1530,10 @@ document.addEventListener('click', (e) => {
       if (app.screen === 'port') show('port');
       toast(`魚群アラーム：${app.fishAlarm ? '入' : '切'}`);
       break;
+    case 'holdDetail':
+      app.holdDetail = !app.holdDetail;
+      dynAt = 0;
+      break;
     case 'driftHelp': {
       const v0 = app.voyage;
       if (!v0) break;
@@ -2534,7 +2538,55 @@ function stepRow(methodId, line, label, detail) {
 }
 
 function bigNums(items) {
-  return `<div class="op-big">${items.map(([k, val, unit, sub]) => `<div><span class="k">${k}</span><b>${val}<small>${unit}</small></b>${sub ? `<span class="s">${sub}</span>` : ''}</div>`).join('')}</div>`;
+  // (the hold tile is a button: it shows the catch by species in place of the lower rows)
+  return `<div class="op-big">${items.map(([k, val, unit, sub, cls]) => (k === '魚倉' ? `<button type="button" class="op-tile${app.holdDetail ? ' on' : ''}" data-act="holdDetail" title="魚倉の中身（魚種ごと）"><span class="k">${k}</span><b>${val}<small>${unit}</small></b>${sub ? `<span class="s">${sub}</span>` : ''}</button>` : `<div${cls ? ` class="${cls}"` : ''}><span class="k">${k}</span><b>${val}<small>${unit}</small></b>${sub ? `<span class="s">${sub}</span>` : ''}</div>`)).join('')}</div>`;
+}
+
+/**
+ * 操業の窓は、スクロールせずに読める量だけ出す（R9 段6）: when the content is taller than the window, rows fold away from the bottom
+ * (notes, then the older catches and the step chips, then the feed line, then the rods and the tana row); the three numbers and
+ * the drift line stay. Looked at when the text changes and when the window changes size.
+ */
+function foldOpPanel() {
+  const panel = $('opPanel');
+  if (panel.hidden) return;
+  let lvl = 0;
+  const set = (n) => {
+    for (let i = 1; i <= 7; i++) panel.classList.toggle(`f${i}`, i <= n);
+  };
+  set(0);
+  while (lvl < 7 && panel.scrollHeight > panel.clientHeight + 1) set(++lvl);
+  panel.dataset.fold = String(lvl);
+}
+if (typeof window.ResizeObserver !== 'undefined') new window.ResizeObserver(() => foldOpPanel()).observe($('opPanel'));
+
+const ARROWS8 = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
+const arrowOf = (vx, vy) => ARROWS8[Math.round(((Math.atan2(vx, vy) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
+
+/** 魚倉の中身: the catch by species (count, kg, the biggest), shown in place of the notes when the hold tile is pressed. */
+function holdBreakdown(v) {
+  const rows = Object.entries(v.hold.counts || {})
+    .map(([sp, c]) => ({ sp, n: c.s + c.m + c.l }))
+    .filter((r) => r.n > 0)
+    .map((r) => {
+      const best = v.best && v.best[r.sp];
+      const big = (v.bigCatches || []).some((b) => b.species === r.sp);
+      return `<li>${S.esc(SPECIES[r.sp].name)} <b>${r.n}${SPECIES[r.sp].unit}</b>${best ? `・最大${best.w.toFixed(2)}kg` : ''}${big ? ' <span class="hit">大物</span>' : ''}</li>`;
+    });
+  return `<ul class="op-hold">${rows.length ? rows.join('') : '<li class="note">まだ魚倉は空です。</li>'}</ul>`;
+}
+
+/** The last three fish landed, newest first (a big one in gold). */
+function lastCatches(v) {
+  const out = [];
+  for (let i = v.events.length - 1; i >= 0 && out.length < 3; i--) {
+    const e = v.events[i];
+    if (e.type !== 'landed') continue;
+    for (let k = e.fish.length - 1; k >= 0 && out.length < 3; k--) out.push(e.fish[k]);
+  }
+  if (!out.length) return '';
+  const bigW = new Set((v.bigCatches || []).map((b) => `${b.species}`));
+  return `<ul class="op-catches">${out.map((f) => `<li class="${bigW.has(f.species) && f.size === 'l' ? 'big' : ''}">${S.esc(SPECIES[f.species].name)} ${f.kg.toFixed(2)}kg</li>`).join('')}</ul>`;
 }
 
 /** 潮（R: 潮表）: where the stream runs, how fast, and its phase — what the fish on a reef answer to. */
@@ -2622,6 +2674,7 @@ function updateHud(now) {
       dynEl.innerHTML = h;
       dynEl.dataset.html = h;
       panel.scrollTop = top;
+      foldOpPanel();
     },
   };
   const clock = (secs) => `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, '0')}`;
@@ -2655,6 +2708,10 @@ function updateHud(now) {
     const pace = recentPace(op, v.world.time);
     const line = op.lines[0];
     panel.hidden = false;
+    // the pace against the last drift of this fishing (an arrow: shape as well as colour)
+    const prevLog = [...v.logs].reverse().find((l) => l.methodId === op.methodId && l.durationS > 120);
+    const prevPace = prevLog ? prevLog.count / (prevLog.durationS / 60) : null;
+    const paceArrow = prevPace == null ? null : pace.perMin > prevPace * 1.1 + 0.05 ? { a: '▲', cls: 'up', prev: prevPace.toFixed(1) } : pace.perMin < prevPace * 0.9 - 0.05 ? { a: '▼', cls: 'down', prev: prevPace.toFixed(1) } : { a: '＝', cls: 'same', prev: prevPace.toFixed(1) };
     const neg = op.methodId === 'negyo';
     const oyo = op.methodId === 'oyogase';
     const ika = op.methodId === 'ika';
@@ -2673,8 +2730,9 @@ function updateHud(now) {
       : `タナ ${line.tana != null ? `${line.tana.toFixed(0)}m（${line.tanaSource === 'echo' ? '魚探の反応に合わせる' : '底から少し上'}）` : '—'}・${drifting}`;
     dyn.innerHTML = `<div class="op-head"><span>${METHODS[op.methodId].name} <b>Lv${op.level}</b></span><span class="op-clock">${clock(v.world.time - op.startT)}</span></div>
       ${op.lines.map((l, i) => stepRow(op.methodId === 'otoshikomi' ? 'otoshikomi' : ika ? 'ika' : jig ? 'jigging' : oyo ? 'oyogase' : neg ? 'negyo' : 'handline', l, l.label || (i === 0 ? '右舷' : '左舷'), linePhaseLabel(l))).join('')}
-      ${bigNums([['この流し', op.landedCount, SPECIES[op.species].unit, `${op.landedKg.toFixed(1)}kg`], ['直近10分', pace.perMin.toFixed(1), `${SPECIES[op.species].unit}/分`, `${pace.n}${SPECIES[op.species].unit}`], holdNum])}
-      <div class="op-note">${note}</div>${lineNote}
+      ${bigNums([['この流し', op.landedCount, SPECIES[op.species].unit, `${op.landedKg.toFixed(1)}kg`], ['ペース', `${pace.perMin.toFixed(1)}${paceArrow ? ` ${paceArrow.a}` : ''}`, `${SPECIES[op.species].unit}/分`, paceArrow ? `前 ${paceArrow.prev}` : `直近10分 ${pace.n}${SPECIES[op.species].unit}`, paceArrow ? `pace-${paceArrow.cls}` : ''], holdNum])}
+      <div class="op-drift">流され方 ${sog > 0.03 ? `${compass8(b.vx, b.vy)}へ${(sog * 1.944).toFixed(1)}kt ${arrowOf(b.vx, b.vy)}` : 'ほぼ流れない'}${line.tana != null ? `・棚 ${line.tana.toFixed(0)}m${last && last.fishZ != null ? `／反応 ${last.fishZ.toFixed(0)}m` : ''}` : ''}</div>
+      ${app.holdDetail ? holdBreakdown(v) : `${lastCatches(v)}<div class="op-note">${note}</div>`}${lineNote}
       <div class="feed">${S.esc(app.lastFeed)}</div>`;
   } else if (liveBaitSteps(v)) {
     // 泳がせ・ジギング: what is ready and what to do next (from what the boat has and has seen)

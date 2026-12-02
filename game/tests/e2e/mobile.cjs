@@ -181,6 +181,10 @@ async function layout(page) {
       await page.waitForFunction(() => window.__ryoshi.state().voyage.operating, null, { timeout: 10000 });
       await sleep(1200);
       const lo = await layout(page);
+      {
+        const opx = await page.evaluate(() => { const p = document.getElementById('opPanel'); return { shown: !p.hidden, noScroll: p.scrollHeight <= p.clientHeight + 1, sh: p.scrollHeight, ch: p.clientHeight, fold: p.dataset.fold, drift: /流され方/.test(p.textContent) }; });
+        check(`${name}: 操業の窓がスクロールなしで読める（畳んで収める）`, opx.shown && opx.noScroll, JSON.stringify(opx));
+      }
       check(`${name}: operation panel visible without covering the controls`, lo.op && !overlap(lo.op, lo.controls), JSON.stringify(lo.op));
       if (lo.vw > lo.vh) {
         // 横持ち（R06）: the chart, the sounder and the panel side by side; the lever on its own at the right

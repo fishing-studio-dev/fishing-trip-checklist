@@ -104,6 +104,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await driveTo({ x: sc.x - (c.x / sp) * 60, y: sc.y - (c.y / sp) * 60 }, label);
     await press('Space');
     await waitFor((x) => x.voyage.operating, `${label}: operating`);
+    if (label === 'day1') {
+      // R9段6: the operation panel shows the drift line and the pace, and nothing has to be scrolled to read it
+      await ff(120);
+      await sleep(600);
+      const opx = await pg_op(page);
+      check('R9段6: 操業の窓に「流され方」の行・数字3つ（魚倉はボタン）が出て、スクロールせずに読める', opx.drift && opx.tiles === 3 && opx.holdBtn && opx.noScroll, JSON.stringify(opx));
+      await page.click('#opPanel [data-act=holdDetail]');
+      await sleep(600);
+      const hd = await page.evaluate(() => ({ list: !!document.querySelector('#opPanel .op-hold'), noScroll: document.getElementById('opPanel').scrollHeight <= document.getElementById('opPanel').clientHeight + 1 }));
+      check('R9段6: 魚倉を押すと魚種ごとの内訳が出る（もう一度押すと戻る）', hd.list && hd.noScroll, JSON.stringify(hd));
+      await page.click('#opPanel [data-act=holdDetail]');
+      await sleep(500);
+    }
     if (!tanaChecked) {
       // 棚の設定: pick 「底から」, then ] three times — the row says 3 m more
       tanaChecked = true;
@@ -136,6 +149,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.waitForSelector('[data-act=toPort]', { timeout: 30000 });
     await sleep(200);
     return st();
+  }
+
+  async function pg_op(pg) {
+    return pg.evaluate(() => {
+      const p = document.getElementById('opPanel');
+      return { drift: !!p.querySelector('.op-drift') && /流され方/.test(p.textContent), tiles: p.querySelectorAll('.op-big > *').length, holdBtn: !!p.querySelector('.op-big button[data-act=holdDetail]'), noScroll: p.scrollHeight <= p.clientHeight + 1, fold: p.dataset.fold };
+    });
   }
 
   /** PC 作業場（R9段5）: the visible windows (chart, sounder, sonar, operation panel, messages) never overlap each other, the status chips or the controls. */

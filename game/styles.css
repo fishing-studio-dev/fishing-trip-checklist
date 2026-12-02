@@ -619,3 +619,23 @@ table.market td.down { color: #7fd3ff; }
 #hud.phone-port .coach .guide-text { -webkit-line-clamp: 1; }
 #hud.guide-up .hud-msgs { display: none; }
 #hud.phone-land .coach .guide-acts .tool, #hud.phone-port .coach .guide-acts .tool { min-height: 26px; line-height: 1.2; }
+
+/* ---- 操業の窓（R9 段6）: 数字3つ・流され方の1行・竿・取り込み3件・説明。足りないときは下から畳む（スクロールしない） */
+.hud-op .op-big { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.hud-op .op-big > div, .hud-op .op-tile { min-width: 0; text-align: left; }
+.hud-op .op-tile { background: rgba(255,255,255,.06); border: 1px solid var(--line); border-radius: 8px; color: inherit; padding: 2px 6px; cursor: pointer; font: inherit; }
+.hud-op .op-tile.on { border-color: var(--accent); }
+.hud-op .op-big .pace-up b { color: var(--good, #6fe3a0); }
+.hud-op .op-big .pace-down b { color: var(--bad, #ff8a7a); }
+.hud-op .op-drift { margin: 3px 0; padding: 3px 6px; border-radius: 6px; background: rgba(127,211,255,.1); font-size: 13px; font-weight: 600; }
+.hud-op .op-catches, .hud-op .op-hold { list-style: none; margin: 3px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: 12px; }
+.hud-op .op-catches li.big, .hud-op .hit { color: var(--hit); font-weight: 700; }
+.hud-op.f1 .op-note { display: none; }
+.hud-op.f2 .op-catches li:nth-child(n+2), .hud-op.f2 .op-rig ol.steps { display: none; }
+.hud-op.f3 .feed { display: none; }
+.hud-op.f4 .op-rig, .hud-op.f4 #tanaBox { display: none; }
+.hud-op.f5 .op-catches, .hud-op.f5 .op-big .s { display: none; }
+
+.hud-op.f6 .op-head, .hud-op.f6 .op-big .k, .hud-op.f6 .op-big small { display: none; }
+.hud-op.f6 .op-big b { font-size: 16px; }
+.hud-op.f7 .op-drift { display: none; }
