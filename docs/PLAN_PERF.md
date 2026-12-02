@@ -225,3 +225,8 @@ oyogase    day 12 op false  sim c3e0a972  sonar 162889162  side 679223915  hold 
 ## 追記（2026-12-02、PLAN_R9 段1）
 
 ソナーの1周が15秒→12秒、落とし込みの棚の読み直し（20秒おき）で、`simgolden` の値が変わった。新しい基準（段1の終わり）：`handline sim dca979ca sonar 300446369 side 245487421`・`negyo sim a7c7415b sonar 471615410 side 178608666`・`otoshikomi sim 504b39cd sonar 764595904 side 850276326`・`oyogase sim 41efae38 sonar 912993486 side 712412701`。変わったもの：`sonar`（12秒）と、`otoshikomi` の `sim`（棚の読み直し）だけ。
+
+## 追記（2026-12-02、PLAN_R9 段9）
+
+- `simgolden` は段1の基準のまま（段2〜8は画面と測り役のみ。段4の手助けは core に足したが、乱数・魚・シミュレーションの状態を使わないので値は変わらない）：`handline dca979ca／negyo a7c7415b／otoshikomi 504b39cd／oyogase 41efae38`。
+- 海図の重さ（`tools/perfbreakdown.cjs`、Pixel 7 横・CPU 4倍遅い・`&chartdev=0`・10秒あたりの `drawChart`）：拡大・航行 550→78ms、拡大・操業 496→66ms、小さい・航行 119〜142→85ms。

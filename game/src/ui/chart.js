@@ -1100,7 +1100,7 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
   const sog = Math.hypot(v.boat.vx || 0, v.boat.vy || 0);
   const lineKey = lines ? lines.map((l) => `${l.label}${l.line.hooks.length}${l.line.hooks.filter((h) => h.up).length}`).join(',') : line ? `${line.hooks.length}` : '';
   const rk = route ? `${route.points.length}:${route.points.length ? `${Math.round(route.points[route.points.length - 1].x)},${Math.round(route.points[route.points.length - 1].y)}` : ''}:${route.live ? 1 : 0}` : '';
-  const fsig = [W, H, dpr, big ? 1 : 0, span, smallSpan, dev ? 1 : 0, Math.round((v.boat.heading * 180) / Math.PI / 2), Math.round(sog * 20), v.track.length, rk, lineKey, lineLabel, hint, selected || '', fullMap ? 1 : 0, saved.length, v.obs.marks.length, v.sights ? v.sights.length : 0, driftLine ? `${Math.round(driftLine[driftLine.length - 1].x)},${Math.round(driftLine[driftLine.length - 1].y)}` : '', driftStart ? `${driftStart.x},${driftStart.y}` : ''].join('|');
+  const fsig = [W, H, dpr, big ? 1 : 0, span, smallSpan, dev ? 1 : 0, Math.round((v.boat.heading * 180) / Math.PI / 2), Math.round(sog * 20), v.track.length, rk, lineKey, lineLabel, hint, selected || '', fullMap ? 1 : 0, saved.length, v.obs.marks.length, v.sights ? v.sights.length : 0, driftLine ? `${Math.round(driftLine[driftLine.length - 1].x * scale)},${Math.round(driftLine[driftLine.length - 1].y * scale)}` : '', driftStart ? `${driftStart.x},${driftStart.y}` : ''].join('|');
   const moved = Math.abs(cx - L.fcx) * scale >= 1 || Math.abs(cy - L.fcy) * scale >= 1 || Math.abs(v.boat.x - L.fbx) * scale >= 1 || Math.abs(v.boat.y - L.fby) * scale >= 1;
   if (!(fsig !== L.fsig || moved || nowMs - L.fAt >= 1000 || painted)) return false;
   L.fsig = fsig;

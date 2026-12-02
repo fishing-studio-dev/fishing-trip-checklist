@@ -10,6 +10,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   for (const [name, opts] of [['desktop', { viewport: { width: 1280, height: 800 } }], ['iphone13', devices['iPhone 13']], ['i13land', devices['iPhone 13 landscape']]]) {
     const ctx = await browser.newContext(opts);
     const page = await ctx.newPage();
+    // 港はページに分かれている（R9段7）: open the page that holds a button before pressing it
+    for (const fn of ['click', 'tap', 'waitForSelector']) {
+      const orig = page[fn].bind(page);
+      page[fn] = async (sel, opts) => {
+        try {
+          await page.evaluate((q) => {
+            const e = document.querySelector(q);
+            const sec = e && e.closest('.port-page');
+            if (sec && sec.hidden && window.__ryoshi && window.__ryoshi.showPortPage) window.__ryoshi.showPortPage(sec.dataset.page);
+          }, sel);
+        } catch {
+          /* the page may be navigating */
+        }
+        return orig(sel, opts);
+      };
+    }
+
     await page.goto('http://localhost:8104/?dev=1&seed=77');
     await page.click('[data-act=newGame]');
     await page.click('[data-act=startDiff][data-diff=normal]');

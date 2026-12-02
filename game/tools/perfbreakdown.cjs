@@ -11,6 +11,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ ...devices['Pixel 7 landscape'] });
   const page = await ctx.newPage();
+    // 港はページに分かれている（R9段7）: open the page that holds a button before pressing it
+    for (const fn of ['click', 'tap', 'waitForSelector']) {
+      const orig = page[fn].bind(page);
+      page[fn] = async (sel, opts) => {
+        try {
+          await page.evaluate((q) => {
+            const e = document.querySelector(q);
+            const sec = e && e.closest('.port-page');
+            if (sec && sec.hidden && window.__ryoshi && window.__ryoshi.showPortPage) window.__ryoshi.showPortPage(sec.dataset.page);
+          }, sel);
+        } catch {
+          /* the page may be navigating */
+        }
+        return orig(sel, opts);
+      };
+    }
+
   // PERF_QUALITY=auto|light|lowest picks the 表示の軽さ
   await page.addInitScript((q) => { localStorage.setItem('ryoshi-game:perf', JSON.stringify({ quality: q, show: true })); }, process.env.PERF_QUALITY || 'auto');
   await page.goto(`http://localhost:${port}/?dev=1&seed=77${process.env.PERF_URL || ''}`); // PERF_URL='&chartdev=0&chartcache=0' etc.

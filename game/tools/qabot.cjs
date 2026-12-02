@@ -169,6 +169,23 @@ async function runFlow(browser, port, vp) {
   const R = { vp: vp.id, name: vp.name, diff: vp.diff, startedAt: new Date().toISOString(), steps: [], sea: [], pages: [], shots: [], errors: [], notes: [], guides: [] };
   const ctx = await browser.newContext({ ...vp.ctx });
   const page = await ctx.newPage();
+    // 港はページに分かれている（R9段7）: open the page that holds a button before pressing it
+    for (const fn of ['click', 'tap', 'waitForSelector']) {
+      const orig = page[fn].bind(page);
+      page[fn] = async (sel, opts) => {
+        try {
+          await page.evaluate((q) => {
+            const e = document.querySelector(q);
+            const sec = e && e.closest('.port-page');
+            if (sec && sec.hidden && window.__ryoshi && window.__ryoshi.showPortPage) window.__ryoshi.showPortPage(sec.dataset.page);
+          }, sel);
+        } catch {
+          /* the page may be navigating */
+        }
+        return orig(sel, opts);
+      };
+    }
+
   page.setDefaultTimeout(8000);
   let errBuf = [];
   page.on('pageerror', (e) => errBuf.push(`pageerror: ${e.message}`));
@@ -201,6 +218,12 @@ async function runFlow(browser, port, vp) {
         openedMore = true;
       }
     }
+    // 港はページに分かれている（R9段7）: open the page that holds the button first
+    await page.evaluate((q) => {
+      const e = document.querySelector(q);
+      const sec = e && e.closest('.port-page');
+      if (sec && sec.hidden && window.__ryoshi && window.__ryoshi.showPortPage) window.__ryoshi.showPortPage(sec.dataset.page);
+    }, sel).catch(() => {});
     if (opts.scroll !== false) await page.locator(sel).first().scrollIntoViewIfNeeded({ timeout: 4000 }).catch(() => {});
     try {
       if (vp.touch) await page.locator(sel).first().tap({ timeout: opts.timeout || 6000 });
@@ -909,6 +932,11 @@ async function runFlow(browser, port, vp) {
       await act('#btnMore', { scroll: false });
       const mo = await page.evaluate(() => document.getElementById('hud').classList.contains('more-open'));
       await seaM('その他を開いた');
+      if (!(await visible('#btnSeaView'))) {
+        // 縦持ちの「その他」には「海を見る」はない（横持ちのみ）
+        await closeMore();
+        return { ok: mo, detail: `その他=${mo}（海を見るは横持ちのみ）` };
+      }
       await act('#btnMore', { scroll: false });
       await act('#btnSeaView', { scroll: false });
       const sv = await appv(() => window.__ryoshi.app.seaView);
@@ -1148,6 +1176,23 @@ async function runPerf(browser, port, vp) {
   const out = { vp: vp.id, name: vp.name, at: new Date().toISOString(), cases: [] };
   const ctx = await browser.newContext({ ...vp.ctx });
   const page = await ctx.newPage();
+    // 港はページに分かれている（R9段7）: open the page that holds a button before pressing it
+    for (const fn of ['click', 'tap', 'waitForSelector']) {
+      const orig = page[fn].bind(page);
+      page[fn] = async (sel, opts) => {
+        try {
+          await page.evaluate((q) => {
+            const e = document.querySelector(q);
+            const sec = e && e.closest('.port-page');
+            if (sec && sec.hidden && window.__ryoshi && window.__ryoshi.showPortPage) window.__ryoshi.showPortPage(sec.dataset.page);
+          }, sel);
+        } catch {
+          /* the page may be navigating */
+        }
+        return orig(sel, opts);
+      };
+    }
+
   page.setDefaultTimeout(10000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -1157,7 +1202,10 @@ async function runPerf(browser, port, vp) {
       sessionStorage.setItem('qa-perf-set', '1');
     }
   });
-  const click = (sel) => (vp.touch ? page.locator(sel).first().tap() : page.locator(sel).first().click());
+  const click = async (sel) => {
+    await page.evaluate((q) => { const e = document.querySelector(q); const sec = e && e.closest('.port-page'); if (sec && sec.hidden && window.__ryoshi && window.__ryoshi.showPortPage) window.__ryoshi.showPortPage(sec.dataset.page); }, sel).catch(() => {});
+    return vp.touch ? page.locator(sel).first().tap() : page.locator(sel).first().click();
+  };
   await page.goto(`http://localhost:${port}/?dev=1&seed=77`);
   await click('[data-act=newGame]');
   await click('[data-act=startDiff][data-diff=easy]');
