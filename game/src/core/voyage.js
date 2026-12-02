@@ -616,7 +616,7 @@ function landFish(v, fish) {
     if (heavy || record) {
       v.bigCatches.push({ species: f.species, size: f.size, w, record, t: Math.round(v.world.time) });
       say(v, `大物！ ${SPECIES[f.species].name} ${w.toFixed(2)}kg${record ? '（自己記録）' : ''}`);
-      emit(v, { type: 'bigCatch', species: f.species, w, record });
+      emit(v, { type: 'bigCatch', species: f.species, size: f.size, w, record });
     }
   }
   emit(v, { type: 'landed', fish: fish.map((f) => ({ species: f.species, size: f.size, kg: f.kg })) });

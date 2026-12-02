@@ -1,0 +1,113 @@
+// 海の上の窓の並べ方 (PLAN_R9 段5、docs/DESIGN_REVIEW_UX.md §12.4): the windows sit in a workspace as {x, y, w, h} in percent of it.
+// Pure functions (no DOM): the table of default layouts, filling the place of a window that is not there, the pixel boxes, and the
+// saved layouts (a player's own placement is kept per mode and preset; one that cannot be read gives way to the default).
+
+/** The presets: 探す・釣る（操業の開始・終了で自動で替わる）・海図を大きく・見る. */
+export const PRESETS = ['search', 'fish', 'chartBig', 'watch'];
+
+// [x, y, w, h] in percent of the workspace. `stage` is the place of the 3D sea (it has no window of its own).
+export const DEFAULT_LAYOUTS = {
+  pc: {
+    search: { chart: [0, 0, 28, 52], sonar: [0, 52, 28, 48], stage: [28, 0, 36, 76], msgs: [28, 76, 36, 24], sounder: [64, 0, 36, 60], op: [64, 60, 36, 40] },
+    fish: { chart: [0, 0, 24, 50], sonar: [0, 50, 24, 50], stage: [24, 0, 40, 80], msgs: [24, 80, 40, 20], sounder: [64, 0, 36, 52], op: [64, 52, 36, 48] },
+    chartBig: { chart: [0, 0, 62, 82], msgs: [0, 82, 62, 18], sounder: [62, 0, 20, 100], sonar: [82, 0, 18, 42], op: [82, 42, 18, 58] },
+    watch: { stage: [0, 0, 76, 92], msgs: [0, 92, 76, 8], sounder: [76, 0, 24, 70], op: [76, 70, 24, 30] },
+  },
+};
+
+/** The default layout of a mode and preset (a copy), or null when there is none. */
+export function defaultLayout(mode, preset) {
+  const l = DEFAULT_LAYOUTS[mode] && DEFAULT_LAYOUTS[mode][preset];
+  return l ? Object.fromEntries(Object.entries(l).map(([k, v]) => [k, v.slice()])) : null;
+}
+
+const touches = (a, b) => {
+  const sameCol = Math.abs(a[0] - b[0]) < 0.5 && Math.abs(a[2] - b[2]) < 0.5;
+  const sameRow = Math.abs(a[1] - b[1]) < 0.5 && Math.abs(a[3] - b[3]) < 0.5;
+  if (sameCol && (Math.abs(a[1] + a[3] - b[1]) < 0.5 || Math.abs(b[1] + b[3] - a[1]) < 0.5)) return 'v';
+  if (sameRow && (Math.abs(a[0] + a[2] - b[0]) < 0.5 || Math.abs(b[0] + b[2] - a[0]) < 0.5)) return 'h';
+  return null;
+};
+
+/**
+ * Drop the windows that are not there (no gear, closed, nothing to say) and give their place to the neighbour that shares a whole
+ * edge with it (above, below, left or right); a window with no such neighbour leaves a hole. Returns {name: [x, y, w, h]}.
+ */
+export function fillLayout(layout, present) {
+  const out = {};
+  for (const [k, v] of Object.entries(layout)) if (present.includes(k)) out[k] = v.slice();
+  for (const [k, v] of Object.entries(layout)) {
+    if (present.includes(k)) continue;
+    for (const [nk, nv] of Object.entries(out)) {
+      const t = touches(v, nv);
+      if (!t) continue;
+      if (t === 'v') {
+        const y0 = Math.min(v[1], nv[1]);
+        const y1 = Math.max(v[1] + v[3], nv[1] + nv[3]);
+        out[nk] = [nv[0], y0, nv[2], y1 - y0];
+      } else {
+        const x0 = Math.min(v[0], nv[0]);
+        const x1 = Math.max(v[0] + v[2], nv[0] + nv[2]);
+        out[nk] = [x0, nv[1], x1 - x0, nv[3]];
+      }
+      break;
+    }
+  }
+  return out;
+}
+
+/** Pixel boxes {left, top, width, height} of every window in a workspace of w × h px, with `gap` px between neighbours. */
+export function boxesOf(layout, w, h, gap = 8) {
+  const out = {};
+  for (const [k, [x, y, bw, bh]] of Object.entries(layout)) {
+    const left = (x / 100) * w + gap / 2;
+    const top = (y / 100) * h + gap / 2;
+    out[k] = { left: Math.round(left), top: Math.round(top), width: Math.max(1, Math.round(((x + bw) / 100) * w - gap / 2 - left)), height: Math.max(1, Math.round(((y + bh) / 100) * h - gap / 2 - top)) };
+  }
+  return out;
+}
+
+/** Which preset the sea screen shows now (the automatic 探す⇄釣る follows the operation when `auto`). */
+export function presetFor({ chartBig = false, watch = false, operating = false, auto = true } = {}) {
+  if (chartBig) return 'chartBig';
+  if (watch) return 'watch';
+  return operating && auto ? 'fish' : 'search';
+}
+
+// ---- the player's own placement (kept per mode and preset) ----
+const KEY = (mode, preset) => `ryoshi-game:layout:${mode}:${preset}`;
+
+/** A saved layout for this mode and preset, completed with the default for any window it lacks; the default when nothing is saved or it cannot be read. */
+export function loadLayout(mode, preset, storage = globalThis.localStorage) {
+  const base = defaultLayout(mode, preset);
+  if (!base) return null;
+  try {
+    const raw = storage && storage.getItem(KEY(mode, preset));
+    if (!raw) return base;
+    const o = JSON.parse(raw);
+    if (!o || o.v !== 1 || typeof o.panels !== 'object') return base;
+    for (const [k, v] of Object.entries(o.panels)) {
+      if (base[k] && Array.isArray(v) && v.length === 4 && v.every((n) => Number.isFinite(n)) && v[2] > 2 && v[3] > 2) base[k] = v;
+    }
+    return base;
+  } catch {
+    return base; // (an unreadable one is left where it is, never deleted)
+  }
+}
+
+export function saveLayout(mode, preset, panels, storage = globalThis.localStorage) {
+  try {
+    storage.setItem(KEY(mode, preset), JSON.stringify({ v: 1, panels }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function resetLayouts(storage = globalThis.localStorage) {
+  try {
+    for (const mode of Object.keys(DEFAULT_LAYOUTS)) for (const p of PRESETS) storage.removeItem(KEY(mode, p));
+  } catch {
+    /* storage may be blocked */
+  }
+}

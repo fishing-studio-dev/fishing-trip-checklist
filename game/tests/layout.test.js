@@ -1,0 +1,75 @@
+// 窓の並べ方 (PLAN_R9 段5): default layouts do not overlap, a missing window's place goes to its neighbour, saved layouts are read safely.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DEFAULT_LAYOUTS, PRESETS, defaultLayout, fillLayout, boxesOf, presetFor, loadLayout, saveLayout, resetLayouts } from '../src/ui/layout.js';
+
+const overlap = (a, b) => a[0] < b[0] + b[2] - 1e-6 && b[0] < a[0] + a[2] - 1e-6 && a[1] < b[1] + b[3] - 1e-6 && b[1] < a[1] + a[3] - 1e-6;
+const memory = () => {
+  const m = new Map();
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+};
+
+test('the default layouts: every window inside the workspace and none over another', () => {
+  for (const [mode, presets] of Object.entries(DEFAULT_LAYOUTS)) {
+    for (const [name, layout] of Object.entries(presets)) {
+      const keys = Object.keys(layout);
+      for (const k of keys) {
+        const [x, y, w, h] = layout[k];
+        assert.ok(x >= 0 && y >= 0 && x + w <= 100 + 1e-6 && y + h <= 100 + 1e-6 && w > 0 && h > 0, `${mode}/${name}/${k}`);
+      }
+      for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) assert.ok(!overlap(layout[keys[i]], layout[keys[j]]), `${mode}/${name}: ${keys[i]} over ${keys[j]}`);
+    }
+  }
+  assert.deepEqual(Object.keys(DEFAULT_LAYOUTS.pc).sort(), [...PRESETS].sort());
+});
+
+test('fillLayout: a window that is not there gives its place to the neighbour that shares an edge', () => {
+  const l = defaultLayout('pc', 'search');
+  const f = fillLayout(l, ['chart', 'stage', 'msgs', 'sounder', 'op']); // no sonar
+  assert.deepEqual(f.chart, [0, 0, 28, 100]);
+  assert.equal(f.sonar, undefined);
+  const g = fillLayout(l, ['chart', 'sonar', 'stage', 'sounder']); // no op, no msgs
+  assert.deepEqual(g.sounder, [64, 0, 36, 100]);
+  assert.deepEqual(g.stage, [28, 0, 36, 100]);
+  const h = fillLayout(defaultLayout('pc', 'chartBig'), ['chart', 'msgs', 'sounder', 'op']); // chart big without the sonar: op takes the column
+  assert.deepEqual(h.op, [82, 0, 18, 100]);
+  for (const out of [f, g, h]) {
+    const ks = Object.keys(out);
+    for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) assert.ok(!overlap(out[ks[i]], out[ks[j]]));
+  }
+});
+
+test('boxesOf: pixel boxes with a gap between neighbours, none over another', () => {
+  const b = boxesOf(fillLayout(defaultLayout('pc', 'fish'), ['chart', 'sonar', 'stage', 'msgs', 'sounder', 'op']), 1264, 646, 8);
+  const ks = Object.keys(b);
+  for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) {
+    const p = b[ks[i]];
+    const q = b[ks[j]];
+    assert.ok(!(p.left < q.left + q.width && q.left < p.left + p.width && p.top < q.top + q.height && q.top < p.top + p.height), `${ks[i]} ${ks[j]}`);
+  }
+  assert.ok(b.chart.left === 4 && b.chart.top === 4);
+});
+
+test('presetFor: the automatic 探す⇄釣る follows the operation; the big chart and 見る are chosen by the player', () => {
+  assert.equal(presetFor({ operating: false }), 'search');
+  assert.equal(presetFor({ operating: true }), 'fish');
+  assert.equal(presetFor({ operating: true, auto: false }), 'search');
+  assert.equal(presetFor({ operating: true, chartBig: true }), 'chartBig');
+  assert.equal(presetFor({ watch: true }), 'watch');
+});
+
+test('saved layouts: read per mode and preset, completed from the default; an unreadable one gives the default and is not deleted', () => {
+  const st = memory();
+  assert.deepEqual(loadLayout('pc', 'search', st), defaultLayout('pc', 'search'));
+  assert.ok(saveLayout('pc', 'search', { chart: [0, 0, 40, 40] }, st));
+  const l = loadLayout('pc', 'search', st);
+  assert.deepEqual(l.chart, [0, 0, 40, 40]);
+  assert.deepEqual(l.sonar, defaultLayout('pc', 'search').sonar);
+  assert.deepEqual(loadLayout('pc', 'fish', st), defaultLayout('pc', 'fish'));
+  st.setItem('ryoshi-game:layout:pc:fish', '{not json');
+  assert.deepEqual(loadLayout('pc', 'fish', st), defaultLayout('pc', 'fish'));
+  assert.equal(st.getItem('ryoshi-game:layout:pc:fish'), '{not json', 'not deleted');
+  resetLayouts(st);
+  assert.equal(st.getItem('ryoshi-game:layout:pc:search'), null);
+  assert.equal(loadLayout('land', 'search', st), null, 'no default for a mode that has none yet');
+});

@@ -18,6 +18,7 @@ import { reportLine, peerName } from '../core/reports.js';
 import { trollLineLabel } from '../core/troll.js';
 import { linePhaseLabel, recentPace } from '../core/fishing.js';
 import { boatModel } from '../core/voyage.js';
+import { presetFor, loadLayout, fillLayout, boxesOf } from './layout.js';
 import { predictDrift, driftStartFor, driftVelocity, driftOffTide } from '../core/boat.js';
 import { DRIFT_AID } from '../core/data.js';
 import { difficultyOf } from '../core/market.js';
@@ -256,12 +257,20 @@ function modal(html) {
 }
 
 let toastTimer = null;
-function toast(text) {
+function toast(text, ms = 2600) {
   const t = $('toast');
   t.textContent = text;
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+  toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+/**
+ * 無線の窓に残すもの（R9 段5）: the peers' radio, what the lookout saw, hints, warnings, a good echo and a big fish, and the
+ * departure line with today's aim. The confirmations the boat gives back ('航路の終点に着きました'…) are short notices instead.
+ */
+function isRadioMessage(m) {
+  return m.level !== 'info' || /^(いい反応|大物|出港しました)/.test(m.text);
 }
 
 /**
@@ -2229,6 +2238,10 @@ function layoutHudNow() {
   hud.classList.toggle('phone-land', land);
   hud.classList.toggle('phone-port', port);
   hud.classList.toggle('inst', inst);
+  if (land || port) {
+    hud.classList.remove('ws');
+    $('toast').style.top = $('toast').style.bottom = '';
+  }
   $('btnSeaView').hidden = !land;
   // 横持ち: the less used buttons fold away behind 「その他」
   $('btnMore').hidden = !land;
@@ -2256,6 +2269,10 @@ function layoutHudNow() {
   const ctl = $('controls').getBoundingClientRect();
   const rel = (y) => y - appR.top;
   const aboveControls = appR.bottom - ctl.top + 6;
+  if (!land && !port) {
+    layoutWorkspacePC(appR, ctl);
+    return;
+  }
   // chart mode: the enlarged chart takes the space between the status chips and the controls
   const cp = $('chartPanel');
   if (app.chartBig) {
@@ -2339,6 +2356,75 @@ function layoutHudNow() {
   op.style.bottom = 'auto';
   op.style.top = `${rel(tb.bottom) + 6}px`;
   op.style.maxHeight = `${Math.max(60, msgTop - tb.bottom - 12)}px`;
+}
+
+/**
+ * PC の作業場（PLAN_R9 段5）: the windows are laid in the space between the status chips and the helm / buttons by the preset
+ * (探す・釣る・海図を大きく), from the table in layout.js. None is over another; a window that is not there gives its place to its
+ * neighbour. The middle (the stage) is left open for the 3D sea.
+ */
+function layoutWorkspacePC(appR, ctl) {
+  const hud = $('hud');
+  const top = $('hudTop');
+  const msgs = $('msgs');
+  const op = $('opPanel');
+  const helm = $('helmGroup').getBoundingClientRect();
+  const gapOuter = 8;
+  const y0 = top.getBoundingClientRect().bottom - appR.top + 6;
+  const y1 = Math.min(ctl.top, helm.top) - appR.top - 6;
+  const wsX = gapOuter;
+  const wsW = appR.width - gapOuter * 2;
+  const wsH = Math.max(200, y1 - y0);
+  const opMode = !!(app.voyage && isOperating(app.voyage));
+  const preset = presetFor({ chartBig: !!app.chartBig, operating: opMode, auto: app.autoLayout !== false });
+  hud.dataset.preset = preset;
+  hud.classList.add('ws');
+  const present = ['stage'];
+  if (!$('chartPanel').hidden) present.push('chart');
+  if (!$('sonarPanel').hidden) present.push('sonar');
+  if (!$('sounderPanel').hidden) present.push('sounder');
+  if (!op.hidden) present.push('op');
+  if (msgs.childElementCount) present.push('msgs');
+  const lay = fillLayout(loadLayout('pc', preset), present);
+  const boxes = boxesOf(lay, wsW, wsH, 8);
+  const place = (el, b) => {
+    el.style.left = `${wsX + b.left}px`;
+    el.style.top = `${y0 + b.top}px`;
+    el.style.width = `${b.width}px`;
+    el.style.height = `${b.height}px`;
+    el.style.right = el.style.bottom = 'auto';
+    el.style.maxHeight = 'none';
+    el.style.transform = 'none';
+  };
+  const head = (el) => (el.querySelector('.panel-head') ? el.querySelector('.panel-head').getBoundingClientRect().height : 0);
+  for (const [k, id] of [['chart', 'chartPanel'], ['sonar', 'sonarPanel'], ['sounder', 'sounderPanel'], ['op', 'opPanel'], ['msgs', 'msgs']]) if (boxes[k]) place($(id), boxes[k]);
+  // the pictures fill their windows (the big chart's canvas follows its own flex box)
+  if (boxes.chart && !app.chartBig) {
+    $('chart').style.width = `${boxes.chart.width - 12}px`;
+    $('chart').style.height = `${Math.max(60, boxes.chart.height - head($('chartPanel')) - 12)}px`;
+  }
+  if (boxes.sounder) {
+    const h = Math.max(60, boxes.sounder.height - head($('sounderPanel')) - 12);
+    for (const c of [$('sounder'), $('sideview')]) {
+      c.style.width = `${boxes.sounder.width - 12}px`;
+      c.style.height = `${h}px`;
+    }
+  }
+  if (boxes.sonar) {
+    const side = Math.max(60, Math.min(boxes.sonar.width - 12, boxes.sonar.height - head($('sonarPanel')) - 12));
+    $('sonar').style.width = `${side}px`;
+    $('sonar').style.height = `${side}px`;
+  }
+  // the 'open the sounder' button stays where it was
+  const gd = $('guide');
+  if (!gd.hidden) {
+    gd.style.bottom = '';
+    gd.style.top = `${y0 + (boxes.stage ? boxes.stage.top : 0) + 4}px`;
+  }
+  $('walkBar').style.bottom = `${appR.bottom - ctl.top + 6}px`;
+  // short notices (confirmations) come up just under the status chips, never over a window's buttons or the messages
+  $('toast').style.top = `${y0 + 6}px`;
+  $('toast').style.bottom = 'auto';
 }
 
 /**
@@ -2628,7 +2714,17 @@ function updateHud(now) {
 
   // messages
   const box = $('msgs');
-  const recent = v.messages.slice(-4);
+  // confirmations become short notices (once each), the rest stays in the radio window
+  const lastMsg = v.messages[v.messages.length - 1];
+  if (app.noticeVoyage !== v.id) {
+    app.noticeVoyage = v.id;
+    app.noticeId = null;
+  }
+  if (lastMsg && app.noticeId !== lastMsg.id) {
+    if (app.noticeId != null) for (const m of v.messages) if (m.id > app.noticeId && !isRadioMessage(m)) toast(m.text, Math.min(4000, Math.max(1500, m.text.length * 55)));
+    app.noticeId = lastMsg.id;
+  }
+  const recent = v.messages.filter(isRadioMessage).slice(-4);
   // rebuild only when a new message arrives (rebuilding restarts the fade-in)
   const lastId = recent.length ? recent[recent.length - 1].id : 0;
   if (box.dataset.last !== String(lastId)) {
@@ -2735,10 +2831,31 @@ function consumeEvents(v) {
     app.seenEvent = ev.id;
     if (ev.type === 'radio') sound.event('radio');
     if (ev.type === 'sighting') sound.event('ui');
-    if (ev.type === 'goodEcho' && app.fishAlarm) sound.event('alarm');
+    if (ev.type === 'goodEcho') {
+      if (app.fishAlarm) sound.event('alarm');
+      // いい反応: the sounder's border glows once for 2 s, and 「印に残す」 stays in its title for 20 s
+      const sp = $('sounderPanel');
+      sp.classList.remove('glow');
+      void sp.offsetWidth;
+      sp.classList.add('glow');
+      window.setTimeout(() => sp.classList.remove('glow'), 2100);
+      $('sounderMark').hidden = false;
+      clearTimeout(app.markBtnTimer);
+      app.markBtnTimer = window.setTimeout(() => { $('sounderMark').hidden = true; }, 20000);
+    }
     if (ev.type === 'bigCatch') {
       sound.event('big');
-      toast(`大物！ ${SPECIES[ev.species].name} ${ev.w.toFixed(2)}kg${ev.record ? '（自己記録）' : ''}`);
+      // the big banner (2.5 s) only for a new personal record or a fish 1.6 times its size's weight and 1 kg or more; the rest is a plain notice
+      const nominal = (SPECIES[ev.species].sizes[ev.size] || { kg: 0 }).kg;
+      const grand = ev.record || (nominal > 0 && ev.w >= nominal * 1.6 && ev.w >= 1);
+      const text = `${SPECIES[ev.species].name} ${ev.w.toFixed(2)}kg`;
+      if (grand) {
+        const bb = $('bigBanner');
+        bb.innerHTML = `<b>大物！ ${S.esc(SPECIES[ev.species].name)}</b><span class="w">${ev.w.toFixed(2)}kg</span><small>${ev.record ? '自己記録' : `並の${(ev.w / nominal).toFixed(1)}倍`}</small>`;
+        bb.hidden = false;
+        clearTimeout(app.bigBannerTimer);
+        app.bigBannerTimer = window.setTimeout(() => { bb.hidden = true; }, 2500);
+      } else toast(`良型 ${text}${ev.record ? '（自己記録）' : ''}`);
     }
     if (ev.type === 'landed') {
       sound.event('land');

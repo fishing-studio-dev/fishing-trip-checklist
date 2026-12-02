@@ -138,6 +138,29 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     return st();
   }
 
+  /** PC 作業場（R9段5）: the visible windows (chart, sounder, sonar, operation panel, messages) never overlap each other, the status chips or the controls. */
+  async function panelClashes(pg) {
+    return pg.evaluate(() => {
+      const ids = ['chartPanel', 'sounderPanel', 'sonarPanel', 'opPanel', 'msgs', 'hudTop', 'controls'];
+      const r = {};
+      for (const id of ids) {
+        const e = document.getElementById(id);
+        if (!e || e.hidden || e.offsetParent === null) continue;
+        const b = e.getBoundingClientRect();
+        if (b.width < 2 || b.height < 2) continue;
+        r[id] = b;
+      }
+      const out = [];
+      const ks = Object.keys(r);
+      for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) {
+        const a = r[ks[i]];
+        const b = r[ks[j]];
+        if (a.left < b.right - 4 && b.left < a.right - 4 && a.top < b.bottom - 4 && b.top < a.bottom - 4) out.push(`${ks[i]}/${ks[j]}`);
+      }
+      return { out, preset: document.getElementById('hud').dataset.preset, n: ks.length };
+    });
+  }
+
   /** Click a world point on the enlarged chart (the player's route input). */
   async function clickChart(x, y) {
     // the chart is centred on the boat: a point outside the picture is brought into view by sliding the view there (the drag's pan)
@@ -785,6 +808,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const sv = await pg.evaluate(() => ({ side: window.__ryoshi.app.voyage.obs.side.length, cells: Object.keys(window.__ryoshi.app.voyage.bathy.cells).length }));
     check('search tools: the side view draws port and starboard, and the depth map fills in while running', (await pg.isVisible('#sideview')) && sv.side > 50 && sv.cells > 100, JSON.stringify(sv));
     await shot('27-sideview');
+    {
+      const pc1 = await panelClashes(pg);
+      check('R9段5: PC の作業場（探す／釣る）で、窓・状況帯・操作ボタンが重ならない', !pc1.out.length && pc1.n >= 5 && /search|fish/.test(pc1.preset), JSON.stringify(pc1));
+    }
     // 海図は船が常に真ん中（R9段3）: the boat stays in the middle of the chart while it moves; the map layer slides under it
     {
       let worst = 0;
@@ -839,6 +866,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const quick = sideMark;
     check('marks: 保存 makes the chart mark with its name and kind; it is for today unless 「ずっと」 is chosen', !!quick && quick.name === '右の根' && quick.cat === 'ne' && quick.keep === 'today' && (await pg.isHidden('#modal')), JSON.stringify(quick));
     const sideKey = `v:${sideMark.id}`;
+    {
+      const pc2 = await panelClashes(pg);
+      check('R9段5: PC の「海図を大きく」でも窓が重ならない', !pc2.out.length && pc2.preset === 'chartBig', JSON.stringify(pc2));
+    }
+    // 楽しい瞬間（R9段5）: a good echo glows the sounder once and offers 「印に残す」; a record or a 1.6× fish raises the banner (2.5 s)
+    {
+      await pg.evaluate(() => { const v = window.__ryoshi.app.voyage; v.events.push({ id: v.eventSeq++, type: 'goodEcho', t: v.world.time, depth: 20, bottom: 40 }); });
+      await sleep(400);
+      const ge = await pg.evaluate(() => ({ glow: document.getElementById('sounderPanel').classList.contains('glow'), btn: !document.getElementById('sounderMark').hidden }));
+      check('R9段5: いい反応で魚探の枠が光り、［印に残す］が出る', ge.glow && ge.btn, JSON.stringify(ge));
+      await pg.evaluate(() => { const v = window.__ryoshi.app.voyage; v.events.push({ id: v.eventSeq++, type: 'bigCatch', t: v.world.time, species: 'aji', size: 'm', w: 0.9, record: true }); });
+      await sleep(400);
+      const bb = await pg.evaluate(() => ({ shown: !document.getElementById('bigBanner').hidden, text: document.getElementById('bigBanner').textContent }));
+      check('R9段5: 自己記録の大物は大きな札（名前・重さ・自己記録）が出る', bb.shown && /大物！ マアジ/.test(bb.text) && /0\.90kg/.test(bb.text) && /自己記録/.test(bb.text), JSON.stringify(bb));
+      await sleep(2800);
+      check('R9段5: 大きな札は2.5秒で消える', await pg.evaluate(() => document.getElementById('bigBanner').hidden));
+    }
     // 流され方の手助け（R9段4）: the 流れ chip shows where the boat goes with the engine stopped; the difficulty decides the predicted line
     {
       const da = await pg.evaluate(() => window.__ryoshi.driftAid());

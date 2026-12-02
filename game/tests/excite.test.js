@@ -68,3 +68,14 @@ test('見張りの記号: a good echo is remembered with its place and time (v.s
   assert.ok(a.sights.length <= 80);
   assert.ok(JSON.stringify(a).includes('"sights"'), 'part of the voyage data (it is saved with the voyage)');
 });
+
+test('大物のイベントに大きさの区分が付く（画面が「並の何倍か」を出すため）', () => {
+  const { v } = voyageWith({ level: 10, reel: 'reel_electric', schools: [denseSchool({ counts: { s: 0, m: 400, l: 100 } })] });
+  v.recordsAtStart = { aji: 0.5 };
+  advanceVoyage(v, 2);
+  assert.ok(startOperation(v).ok);
+  advanceVoyage(v, 1500);
+  const ev = v.events.filter((e) => e.type === 'bigCatch');
+  assert.ok(ev.length >= 1);
+  for (const e of ev) assert.ok(['s', 'm', 'l'].includes(e.size), `size ${e.size}`);
+});
