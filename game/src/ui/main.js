@@ -2328,6 +2328,7 @@ function layoutHudNow() {
   hud.classList.toggle('more-open', (land || port) && !!app.moreOpen);
   $('btnSeaView').textContent = app.seaView ? '計器' : '海を見る';
   hud.classList.toggle('chart-mode', !!app.chartBig);
+  if (!(port && opMode)) hud.classList.remove('port-fish');
   if (!app.chartBig) hud.classList.remove('chart-split');
   $('chartSmallIn').hidden = $('chartSmallOut').hidden = !!app.chartBig;
   document.body.classList.toggle('chart-open', !!app.chartBig && app.screen === 'sea');
@@ -2493,6 +2494,12 @@ function layoutHudNow() {
     }
     return;
   }
+  // portrait phone while fishing: the sounder on top, the operation panel in the middle, the chart (and sonar) below, the chips above all
+  hud.classList.toggle('port-fish', port && opMode && !app.chartBig);
+  if (port && opMode && !app.chartBig) {
+    layoutPortraitFish(appR, ctl);
+    return;
+  }
   // portrait phone: chips under the chart and sounder (op-mode) or under the panels
   if (opMode) top.style.top = `${rel(Math.max(snd.bottom, $('chartPanel').getBoundingClientRect().bottom)) + 6}px`;
   const tb = top.getBoundingClientRect();
@@ -2501,6 +2508,70 @@ function layoutHudNow() {
   op.style.bottom = 'auto';
   op.style.top = `${rel(tb.bottom) + 6}px`;
   op.style.maxHeight = `${Math.max(60, msgTop - tb.bottom - 12)}px`;
+}
+
+/**
+ * 縦持ちのスマホで操業中の並べ方（PLAN_R10 段2、UX §12.4「釣る」）: the operation panel used to be left with the few pixels the chart and the
+ * sounder did not take. Now: the chips on top, then the sounder (30% of the room), the operation panel (42%) and, below, the chart
+ * with the sonar beside it (28%). The messages step aside (the guide, when it is up, takes the strip above the controls).
+ */
+function layoutPortraitFish(appR, ctl) {
+  const gap = 4;
+  const top = $('hudTop');
+  const op = $('opPanel');
+  top.style.top = `${gap}px`;
+  top.style.left = `${gap}px`;
+  top.style.right = `${gap}px`;
+  const topH = top.getBoundingClientRect().height;
+  const gd = $('guide');
+  const gdH = gd.hidden ? 0 : gd.getBoundingClientRect().height + gap;
+  const wb = $('walkBar');
+  const wbH = wb.hidden ? 0 : wb.getBoundingClientRect().height + gap;
+  const y0 = gap + topH + gap;
+  const H = Math.max(120, ctl.top - appR.top - gap - y0 - gdH - wbH);
+  const W = appR.width - gap * 2;
+  const sH = Math.round(H * 0.3 - gap);
+  const oH = Math.round(H * 0.42 - gap);
+  const bH = H - sH - oH - gap * 2;
+  const head = (el) => (el.querySelector('.panel-head') ? el.querySelector('.panel-head').getBoundingClientRect().height : 22);
+  const put = (el, l, t, w, h) => {
+    el.style.left = `${l}px`;
+    el.style.top = `${t}px`;
+    el.style.width = `${w}px`;
+    el.style.height = `${h}px`;
+    el.style.right = el.style.bottom = 'auto';
+    el.style.maxHeight = 'none';
+  };
+  const sd = $('sounderPanel');
+  const sn = $('sonarPanel');
+  const cp = $('chartPanel');
+  cp.hidden = false;
+  let y = y0;
+  if (!sd.hidden) {
+    put(sd, gap, y, W, sH);
+    for (const c of [$('sounder'), $('sideview')]) {
+      c.style.width = `${W - 12}px`;
+      c.style.height = `${Math.max(40, sH - head(sd) - 12)}px`;
+    }
+    y += sH + gap;
+  }
+  if (!op.hidden) {
+    put(op, gap, y, W, oH);
+    y += oH + gap;
+  }
+  const rowH = Math.max(60, ctl.top - appR.top - gap - y - gdH - wbH);
+  const showSn = !sn.hidden;
+  const cW = showSn ? Math.round((W - gap) / 2) : W;
+  put(cp, gap, y, cW, rowH);
+  $('chart').style.width = `${cW - 12}px`;
+  $('chart').style.height = `${Math.max(40, rowH - head(cp) - 12)}px`;
+  if (showSn) {
+    put(sn, gap + cW + gap, y, W - cW - gap, rowH);
+    const side = Math.max(40, Math.min(W - cW - gap - 12, rowH - head(sn) - 12));
+    $('sonar').style.width = `${side}px`;
+    $('sonar').style.height = `${side}px`;
+  }
+  void bH;
 }
 
 // ---------------------------------------------------------------- 配置を変える (PC, PLAN_R9 段8)
@@ -2868,7 +2939,7 @@ function updateHud(now) {
   const add = (id, k, val, cls = '') => items.push({ id, k, v: val, cls });
   add('day', `${v.day}日目`, fmtClockNight(v.world.time), late ? 'warn' : '');
   // narrow phones: fewer, shorter chips so the top bar stays clear of the operation panel and the controls
-  const narrow = viewW < 380;
+  const narrow = viewW < 380 || (opMode && viewW < viewH); // (a portrait phone while fishing: the shortest set of chips, the panels need the room)
   // heading: an arrow that turns with the bow (north up, like the chart); while drifting on a narrow phone the chart shows it
   if (!(narrow && opMode)) add('hdg', '船首', `<svg class="hdg-arrow" viewBox="0 0 10 10" style="transform:rotate(${hdg}deg)" aria-hidden="true"><path d="M5 0.5 L9 9.5 L5 7 L1 9.5 Z"/></svg>${String(hdg).padStart(3, '0')}° ${compass8(Math.sin(b.heading), Math.cos(b.heading))}`, 'hdg');
   if (!opMode) add('sog', '対地', `${(sog * 1.944).toFixed(1)}kt ${sog > 0.05 ? compass8(b.vx, b.vy) : ''}`);

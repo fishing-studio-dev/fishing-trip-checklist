@@ -688,3 +688,8 @@ table.market td.down { color: #7fd3ff; }
 .result-line .rs { font-size: 13px; color: var(--sub); }
 .result-line .rs.hit { color: var(--hit); font-weight: 700; }
 @media (max-height: 520px) { .brief-chart canvas { max-width: min(300px, 72vh); } }
+
+/* 縦持ちの操業中（R10 段2）: 無線は引っ込み、操業の窓に高さを渡す。窓は layoutPortraitFish が置く */
+#hud.port-fish .hud-msgs { display: none; }
+#hud.port-fish .hud-top { flex-wrap: wrap; }
+#hud.port-fish .hud-op { overflow-y: auto; }

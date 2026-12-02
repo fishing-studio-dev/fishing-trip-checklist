@@ -225,6 +225,16 @@ async function layout(page) {
       {
         const opx = await page.evaluate(() => { const p = document.getElementById('opPanel'); return { shown: !p.hidden, noScroll: p.scrollHeight <= p.clientHeight + 1, sh: p.scrollHeight, ch: p.clientHeight, fold: p.dataset.fold, drift: /流され方/.test(p.textContent) }; });
         check(`${name}: 操業の窓がスクロールなしで読める（畳んで収める）`, opx.shown && opx.noScroll, JSON.stringify(opx));
+        const pf = await page.evaluate(() => {
+          const r = (id) => { const e = document.getElementById(id); if (!e || e.hidden || e.offsetParent === null) return null; const b = e.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, h: b.height }; };
+          const op = document.getElementById('opPanel');
+          return { port: window.innerWidth < window.innerHeight, vh: window.innerHeight, op: r('opPanel'), sounder: r('sounderPanel'), chart: r('chartPanel'), sonar: r('sonarPanel'), controls: r('controls'), fold: Number(op.dataset.fold || 0), cls: document.getElementById('hud').classList.contains('port-fish'), guide: (() => { const g = document.getElementById('guide'); return g && !g.hidden ? Math.round(g.getBoundingClientRect().height) : 0; })(), walk: (() => { const g = document.getElementById('walkBar'); return g && !g.hidden ? Math.round(g.getBoundingClientRect().height) : 0; })(), top: Math.round(document.getElementById('hudTop').getBoundingClientRect().bottom) };
+        });
+        if (pf.port) {
+          const ov = (a, b) => a && b && a.left < b.right - 2 && b.left < a.right - 2 && a.top < b.bottom - 2 && b.top < a.bottom - 2;
+          const minH = pf.vh >= 800 ? 130 : pf.vh >= 600 ? 110 : 75;
+          check(`${name}: 縦持ちの操業中は操業の窓に高さがある（${minH}px 以上・畳み${pf.vh >= 800 ? 5 : 7}以下）で、魚探・海図・操作に重ならない`, pf.cls && pf.op && pf.op.h >= minH && pf.fold <= (pf.vh >= 800 ? 5 : 7) && !ov(pf.op, pf.sounder) && !ov(pf.op, pf.chart) && !ov(pf.sounder, pf.chart) && !ov(pf.chart, pf.sonar) && pf.op.bottom <= pf.controls.top + 1, JSON.stringify(pf));
+        }
       }
       check(`${name}: operation panel visible without covering the controls`, lo.op && !overlap(lo.op, lo.controls), JSON.stringify(lo.op));
       if (lo.vw > lo.vh) {
