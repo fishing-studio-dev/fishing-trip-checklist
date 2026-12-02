@@ -707,3 +707,5 @@ table.market td.down { color: #7fd3ff; }
 .brief-chart canvas { max-width: min(380px, 36vh); }
 /* 港のタブは、ページをスクロールしても上に残る（スマホで1画面に収まらないページでも、ページの切り替えにすぐ戻れる） */
 .port-head { position: sticky; top: -24px; z-index: 5; margin: -24px -16px 6px; padding: 24px 16px 6px; background: linear-gradient(180deg, rgba(6,20,33,.96) 80%, rgba(6,20,33,0)); }
+.brief-chart canvas { max-width: min(380px, 33vh); }
+.cand details[open] { max-height: 150px; overflow-y: auto; }

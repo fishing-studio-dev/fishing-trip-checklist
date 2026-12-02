@@ -882,6 +882,27 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const pc1 = await panelClashes(pg);
       check('R9段5: PC の作業場（探す／釣る）で、窓・状況帯・操作ボタンが重ならない', !pc1.out.length && pc1.n >= 5 && /search|fish/.test(pc1.preset), JSON.stringify(pc1));
     }
+    // ×4 でも舵が使える（R10）: the same press turns the boat about as far at ×4 as at ×1 (the rudder is eased by the speed-up)
+    {
+      const turn = async (idx) => {
+        await pg.evaluate((i) => { const a = window.__ryoshi.app; a.speedIdx = i; a.voyage.autopilot = null; a.voyage.boat.throttle = 3; a.voyage.boat.rudder = 0; }, idx);
+        await sleep(500);
+        const h0 = await pg.evaluate(() => window.__ryoshi.app.voyage.boat.heading);
+        const b = pg.locator('[data-hold=left]');
+        await b.dispatchEvent('pointerdown', { pointerId: 5, pointerType: 'touch', isPrimary: true, bubbles: true });
+        await sleep(400);
+        await b.dispatchEvent('pointerup', { pointerId: 5, pointerType: 'touch', isPrimary: true, bubbles: true });
+        await sleep(200);
+        const h1 = await pg.evaluate(() => window.__ryoshi.app.voyage.boat.heading);
+        let d = Math.abs(h1 - h0);
+        if (d > Math.PI) d = 2 * Math.PI - d;
+        return d;
+      };
+      const d1 = await turn(0);
+      const d4 = await turn(2);
+      await pg.evaluate(() => { window.__ryoshi.app.speedIdx = 0; window.__ryoshi.app.voyage.boat.throttle = 0; });
+      check('R10: ×4 にしても舵の1回の押しで曲がる量が ×1 と同じくらい（4倍に跳ね上がらない）', d1 > 0.05 && d4 < d1 * 2.2, `${d1.toFixed(2)} rad at ×1, ${d4.toFixed(2)} rad at ×4`);
+    }
     // 配置を変える（R9段8）: the sea stops, a window can be dragged and resized, 保存 keeps it for this preset, 既定に戻す gives it back
     {
       const rectOf = (sel) => pg.evaluate((q) => { const b = document.querySelector(q).getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; }, sel);

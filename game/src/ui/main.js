@@ -3492,10 +3492,13 @@ function frame(now) {
   if (app.screen === 'sea' && v) {
     // rudder from held keys / buttons
     const rIn = app.view === 'walk' ? 0 : (held.right ? 1 : 0) - (held.left ? 1 : 0);
-    if (rIn !== lastRudderInput || (rIn !== 0 && v.boat.rudder !== rIn && now - lastRudderTry > 400)) {
+    // sped up (×2, ×4) the game clock runs that many times faster, so the same press would turn the boat that many times as far:
+    // the rudder is eased by the same factor, and a tap turns the boat as much as it does at ×1 (the arc is wider, not the reaction faster)
+    const rEff = rIn / (TIME.USER_MULT[app.speedIdx] || 1);
+    if (rIn !== lastRudderInput || (rIn !== 0 && Math.abs(v.boat.rudder - rEff) > 1e-9 && now - lastRudderTry > 400)) {
       lastRudderTry = now;
       if (rIn !== 0 || !v.autopilot) {
-        const r = setHelm(v, { rudder: rIn });
+        const r = setHelm(v, { rudder: rEff });
         if (!r.ok && rIn !== 0) toast(r.reason);
       }
       lastRudderInput = rIn;
