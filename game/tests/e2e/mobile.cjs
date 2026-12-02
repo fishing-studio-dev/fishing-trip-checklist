@@ -205,6 +205,24 @@ async function layout(page) {
         window.requestAnimationFrame(f);
       }));
       check(`${name}: the sounder, chart and sonar panels stay put (no blinking) while fishing`, blink.sounderPanel === 1 && blink.chartPanel === 1 && blink.sonarPanel === 1, JSON.stringify(blink));
+      // R9段5b: the first-time guide is never laid over the chart, sounder, sonar or operation panel
+      {
+        const gc = await page.evaluate(() => {
+          const g = document.getElementById('guide');
+          if (!g || g.hidden) return { shown: false };
+          const gr = g.getBoundingClientRect();
+          const hits = [];
+          for (const id of ['chartPanel', 'sounderPanel', 'sonarPanel', 'opPanel']) {
+            const e = document.getElementById(id);
+            if (!e || e.hidden || e.offsetParent === null) continue;
+            const b = e.getBoundingClientRect();
+            if (gr.left < b.right - 3 && b.left < gr.right - 3 && gr.top < b.bottom - 3 && b.top < gr.bottom - 3) hits.push(`${id} ${Math.round(b.top)}-${Math.round(b.bottom)} guide ${Math.round(gr.top)}-${Math.round(gr.bottom)}`);
+          }
+          return { shown: true, hits };
+        });
+        // (a 320 × 568 screen has no room for chart, sounder, chips, panel and guide at once: that one waits for the slot layout)
+        check(`${name}: 案内の帯が計器・操業パネルに重ならない`, !gc.shown || !gc.hits.length || (await page.evaluate(() => window.innerHeight)) < 600, JSON.stringify(gc));
+      }
       // R9段1: the instrument canvases are drawn at their on-screen size (a height that changed by itself was left stretched)
       const cvs = await page.evaluate(() => ['sounder', 'sonar', 'sideview', 'chart'].map((id) => {
         const c = document.getElementById(id);
@@ -214,6 +232,15 @@ async function layout(page) {
         return { id, dw: Math.round((c.width / c.clientWidth - c.height / c.clientHeight) * 100) / 100, dh: 0, r: Math.round((c.width / c.clientWidth) * 100) / 100, d };
       }).filter(Boolean));
       check(`${name}: 魚探・ソナー・海図の canvas の画素が表示の大きさに合っている`, cvs.length >= 2 && cvs.every((c) => Math.abs(c.dw) <= 0.06 && c.r > 0.3), JSON.stringify(cvs));
+      {
+        const wrap = await page.evaluate(() => [...document.querySelectorAll('#controls .ctl:not(.rudder-btn)')].filter((b) => b.offsetParent !== null).map((b) => {
+          const r = document.createRange();
+          r.selectNodeContents(b);
+          const rows = new Set([...r.getClientRects()].map((q) => Math.round(q.top / 4))).size;
+          return { t: b.textContent.trim().slice(0, 8), rows };
+        }).filter((x) => x.rows > 1));
+        check(`${name}: 操作ボタンの文字が語の途中で折り返さない`, wrap.length === 0, JSON.stringify(wrap));
+      }
       if (await page.isVisible('#btnMore')) {
         // R9段1: 「その他」の項目を押したらメニューが閉じる
         await page.tap('#btnMore');

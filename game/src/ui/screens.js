@@ -118,7 +118,9 @@ export function perfCard(app) {
     <p class="note">魚群アラーム：魚探に、底から2m以上浮いた強い反応が3回続けて映ると、音とメッセージで知らせます。</p>
     <div class="actions"><button type="button" class="btn small${app.fishAlarm !== false ? ' primary' : ''}" data-act="fishAlarm">魚群アラーム：${app.fishAlarm !== false ? '入' : '切'}</button></div>
     <p class="note">海図を少し先まで見せる：入にすると、海図の真ん中が船より進む向きに少し寄ります（既定は切＝船が真ん中）。</p>
-    <div class="actions"><button type="button" class="btn small${app.chartAhead ? ' primary' : ''}" data-act="chartAhead">海図の先読み：${app.chartAhead ? '入' : '切'}</button></div></div>`;
+    <div class="actions"><button type="button" class="btn small${app.chartAhead ? ' primary' : ''}" data-act="chartAhead">海図の先読み：${app.chartAhead ? '入' : '切'}</button></div>
+    <p class="note">並べ方の自動切り替え（PC）：操業を始めると窓の大きさが「釣る」用に、止めると「探す」用に替わります（窓の並び順は変わりません）。</p>
+    <div class="actions"><button type="button" class="btn small${app.autoLayout !== false ? ' primary' : ''}" data-act="autoLayout">並べ方の自動切り替え：${app.autoLayout !== false ? '入' : '切'}</button></div></div>`;
 }
 
 /** 日付を選ぶ（試遊）: choose any day of the calendar; the player's own progress is kept aside. */

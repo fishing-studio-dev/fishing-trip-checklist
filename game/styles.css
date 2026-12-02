@@ -589,3 +589,33 @@ table.market td.down { color: #7fd3ff; }
 .big-banner b { font-size: 16px; }
 .big-banner .w { font-size: 20px; font-weight: 700; color: var(--hit); font-variant-numeric: tabular-nums; }
 .big-banner small { font-size: 12px; color: var(--sub); }
+
+/* ---- 縦持ちのシステムボタン（R9 段5b）: 常に出すのは［×1］［停止］と［その他］だけ。ほかは「その他」の中（語の途中で折り返さない） */
+.hud-controls .ctl { white-space: nowrap; }
+#hud.phone-port #sysGroup > :not(#btnSpeed):not(#btnPause) { display: none; }
+#hud.phone-port #sysGroup { flex-wrap: nowrap; }
+#hud.phone-port.more-open #sysGroup { display: flex; flex-wrap: wrap; position: fixed; right: 8px; bottom: 126px; max-width: 300px; justify-content: flex-end; z-index: 8; padding: 6px; border-radius: 10px; background: var(--panel-solid, #0a1a2b); border: 1px solid var(--line); box-shadow: 0 4px 12px rgba(0,0,0,.5); }
+#hud.phone-port.more-open #sysGroup > :not(#btnSpeed):not(#btnPause) { display: inline-flex; }
+#hud.phone-port.more-open #sysGroup > [hidden] { display: none; }
+#hud.phone-port .more-btn { align-self: center; }
+
+/* ---- 押せる所（指）: 見た目は変えず、押せる範囲だけ外へ広げる（R9 段5b） */
+@media (pointer: coarse) {
+  .panel-head .mini, .tana-btn, .chart-tools .tool, .sys .ctl.small { position: relative; }
+  .panel-head .mini::before, .tana-btn::before, .chart-tools .tool::before { content: ''; position: absolute; inset: -9px -6px; }
+  .chip .k { font-size: 12px; }
+}
+
+/* 案内は計器の上に出さず、帯にして場所をあける（R9 段5b）。長い文は2行までにする */
+#hud.phone-land .coach, #hud.phone-port .coach { padding: 5px 8px; }
+#hud.phone-land .coach .guide-text, #hud.phone-port .coach .guide-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 2px 0; font-size: 12px; line-height: 1.35; }
+#hud.phone-land .coach .guide-title, #hud.phone-port .coach .guide-title { font-size: 12px; }
+/* 案内（スマホ）: 題と文を左に、ボタンを右に縦に並べて低くする（R9 段5b） */
+#hud.phone-land .coach, #hud.phone-port .coach { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; align-items: center; }
+#hud.phone-land .coach .guide-title, #hud.phone-port .coach .guide-title { grid-column: 1; }
+#hud.phone-land .coach .guide-text, #hud.phone-port .coach .guide-text { grid-column: 1; -webkit-line-clamp: 2; }
+#hud.phone-land .coach .guide-acts, #hud.phone-port .coach .guide-acts { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; gap: 4px; margin: 0; }
+#hud.phone-land .coach .guide-acts .tool, #hud.phone-port .coach .guide-acts .tool { padding: 3px 8px; font-size: 11px; white-space: nowrap; }
+#hud.phone-port .coach .guide-text { -webkit-line-clamp: 1; }
+#hud.guide-up .hud-msgs { display: none; }
+#hud.phone-land .coach .guide-acts .tool, #hud.phone-port .coach .guide-acts .tool { min-height: 26px; line-height: 1.2; }

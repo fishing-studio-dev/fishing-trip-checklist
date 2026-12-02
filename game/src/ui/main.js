@@ -1541,6 +1541,17 @@ document.addEventListener('click', (e) => {
       app.chartPan = null;
       chartAt = 0;
       break;
+    case 'autoLayout':
+      app.autoLayout = app.autoLayout === false;
+      try {
+        window.localStorage.setItem('ryoshi-game:autoLayout', app.autoLayout ? 'on' : 'off');
+      } catch {
+        /* not kept */
+      }
+      layoutDirty = true;
+      if (app.screen === 'port') show('port');
+      toast(`並べ方の自動切り替え：${app.autoLayout ? '入' : '切'}`);
+      break;
     case 'chartAhead':
       app.chartAhead = !app.chartAhead;
       try {
@@ -2244,8 +2255,8 @@ function layoutHudNow() {
   }
   $('btnSeaView').hidden = !land;
   // 横持ち: the less used buttons fold away behind 「その他」
-  $('btnMore').hidden = !land;
-  hud.classList.toggle('more-open', land && !!app.moreOpen);
+  $('btnMore').hidden = !(land || port);
+  hud.classList.toggle('more-open', (land || port) && !!app.moreOpen);
   $('btnSeaView').textContent = app.seaView ? '計器' : '海を見る';
   hud.classList.toggle('chart-mode', !!app.chartBig);
   $('chartSmallIn').hidden = $('chartSmallOut').hidden = !!app.chartBig;
@@ -2297,11 +2308,13 @@ function layoutHudNow() {
   } else cp.style.top = cp.style.bottom = cp.style.left = cp.style.right = '';
   // the guide card: under the status chips (PC, landscape), just above the messages on a portrait phone
   const gd = $('guide');
+  // portrait phone: while the first-time guide is up it takes the messages' place (the latest line is in the chart's footer)
+  hud.classList.toggle('guide-up', !gd.hidden && port);
   if (!gd.hidden) {
     gd.style.top = gd.style.bottom = '';
     if (port) {
-      const mt = msgs.childElementCount ? msgs.getBoundingClientRect().top : ctl.top;
-      gd.style.bottom = `${appR.bottom - mt + 6}px`;
+      const wbar = $('walkBar');
+      gd.style.bottom = `${appR.bottom - ctl.top + 6 + (wbar.hidden ? 0 : wbar.getBoundingClientRect().height + 6)}px`; // (above the deck-walk bar too)
     } else if (land) {
       // just above the controls (and the deck-walk bar when it is out), never over them
       const wbar = $('walkBar');
@@ -2352,7 +2365,8 @@ function layoutHudNow() {
   // portrait phone: chips under the chart and sounder (op-mode) or under the panels
   if (opMode) top.style.top = `${rel(Math.max(snd.bottom, $('chartPanel').getBoundingClientRect().bottom)) + 6}px`;
   const tb = top.getBoundingClientRect();
-  const msgTop = msgs.childElementCount ? msgs.getBoundingClientRect().top : ctl.top;
+  let msgTop = msgs.childElementCount && !hud.classList.contains('guide-up') ? msgs.getBoundingClientRect().top : ctl.top;
+  if (!$('guide').hidden) msgTop = Math.min(msgTop, $('guide').getBoundingClientRect().top); // (the first-time guide is not laid over the operation panel)
   op.style.bottom = 'auto';
   op.style.top = `${rel(tb.bottom) + 6}px`;
   op.style.maxHeight = `${Math.max(60, msgTop - tb.bottom - 12)}px`;
@@ -2452,7 +2466,9 @@ function layoutInstruments(appR, ctl) {
   top.style.width = `${right - gap}px`;
   const topH = top.getBoundingClientRect().height;
   const y0 = gap + topH + gap;
-  const H = Math.max(80, ctlTop - y0 - gap);
+  const gdEl = $('guide');
+  const gdH = gdEl.hidden ? 0 : gdEl.getBoundingClientRect().height + gap; // (the first-time guide has its own strip above the controls)
+  const H = Math.max(80, ctlTop - y0 - gap - gdH);
   const W = right - gap;
   const sonar = !$('sonarPanel').hidden;
   const opW = Math.max(150, Math.round(W * (sonar ? 0.22 : 0.27)));
@@ -2896,6 +2912,11 @@ function loadPerf() {
   }
 }
 app.perf = loadPerf();
+try {
+  app.autoLayout = window.localStorage.getItem('ryoshi-game:autoLayout') !== 'off';
+} catch {
+  app.autoLayout = true;
+}
 try {
   app.chartAhead = window.localStorage.getItem('ryoshi-game:chartAhead') === '1';
 } catch {
