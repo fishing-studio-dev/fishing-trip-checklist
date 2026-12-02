@@ -219,7 +219,6 @@ function run(o) {
 // ---------------- report ----------------
 const BANDS = [['弱風 <3m/s', (w) => w < 3], ['中風 3〜6m/s', (w) => w >= 3 && w < 6], ['強風 ≥6m/s', (w) => w >= 6]];
 const PL = { A: 'A 潮読み', B: 'B 流れ読み', C: 'C 風なし(潮だけ)' };
-const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
 const median = (a) => { const s = a.filter((x) => x != null).sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : NaN; };
 
 function agg(rows) {
