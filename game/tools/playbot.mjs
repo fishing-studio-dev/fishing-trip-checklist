@@ -201,23 +201,32 @@ if (import.meta.url === `file://${process.argv[1]}` && process.env.PLAYBOT_FISH)
   const days = (process.argv[2] || '61,64,67,70,82,85').split(',').map(Number);
   const seed = Number(process.argv[3] || 77);
   const heights = [];
-  console.log('\n試遊AI（釣り）：反応0.3以上で止まり、反応の魚に合う漁法（一本釣り・ジギング・根魚釣り）で釣る。12分釣れなければ次へ。各地120分。');
+  const out = [];
+  const say = (...x) => out.push(x.join(' '));
+  say('\n試遊AI（釣り）：反応0.3以上で止まり、反応の魚に合う漁法（一本釣り・ジギング・根魚釣り）で釣る。12分釣れなければ次へ。各地120分。');
   for (const at of AREAS) {
     const rows = days.map((d) => fishArea(seed, d, at));
     for (const r of rows) for (const st of r.stops) if (st.h != null && st.peak >= 0.5 && st.sp !== '?') heights.push(st);
     const sum = (k) => rows.reduce((a, r) => a + r[k], 0);
     const stopN = rows.reduce((a, r) => a + r.stops.length, 0);
     const good = rows.reduce((a, r) => a + r.stops.filter((s) => s.n > 0).length, 0);
-    console.log(at.id.padEnd(14), `釣果 ${(sum('n') / rows.length).toFixed(0)}本/${(sum('kg') / rows.length).toFixed(1)}kg（2時間）`, `探す ${(sum('searchMin') / rows.length).toFixed(0)}分・釣る ${(sum('fishMin') / rows.length).toFixed(0)}分`, `止まった ${stopN}回（釣れた ${good}回）`, rows.map((r) => r.stops.map((s) => `${s.sp}${s.peak.toFixed(1)}:${s.n}`).join(' ')).join(' | ').slice(0, 260));
+    say(at.id.padEnd(14), `釣果 ${(sum('n') / rows.length).toFixed(0)}本/${(sum('kg') / rows.length).toFixed(1)}kg（2時間）`, `探す ${(sum('searchMin') / rows.length).toFixed(0)}分・釣る ${(sum('fishMin') / rows.length).toFixed(0)}分`, `止まった ${stopN}回（釣れた ${good}回）`, rows.map((r) => r.stops.map((s) => `${s.sp}${s.peak.toFixed(1)}:${s.n}`).join(' ')).join(' | ').slice(0, 260));
   }
   // 反応の高さ（底から魚まで）ごとの、1分あたりの釣果（反応0.5以上の、魚の種類のわかるもの。根魚は除く）
   const rate = (arr) => (arr.reduce((a, b) => a + b.n, 0) / Math.max(1, arr.reduce((a, b) => a + b.min, 0))).toFixed(2);
   const pel = heights.filter((x) => !['kasago', 'kijihata', 'ara', 'oomonhata', 'akahata', 'kue'].includes(x.sp));
   const hi = pel.filter((x) => x.h >= 5);
   const lo = pel.filter((x) => x.h < 5);
-  console.log(`反応の高さ：底から5m以上 ${hi.length}回 ${rate(hi)}本/分、5m未満 ${lo.length}回 ${rate(lo)}本/分`);
+  say(`反応の高さ：底から5m以上 ${hi.length}回 ${rate(hi)}本/分、5m未満 ${lo.length}回 ${rate(lo)}本/分`);
   // 底の近くにいる魚（アジ・マダイ・イサキ）だけ：浮いているほど食いが立っているはず
   const low = pel.filter((x) => ['aji', 'madai', 'isaki'].includes(x.sp));
   const bands = [[0, 3], [3, 6], [6, 10], [10, 999]];
-  console.log('底の近くの魚（アジ・マダイ・イサキ）の高さ別：', bands.map(([a, b]) => { const g = low.filter((x) => x.h >= a && x.h < b); return `${a}〜${b === 999 ? '' : b}m ${g.length}回 ${rate(g)}本/分`; }).join('、'));
+  say('底の近くの魚（アジ・マダイ・イサキ）の高さ別：', bands.map(([a, b]) => { const g = low.filter((x) => x.h >= a && x.h < b); return `${a}〜${b === 999 ? '' : b}m ${g.length}回 ${rate(g)}本/分`; }).join('、'));
+  // 段3の測り方（PLAN_R9 段2）：底の近くの魚で、底から3m以上浮いた反応の1分あたり釣果 ≧ 3m未満の3倍
+  const nearLow = (g) => g.reduce((a, b) => a + b.n, 0) / Math.max(1, g.reduce((a, b) => a + b.min, 0));
+  const up = low.filter((x) => x.h >= 3);
+  const dn = low.filter((x) => x.h < 3);
+  const ratio = nearLow(up) / Math.max(0.005, nearLow(dn));
+  console.log(`段3の測り方：底の近くの魚（アジ・マダイ・イサキ）で、底から3m以上 ${up.length}回 ${nearLow(up).toFixed(2)}本/分、3m未満 ${dn.length}回 ${nearLow(dn).toFixed(2)}本/分 → 比 ${ratio.toFixed(1)}（目標≧3）${ratio >= 3 ? '○' : '×'}`);
+  for (const l of out) console.log(l);
 }
