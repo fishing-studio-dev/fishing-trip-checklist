@@ -1,5 +1,5 @@
 // HTML for the menu screens. Pure functions of state -> markup.
-import { TRIAL, EQUIPMENT, BOATS, ECONOMY, METHODS, SPECIES, PEERS, CREW, GUIDES, DIFFICULTY, SEASONALITY, ECHO, ORDERS, skillForLevel, trollSkillForLevel, longlineSkillForLevel, fits, LONGLINE_LINES } from '../core/data.js';
+import { OFFSHORE, TRIAL, EQUIPMENT, BOATS, ECONOMY, METHODS, SPECIES, PEERS, CREW, GUIDES, DIFFICULTY, SEASONALITY, ECHO, ORDERS, skillForLevel, trollSkillForLevel, longlineSkillForLevel, fits, LONGLINE_LINES } from '../core/data.js';
 import { xpProgress, cycleEstimate, trollCycleEstimate, levelFromXp } from '../core/progress.js';
 import { purchasePreview, boatOffers, planBoatPurchase } from '../core/economy.js';
 import { itemPrice, boatPrice, tradeInOf, extraLinePrice, sellPrice, marketBoard, difficultyOf } from '../core/market.js';
@@ -399,6 +399,35 @@ export function yearReviewHtml(profile, year) {
     <div class="actions"><button type="button" class="btn primary" data-act="closeModal">閉じる</button></div></div>`;
 }
 
+/** A small tide curve for the strip at the top of 今日の漁: the height through the trip (line) and the stream (bars), no labels. */
+export function tideMiniSvg(cond, t0, t1) {
+  const pts = tideCurve(cond, t0, t1, 900);
+  const W = 160;
+  const H = 36;
+  const x = (t) => 2 + ((t - t0) / (t1 - t0)) * (W - 4);
+  const y = (h) => H - 4 - (h / 2.6) * (H - 10);
+  const line = pts.map((p) => `${x(p.t).toFixed(1)},${y(p.h).toFixed(1)}`).join(' ');
+  const bars = pts.filter((_, i) => i % 2 === 0).map((p) => `<rect x="${(x(p.t) - 1.5).toFixed(1)}" y="${(H - 2 - p.speed * 14).toFixed(1)}" width="3" height="${(p.speed * 14).toFixed(1)}" fill="#7fd3ff" opacity=".5"/>`).join('');
+  return `<svg class="tide-mini" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="今日の潮の形（出港から帰港まで）"><rect width="${W}" height="${H}" rx="4" fill="#0d2238"/>${bars}<polyline points="${line}" fill="none" stroke="#fff" stroke-width="1.6"/></svg>`;
+}
+
+/** 今日の漁の上の帯: weather, how easily the boat is pushed, the tide, its curve over the trip, sun and water, on one line. */
+function todayStrip(app, today) {
+  const fc = app.forecast;
+  if (!fc) return '';
+  const a = almanacOf(app.profile.worldSeed, today);
+  const drifty = fc.windSpeed >= 6 ? '強い' : fc.windSpeed < 3 ? '弱い' : 'ふつう';
+  const t0 = app.nightTrip && fc.sun ? fc.sun.night.depart : fc.sun ? fc.sun.depart : 5 * 3600;
+  const t1 = app.nightTrip && fc.sun ? fc.sun.night.end : fc.sun ? fc.sun.end : 16 * 3600;
+  const rough = fc.windSpeed >= OFFSHORE.windMin;
+  return `<div class="today-strip" role="group" aria-label="今日の海のようす"><span class="ts">${esc(fc.weather ? fc.weather.label : '')}</span>
+    <span class="ts">流されやすさ <b class="${drifty === '強い' ? 'warn-text' : ''}">${drifty}</b>（風${fc.windSpeed.toFixed(0)}m/s）${rough ? '<small class="warn-text">沖は荒れ気味</small>' : ''}</span>
+    <span class="ts">${esc(fc.tideName || '')}</span>
+    <span class="ts ts-tide">${tideMiniSvg(fc, t0, t1)}</span>
+    <span class="ts ts-more">日の出 ${fmtClock(a.sun.sunrise)}・日の入り ${fmtClock(a.sun.sunset)}</span>
+    <span class="ts ts-more">水温 ${fc.waterTemp.toFixed(1)}℃</span></div>`;
+}
+
 export const PORT_PAGES = [
   ['today', '今日の漁'],
   ['peers', '仲間'],
@@ -420,6 +449,7 @@ export function portScreen(app) {
   return `<div class="sheet wide port-sheet">
   <div class="port-head"><h1>港 <span class="tag">${esc(calendarOf(today).label)}・${app.nightTrip ? `夕方${fmtClock(dayTimes(today).night.depart)} 出港（イカ釣り）` : `朝${fmtClock(dayTimes(today).depart)} 出港`}</span></h1><nav class="port-tabs" role="tablist">${tabs}</nav></div>
   ${page('today', `
+  ${todayStrip(app, today)}
   ${app.notice ? `<div class="card" style="margin-bottom:12px;border-color:var(--warn)"><p>${esc(app.notice)}</p></div>` : ''}
   ${!p.logs.length && !app.guideOff ? firstDayCard() : ''}
   <p class="lead">仲間の話・自分の日誌・今日の予報から狙いを決め、海では魚探で確かめて場所を決めます。候補は自分が聞いた・記録した情報だけから作っています。候補以外の場所へ行くのも自由です。</p>

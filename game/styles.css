@@ -693,3 +693,15 @@ table.market td.down { color: #7fd3ff; }
 #hud.port-fish .hud-msgs { display: none; }
 #hud.port-fish .hud-top { flex-wrap: wrap; }
 #hud.port-fish .hud-op { overflow-y: auto; }
+#hud .ws-off { display: none !important; }
+
+/* 港「今日の漁」の上の帯（R10 段4）: 1行 */
+.today-strip { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px 14px; margin: 0 0 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.04); font-size: 13px; overflow: hidden; white-space: nowrap; }
+.today-strip .ts b { font-size: 14px; }
+.today-strip .ts small { margin-left: 6px; }
+.today-strip .tide-mini { display: block; }
+@media (max-width: 700px) { .today-strip .ts-more { display: none; } .today-strip .tide-mini { width: 96px; height: 24px; } .today-strip { gap: 6px 10px; font-size: 12px; } }
+.port-page[data-page=today] .brief { margin-bottom: 4px; }
+.port-page[data-page=today] .lead { display: none; }
+.port-head { margin-bottom: 4px; }
+.brief-chart canvas { max-width: min(380px, 36vh); }

@@ -1647,6 +1647,12 @@ document.addEventListener('click', (e) => {
     case 'fullscreen':
       toggleFullscreen();
       break;
+    case 'watch':
+      app.watch = !app.watch;
+      if (app.watch) app.chartBig = false;
+      layoutDirty = true;
+      updateHudStatic();
+      break;
     case 'layoutEdit':
       startLayoutEdit();
       break;
@@ -2325,6 +2331,8 @@ function layoutHudNow() {
   // 横持ち: the less used buttons fold away behind 「その他」
   $('btnMore').hidden = !(land || port);
   $('btnLayout').hidden = land || port;
+  $('btnWatch').hidden = land || port;
+  $('btnWatch').classList.toggle('active', !!app.watch && !land && !port);
   hud.classList.toggle('more-open', (land || port) && !!app.moreOpen);
   $('btnSeaView').textContent = app.seaView ? '計器' : '海を見る';
   hud.classList.toggle('chart-mode', !!app.chartBig);
@@ -2681,6 +2689,10 @@ document.addEventListener('click', (ev) => {
 }, true);
 document.addEventListener('keydown', (ev) => {
   if (layoutEdit && ev.key === 'Escape') endLayoutEdit();
+  else if (app.watch && ev.key === 'Escape') {
+    app.watch = false;
+    layoutDirty = true;
+  }
 }, true);
 
 /**
@@ -2701,7 +2713,7 @@ function layoutWorkspacePC(appR, ctl) {
   const wsW = appR.width - gapOuter * 2;
   const wsH = Math.max(200, y1 - y0);
   const opMode = !!(app.voyage && isOperating(app.voyage));
-  const preset = layoutEdit ? layoutEdit.preset : presetFor({ chartBig: !!app.chartBig, operating: opMode, auto: app.autoLayout !== false });
+  const preset = layoutEdit ? layoutEdit.preset : presetFor({ chartBig: !!app.chartBig, watch: !!app.watch, operating: opMode, auto: app.autoLayout !== false });
   hud.dataset.preset = preset;
   hud.classList.add('ws');
   const present = ['stage'];
@@ -2711,6 +2723,7 @@ function layoutWorkspacePC(appR, ctl) {
   if (!op.hidden) present.push('op');
   if (msgs.childElementCount) present.push('msgs');
   // while the layout is being edited the player's boxes are shown as they are (no filling, no gap)
+  const lay0 = loadLayout('pc', preset);
   const lay = layoutEdit ? Object.fromEntries(Object.entries(layoutEdit.panels).filter(([k]) => present.includes(k))) : fillLayout(loadLayout('pc', preset), present);
   const boxes = boxesOf(lay, wsW, wsH, layoutEdit ? 0 : 8);
   app.ws = { x: wsX, y: y0, w: wsW, h: wsH };
@@ -2724,7 +2737,11 @@ function layoutWorkspacePC(appR, ctl) {
     el.style.transform = 'none';
   };
   const head = (el) => (el.querySelector('.panel-head') ? el.querySelector('.panel-head').getBoundingClientRect().height : 0);
-  for (const [k, id] of [['chart', 'chartPanel'], ['sonar', 'sonarPanel'], ['sounder', 'sounderPanel'], ['op', 'opPanel'], ['msgs', 'msgs']]) if (boxes[k]) place($(id), boxes[k]);
+  for (const [k, id] of [['chart', 'chartPanel'], ['sonar', 'sonarPanel'], ['sounder', 'sounderPanel'], ['op', 'opPanel'], ['msgs', 'msgs']]) {
+    // a window the layout has no place for (見る has no chart and no sonar) is put away, and comes back with the next layout
+    $(id).classList.toggle('ws-off', !boxes[k] && !!lay0[k] === false && preset === 'watch');
+    if (boxes[k]) place($(id), boxes[k]);
+  }
   // the pictures fill their windows (the big chart's canvas follows its own flex box)
   if (boxes.chart && !app.chartBig) {
     $('chart').style.width = `${boxes.chart.width - 12}px`;
@@ -3632,37 +3649,43 @@ function frame(now) {
       cuesAt = now;
       cuesNow = surfaceCues(v.world).filter((c) => Math.hypot(c.x - v.boat.x, c.y - v.boat.y) < 2600);
     }
-    scene.render({
-      mode: atSea ? 'sea' : 'port',
-      cues: atSea ? cuesNow : [],
-      visibility: atSea ? visibilityAt(v.world.cond, v.world.time) : 3000,
-      lightsOn: !!(atSea && v.equip.lights && isOperating(v) && METHODS[v.op.methodId].lights),
-      boat: atSea ? v.boat : { x: PORT.dock.x, y: PORT.dock.y + 20, heading: 0, speed: 0, vx: 0, vy: 0 },
-      gameTime: atSea ? v.world.time : app.screen === 'receipt' ? 13 * 3600 : portHours().depart + 1800,
-      sun: atSea ? v.world.cond.sun : portHours(),
-      season: atSea ? v.world.cond.season && v.world.cond.season.id : calendarOf(portDay()).season,
-      windSpeed: atSea ? v.world.cond.windSpeed : 3,
-      boatModel: atSea ? v.modelId : app.profile ? app.profile.boat.model : 'skiff_1',
-      reels,
-      trollId: atSea ? v.equip.trollId : Object.values(slots).map((x) => x && x.itemId).find((id) => id && EQUIPMENT[id].type === 'troll') || null,
-      hlLines: hl ? hl.map((l) => ({ station: stationOfLine(l), active: ['drop', 'fish', 'adjust', 'retrieve'].includes(l.phase), depth: l.depth })) : null,
-      trollLines: tl ? tl.map((l) => ({ active: l.phase === 'tow' || l.phase === 'fight' || (l.phase === 'haul'), offset: l.offset != null ? l.offset : l.side * 3, len: l.phase === 'haul' ? l.haulLeft : 40 })) : null,
-      working,
-      longlineId,
-      haulerId,
-      crew: atSea ? v.crew : 0,
-      crewStation,
-      crewWorking,
-      buoys: lineBuoys,
-      llMode: llOp ? llOp.kind : null,
-      station,
-      walkInput: atSea && app.view === 'walk' && !isOperating(v) ? { f: held.wf, b: held.wb, l: held.wl, r: held.wr } : null,
-      view: atSea ? app.view : 'helm',
-      realTime,
-      realDt,
-      snapCamera,
-      newLandings,
-    });
+    // the enlarged chart covers the whole sea screen (PC: chart, sounder and the right column fill it; phones: it fills the room above
+    // the buttons): the 3D picture is not drawn then, and comes back when the chart is closed (R10 段3)
+    if (atSea && app.chartBig) app.skipped3d = (app.skipped3d || 0) + 1;
+    else {
+      app.rendered3d = (app.rendered3d || 0) + 1;
+      scene.render({
+        mode: atSea ? 'sea' : 'port',
+        cues: atSea ? cuesNow : [],
+        visibility: atSea ? visibilityAt(v.world.cond, v.world.time) : 3000,
+        lightsOn: !!(atSea && v.equip.lights && isOperating(v) && METHODS[v.op.methodId].lights),
+        boat: atSea ? v.boat : { x: PORT.dock.x, y: PORT.dock.y + 20, heading: 0, speed: 0, vx: 0, vy: 0 },
+        gameTime: atSea ? v.world.time : app.screen === 'receipt' ? 13 * 3600 : portHours().depart + 1800,
+        sun: atSea ? v.world.cond.sun : portHours(),
+        season: atSea ? v.world.cond.season && v.world.cond.season.id : calendarOf(portDay()).season,
+        windSpeed: atSea ? v.world.cond.windSpeed : 3,
+        boatModel: atSea ? v.modelId : app.profile ? app.profile.boat.model : 'skiff_1',
+        reels,
+        trollId: atSea ? v.equip.trollId : Object.values(slots).map((x) => x && x.itemId).find((id) => id && EQUIPMENT[id].type === 'troll') || null,
+        hlLines: hl ? hl.map((l) => ({ station: stationOfLine(l), active: ['drop', 'fish', 'adjust', 'retrieve'].includes(l.phase), depth: l.depth })) : null,
+        trollLines: tl ? tl.map((l) => ({ active: l.phase === 'tow' || l.phase === 'fight' || (l.phase === 'haul'), offset: l.offset != null ? l.offset : l.side * 3, len: l.phase === 'haul' ? l.haulLeft : 40 })) : null,
+        working,
+        longlineId,
+        haulerId,
+        crew: atSea ? v.crew : 0,
+        crewStation,
+        crewWorking,
+        buoys: lineBuoys,
+        llMode: llOp ? llOp.kind : null,
+        station,
+        walkInput: atSea && app.view === 'walk' && !isOperating(v) ? { f: held.wf, b: held.wb, l: held.wl, r: held.wr } : null,
+        view: atSea ? app.view : 'helm',
+        realTime,
+        realDt,
+        snapCamera,
+        newLandings,
+      });
+    }
     snapCamera = false;
   }
   perfSample(performance.now() - jsT0, realDt, now);
@@ -3795,6 +3818,9 @@ function devApi() {
     },
     chartStats() {
       return { ...chartStats };
+    },
+    renders3d() {
+      return { drawn: app.rendered3d || 0, skipped: app.skipped3d || 0 };
     },
     relayout() {
       layoutDirty = true;

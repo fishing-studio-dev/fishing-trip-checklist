@@ -976,6 +976,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     {
       const pc2 = await panelClashes(pg);
       check('R9段5: PC の「海図を大きく」でも窓が重ならない', !pc2.out.length && pc2.preset === 'chartBig', JSON.stringify(pc2));
+      // R10 段3: while the big chart covers the screen the 3D picture is not drawn
+      const r0 = await pg.evaluate(() => window.__ryoshi.renders3d());
+      await sleep(900);
+      const r1 = await pg.evaluate(() => window.__ryoshi.renders3d());
+      check('R10段3: 海図を大きくしている間は3Dを描かない', r1.drawn === r0.drawn && r1.skipped > r0.skipped, JSON.stringify({ r0, r1 }));
     }
     // 楽しい瞬間（R9段5）: a good echo glows the sounder once and offers 「印に残す」; a record or a 1.6× fish raises the banner (2.5 s)
     {
@@ -989,6 +994,26 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       check('R9段5: 自己記録の大物は大きな札（名前・重さ・自己記録）が出る', bb.shown && /大物！ マアジ/.test(bb.text) && /0\.90kg/.test(bb.text) && /自己記録/.test(bb.text), JSON.stringify(bb));
       await sleep(2800);
       check('R9段5: 大きな札は2.5秒で消える', await pg.evaluate(() => document.getElementById('bigBanner').hidden));
+    }
+    // 見る（R10 段3）: the sea big; the chart and the sonar are put away, the sounder and the operation panel stay on the right
+    {
+      const wasBig = await pg.evaluate(() => window.__ryoshi.app.chartBig);
+      if (wasBig) await press('c');
+      await sleep(300);
+      await pg.click('#btnWatch');
+      await sleep(500);
+      const w1 = await panelClashes(pg);
+      const vis = await pg.evaluate(() => ({ chart: document.getElementById('chartPanel').offsetParent !== null, sonar: document.getElementById('sonarPanel').offsetParent !== null, sounder: document.getElementById('sounderPanel').offsetParent !== null }));
+      const r0 = await pg.evaluate(() => window.__ryoshi.renders3d());
+      await sleep(600);
+      const r1 = await pg.evaluate(() => window.__ryoshi.renders3d());
+      check('R10段3: 「見る」で海図とソナーが隠れ、魚探は右に残り、窓が重ならず、3Dは描き続ける', w1.preset === 'watch' && !vis.chart && !vis.sonar && vis.sounder && !w1.out.length && r1.drawn > r0.drawn, JSON.stringify({ w1, vis, r0, r1 }));
+      await pg.click('#btnWatch');
+      await sleep(500);
+      const back = await pg.evaluate(() => ({ chart: document.getElementById('chartPanel').offsetParent !== null, preset: document.getElementById('hud').dataset.preset }));
+      check('R10段3: もう一度で元の並べ方に戻る', back.chart && /search|fish/.test(back.preset), JSON.stringify(back));
+      if (wasBig) await press('c');
+      await sleep(300);
     }
     // 流され方の手助け（R9段4）: the 流れ chip shows where the boat goes with the engine stopped; the difficulty decides the predicted line
     {
