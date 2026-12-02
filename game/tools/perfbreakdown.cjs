@@ -33,6 +33,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (mode.startsWith('op')) { await page.keyboard.press('Space'); await sleep(1000); }
   if (mode === 'op4') await page.keyboard.press('3');
   if (mode === 'sail') { await page.evaluate(() => { window.__ryoshi.app.voyage.boat.throttle = 4; }); }
+  if (process.env.PERF_BIG) { await page.keyboard.press('c'); await sleep(300); } // PERF_BIG=1: the enlarged chart open
   const cdp = await ctx.newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   await sleep(3000);
