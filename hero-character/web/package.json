@@ -1,0 +1,19 @@
+{
+  "name": "hero-character-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "validate": "node scripts/validate.mjs public/models/hero.vrm",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "@pixiv/three-vrm": "3.6.1",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "gltf-validator": "2.0.0-dev.3.10",
+    "vite": "8.4.1"
+  }
+}

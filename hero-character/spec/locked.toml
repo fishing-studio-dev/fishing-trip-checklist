@@ -1,0 +1,31 @@
+# =====================================================================
+# 承認済みで「変えてはいけない」領域（回帰チェック）
+#
+# - pipeline/approve.py だけが更新する。手で編集しない（フックで保護）。
+# - locked = true の領域は、golden/ の承認済みレンダーと画素比較し、
+#   max_changed（変化した画素の割合）を超えたら check.py が不合格にする。
+# - 意図して変える修正のときは、ユーザーの了承を得てから
+#   `uv run python pipeline/run.py --allow body_front` のように明示する。
+# =====================================================================
+
+approved_version = ""
+
+[regions.face]
+locked = false
+views = ["face_front", "face_three_quarter"]
+max_changed = 0.01
+
+[regions.body_front]
+locked = false
+views = ["view_front"]
+max_changed = 0.01
+
+[regions.body_side]
+locked = false
+views = ["view_side"]
+max_changed = 0.01
+
+[regions.body_back]
+locked = false
+views = ["view_back"]
+max_changed = 0.01

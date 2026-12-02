@@ -1,0 +1,132 @@
+# =====================================================================
+# 主人公キャラクター仕様書（唯一の正）
+#
+# - 形・比率・色・予算・許容誤差はすべてここに数値で書く。
+# - Claude は値を変える前に「差分」と「変えないもの」を提示し、承認を待つ。
+# - 「# 仮」の付いた値は /spec-interview で決めてから使うこと。
+# - 書式は TOML（Blender 同梱の Python が標準ライブラリだけで読めるため）。
+# =====================================================================
+
+[meta]
+id = "hero"
+name = "夏休みの主人公（仮）"
+
+[source]
+# VRoid Studio から「VRM 1.0」で書き出したファイル（読み取り専用・フックで保護）
+vrm = "source/vroid/hero.vrm"
+
+# ---------------------------------------------------------------------
+# 目標値（target）: 計測値と照合して合否を出す
+# ---------------------------------------------------------------------
+[target]
+height_m = 1.45                 # 仮: 足裏〜頭頂（髪を含まない）の身長 [m]
+head_count = 6.0                # 仮: 頭身 = 身長 ÷ 頭の高さ（顎〜頭頂、髪を含まない）
+eye_center = 0.45               # 仮: 目の中心の高さ（顎=0, 頭頂=1）。アニメ顔は 0.4〜0.5 が目安
+hip_joint = 0.50                # 仮: 股関節の高さ ÷ 身長（足の長さの指標）
+shoulder_width_heads = 1.45     # 仮: 左右の上腕の付け根の間隔 ÷ 頭の高さ
+
+[tolerance]
+height_m = 0.01
+head_count = 0.10
+eye_center = 0.02
+hip_joint = 0.015
+shoulder_width_heads = 0.10
+symmetry_mm = 2.0               # 左右のボーン位置のずれ上限 [mm]
+
+# ---------------------------------------------------------------------
+# Web 用の予算（budget）
+# ---------------------------------------------------------------------
+[budget]
+tris_max = 20000                # 仮: 主人公 1 体の三角形数の上限
+materials_max = 8               # 仮: マテリアル数の上限（少ないほど描画が軽い）
+texture_max_px = 2048           # テクスチャの長辺の上限 [px]
+bones_max = 256
+file_mb_max = 15                # 仮: VRM ファイルサイズの上限 [MB]（圧縮前）
+
+[expressions]
+# VRM 1.0 のプリセット名（VRM Add-on 4.10.5 で確認済み）
+required = ["happy", "angry", "sad", "relaxed", "surprised", "aa", "ih", "ou", "ee", "oh", "blink"]
+
+# ---------------------------------------------------------------------
+# 数値調整（adjust）: build.py が VRoid 書き出しに毎回ゼロから適用する
+# 1.0 = 変更なし。check.py が目標値に近づく提案値を出す。
+# ---------------------------------------------------------------------
+[adjust]
+height_scale = 1.0              # 全身の一様スケール（身長）
+head_scale = 1.0                # 頭（と髪・目など頭の子）の一様スケール → 頭身
+leg_length_scale = 1.0          # 太ももとすねの長さ（太さは変えない。足首から先は不変）
+arm_length_scale = 1.0          # 上腕と前腕の長さ（太さは変えない。手は不変）
+
+# ---------------------------------------------------------------------
+# 計測の設定
+# ---------------------------------------------------------------------
+[measure]
+hair_mesh_patterns = ["hair"]                    # 名前にこれを含むメッシュは頭頂の計測から除外（大文字小文字を区別しない）
+eye_material_patterns = ["eyeiris", "eye"]       # 目の位置の推定に使うマテリアル名（前から順に試す）
+eye_material_exclude = ["brow", "lash", "line", "highlight", "white", "trans", "extra"]
+
+# ---------------------------------------------------------------------
+# レビューシートの設定（毎回同じ条件で撮るため固定値）
+# ---------------------------------------------------------------------
+[review]
+engine = "BLENDER_WORKBENCH"    # BLENDER_WORKBENCH（速い・安定）/ BLENDER_EEVEE（MToon の見た目に近い）
+view_height_px = 1024
+frame_height_m = 1.75           # 全身ビューに写る高さ [m]。身長を変えたら合わせて調整
+face_frame_heads = 1.6          # 顔アップに写る範囲（頭の高さの何倍か）
+face_px = 640
+
+# レビューシートの番号マーカー（「③を直して」と指せるようにする）
+# bone は VRM ヒューマノイドのボーン名（snake_case）
+[[parts]]
+id = 1
+key = "head"
+label = "Head/Face"
+bone = "head"
+
+[[parts]]
+id = 2
+key = "eyes"
+label = "Eyes"
+bone = "eyes"        # 特別扱い: 目の計測位置
+
+[[parts]]
+id = 3
+key = "neck"
+label = "Neck"
+bone = "neck"
+
+[[parts]]
+id = 4
+key = "torso"
+label = "Torso"
+bone = "spine"
+
+[[parts]]
+id = 5
+key = "arms"
+label = "Arms"
+bone = "left_lower_arm"
+
+[[parts]]
+id = 6
+key = "hands"
+label = "Hands"
+bone = "left_hand"
+
+[[parts]]
+id = 7
+key = "hips"
+label = "Hips"
+bone = "hips"
+
+[[parts]]
+id = 8
+key = "legs"
+label = "Legs"
+bone = "left_lower_leg"
+
+[[parts]]
+id = 9
+key = "feet"
+label = "Feet"
+bone = "left_foot"

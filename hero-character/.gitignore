@@ -1,0 +1,19 @@
+# Python / uv
+.venv/
+__pycache__/
+tools/vendor/
+
+# パイプラインの出力（承認版は golden/ に残る）
+renders/
+export/
+*.blend
+*.blend1
+
+# Web
+web/node_modules/
+web/test-results/
+web/playwright-report/
+web/public/models/
+
+# Claude Code の個人設定
+.claude/settings.local.json
