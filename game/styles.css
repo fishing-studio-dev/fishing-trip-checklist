@@ -639,3 +639,31 @@ table.market td.down { color: #7fd3ff; }
 .hud-op.f6 .op-head, .hud-op.f6 .op-big .k, .hud-op.f6 .op-big small { display: none; }
 .hud-op.f6 .op-big b { font-size: 16px; }
 .hud-op.f7 .op-drift { display: none; }
+
+/* ---- 港のページ（R9 段7）: 上のタブで1ページずつ。見せないページは隠れて残る */
+.port-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-bottom: 8px; }
+.port-head h1 { margin: 0; }
+.port-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.port-tab { min-height: 36px; padding: 4px 14px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; white-space: nowrap; }
+.port-tab.on { background: var(--accent); color: var(--accent-ink, #04202a); font-weight: 700; border-color: var(--accent); }
+.port-page[hidden] { display: none !important; }
+.port-page:not([data-page=today]) { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; align-items: start; }
+@media (pointer: coarse) { .port-tab { min-height: 40px; } }
+
+/* 港「今日の漁」を低く（R9 段7）: 候補は1行（記号・場所・出港）＋ラベル、根拠は開いて読む */
+.cand { padding: 6px 10px; }
+.cand-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.cand .labels { margin: 2px 0; }
+.cands { gap: 6px; }
+.brief-chart canvas { display: block; width: 100%; max-width: 380px; height: auto; aspect-ratio: 1; }
+@media (max-height: 520px) { .brief-grid { grid-template-columns: minmax(180px, 240px) 1fr; } .brief-chart canvas { max-width: 240px; } }
+.port-page[data-page=today] .lead { font-size: 12px; margin: 0 0 6px; color: var(--sub); }
+.brief-chart canvas { max-width: min(380px, 40vh); }
+.port-page .card { padding: 10px 12px; }
+.port-page .card h2 { margin: 0 0 6px; font-size: 16px; }
+.port-page .card .actions { margin-top: 6px; }
+.skill-d summary { cursor: pointer; color: var(--sub); font-size: 12px; margin: 0 0 2px; }
+.port-page .bar { margin: 2px 0; }
+.card.first-day { padding: 6px 12px; }
+.card.first-day summary { cursor: pointer; }
+.card.first-day ol { margin: 4px 0; padding-left: 20px; font-size: 13px; }

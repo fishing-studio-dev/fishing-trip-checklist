@@ -41,12 +41,47 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const page = await context.newPage();
   const errors = [];
   const watch = (pg) => {
+    wrapPortClick(pg);
     pg.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     pg.on('console', (m) => {
       if (m.type() === 'error') errors.push(`console.error: ${m.text()}`);
     });
   };
   watch(page);
+  // 港はページに分かれている（R9段7）: a button on a page that is not shown is reached by opening its page first
+  function wrapPortClick(pg) {
+    const orig = pg.click.bind(pg);
+    pg.click = async (sel, opts) => {
+      try {
+        const opened = await pg.evaluate((q) => {
+          const e = document.querySelector(q);
+          const sec = e && e.closest('.port-page');
+          if (sec && sec.hidden && window.__ryoshi && window.__ryoshi.showPortPage) {
+            window.__ryoshi.showPortPage(sec.dataset.page);
+            return true;
+          }
+          return false;
+        }, sel);
+        if (opened) await sleep(150);
+      } catch {
+        /* the page may be navigating */
+      }
+      return orig(sel, opts);
+    };
+    const origWait = pg.waitForSelector.bind(pg);
+    pg.waitForSelector = async (sel, opts) => {
+      try {
+        await pg.evaluate((q) => {
+          const e = document.querySelector(q);
+          const sec = e && e.closest('.port-page');
+          if (sec && sec.hidden && window.__ryoshi && window.__ryoshi.showPortPage) window.__ryoshi.showPortPage(sec.dataset.page);
+        }, sel);
+      } catch {
+        /* the page may be navigating */
+      }
+      return origWait(sel, opts);
+    };
+  }
   const shot = (name, pg = page) => pg.screenshot({ path: path.join(outDir, `${name}.png`) });
   const st = () => page.evaluate(() => window.__ryoshi.state());
   const ff = (s) => page.evaluate((x) => window.__ryoshi.fastForward(x), s);
@@ -232,6 +267,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const keptTab = await page.evaluate(() => window.localStorage.getItem('ryoshi-game:seasonTab'));
     check('R9段1: 選んだタブが覚えられる', keptTab === 'graph', keptTab);
     await page.click('#seasonCard [data-v=season]');
+    {
+      // R9段7: on a PC screen every port page fits one screen, except 仲間 (its list may be long)
+      const pageH = await page.evaluate(() => {
+        const out = {};
+        for (const id of ['today', 'peers', 'sea', 'ship', 'market', 'record', 'settings']) {
+          window.__ryoshi.showPortPage(id);
+          const el = document.getElementById('screen');
+          out[id] = el.scrollHeight - el.clientHeight;
+        }
+        window.__ryoshi.showPortPage('today');
+        return out;
+      });
+      const over = Object.entries(pageH).filter(([id, d]) => id !== 'peers' && d > 2);
+      check('R9段7: 港の各ページ（仲間を除く）が PC 1280×860 で1画面に収まる', over.length === 0, JSON.stringify(pageH));
+    }
     await shot('02-port-briefing');
 
     // ---------------------------------------------------------------- day 1: plan A, handline at 北の瀬

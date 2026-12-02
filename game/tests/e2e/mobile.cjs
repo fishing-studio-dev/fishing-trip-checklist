@@ -86,6 +86,22 @@ async function layout(page) {
   for (const [name, dev] of phones) {
     const ctx = await browser.newContext({ ...dev });
     const page = await ctx.newPage();
+    // 港はページに分かれている（R9段7）: a button on a page that is not shown is reached by opening its page first
+    for (const fn of ['click', 'tap', 'waitForSelector']) {
+      const orig = page[fn].bind(page);
+      page[fn] = async (sel, opts) => {
+        try {
+          await page.evaluate((q) => {
+            const e = document.querySelector(q);
+            const sec = e && e.closest('.port-page');
+            if (sec && sec.hidden && window.__ryoshi && window.__ryoshi.showPortPage) window.__ryoshi.showPortPage(sec.dataset.page);
+          }, sel);
+        } catch {
+          /* the page may be navigating */
+        }
+        return orig(sel, opts);
+      };
+    }
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => {
@@ -99,6 +115,21 @@ async function layout(page) {
       await page.tap('[data-act=startDiff][data-diff=normal]');
       await page.waitForSelector('#portChart');
       const lp = await layout(page);
+      {
+        // R9段7: how many screens tall each port page is (the aim: one screen)
+        const heights = await page.evaluate(() => {
+          const out = {};
+          for (const id of ['today', 'peers', 'sea', 'ship', 'market', 'record', 'settings']) {
+            window.__ryoshi.showPortPage(id);
+            const el = document.getElementById('screen');
+            out[id] = Math.round((el.scrollHeight / el.clientHeight) * 10) / 10;
+          }
+          window.__ryoshi.showPortPage('today');
+          return out;
+        });
+        console.log(`PORTPAGES ${name} ${JSON.stringify(heights)}`);
+        check(`${name}: 港の各ページの高さを測った（画面いくつ分）`, Object.keys(heights).length === 7, JSON.stringify(heights));
+      }
       check(`${name}: port screen fits the width; 全画面 is offered at the port`, lp.scrollW <= lp.vw && (await page.locator('#screen [data-act=fullscreen]').count()) === 1, `${lp.scrollW}/${lp.vw}`);
       await page.screenshot({ path: path.join(outDir, `${slug}-1-port.png`) });
       await page.tap('[data-act=departPlan][data-key="handline:北の瀬"]');

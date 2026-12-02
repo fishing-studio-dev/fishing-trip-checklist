@@ -179,7 +179,7 @@ function evidenceLine(e, today) {
   return `<li class="${e.superseded ? 'old' : ''}"><b>${esc(l.who)}</b>：${esc(l.when)}「${esc(r.text)}」<span class="note">${esc(l.heard)}${esc(relayed)}${e.superseded ? '・同じ人の新しい話があるため参考のみ' : ''}</span></li>`;
 }
 
-function candidateCard(c, today, profile, storm = false) {
+function candidateCard(c, today, profile, storm = false, open = false) {
   const live = c.evidence.filter((e) => !e.superseded);
   const main = live.slice(0, 2).map((e) => evidenceLine(e, today)).join('');
   const neg = c.negatives.filter((e) => !e.superseded).map((e) => evidenceLine(e, today)).join('');
@@ -193,11 +193,10 @@ function candidateCard(c, today, profile, storm = false) {
     `<li>港の掲示：${esc(c.general)}</li>`,
   ].join('');
   return `<div class="cand" data-key="${esc(c.key)}">
-    <div class="cand-head"><span class="letter">${c.letter}</span><b>${esc(c.area)}</b> — ${esc(SPECIES[c.species].name)}・${esc(METHODS[c.methodId].name)}</div>
+    <div class="cand-line"><div class="cand-head"><span class="letter">${c.letter}</span><b>${esc(c.area)}</b> — ${esc(SPECIES[c.species].name)}・${esc(METHODS[c.methodId].name)}</div>
+    <button type="button" class="btn small ${c.feasible.ok ? 'primary' : ''}" data-act="departPlan" data-key="${esc(c.key)}" ${c.feasible.ok && !storm ? '' : 'disabled'}>${c.letter}を狙って出港</button></div>
     <div class="labels">${c.labels.map(labelHtml).join('')}</div>
-    <ul class="basis">${main || '<li class="note">仲間からの具体的な話はまだない</li>'}${neg}${own}${notes}${feas}</ul>
-    <details><summary>詳しく</summary><ul class="basis">${details}</ul></details>
-    <div class="actions"><button type="button" class="btn ${c.feasible.ok ? 'primary' : ''}" data-act="departPlan" data-key="${esc(c.key)}" ${c.feasible.ok && !storm ? '' : 'disabled'}>${c.letter}を狙って出港</button></div>
+    <details${open ? ' open' : ''}><summary>根拠と詳しい話</summary><ul class="basis">${main || '<li class="note">仲間からの具体的な話はまだない</li>'}${neg}${own}${notes}${feas}</ul><ul class="basis">${details}</ul></details>
   </div>`;
 }
 
@@ -239,15 +238,15 @@ function skillCard(profile) {
   const bar = (x) => `<div class="bar"><i style="width:${x.max ? 100 : Math.round((x.into / x.need) * 100)}%"></i></div><p class="note" style="margin:0 0 8px">${x.max ? '最大レベル' : `次のレベルまで ${x.need - x.into} 経験`}</p>`;
   return `<div class="card"><h2>漁師の腕前</h2>
     <dl class="kv"><dt>${esc(METHODS.handline.name)}</dt><dd><b>Lv ${hx.level}</b></dd></dl>${bar(hx)}
-    <dl class="kv"><dt>餌付け・準備</dt><dd>${sk.rebait.toFixed(1)}秒</dd><dt>取り込み</dt><dd>${sk.unhook.toFixed(1)}秒/尾</dd><dt>巻上げ</dt><dd>${cyc.retrieveSpeed.toFixed(2)}m/秒</dd><dt>手返し目安</dt><dd>${sec(cyc.total)}/回</dd></dl>
+    <details class="skill-d"><summary>手際の数字</summary><dl class="kv"><dt>餌付け・準備</dt><dd>${sk.rebait.toFixed(1)}秒</dd><dt>取り込み</dt><dd>${sk.unhook.toFixed(1)}秒/尾</dd><dt>巻上げ</dt><dd>${cyc.retrieveSpeed.toFixed(2)}m/秒</dd><dt>手返し目安</dt><dd>${sec(cyc.total)}/回</dd></dl></details>
     <dl class="kv" style="margin-top:10px"><dt>${esc(METHODS.troll.name)}</dt><dd><b>Lv ${tx.level}</b></dd></dl>${bar(tx)}
-    <dl class="kv"><dt>仕掛けの投入</dt><dd>${ts.deploy.toFixed(0)}秒</dd><dt>やり取り</dt><dd>${ts.fight.toFixed(0)}秒</dd><dt>手繰り</dt><dd>${ts.haul.toFixed(2)}m/秒</dd><dt>1本あたりの手返し</dt><dd>${sec(tc.total)}</dd></dl>
+    <details class="skill-d"><summary>手際の数字</summary><dl class="kv"><dt>仕掛けの投入</dt><dd>${ts.deploy.toFixed(0)}秒</dd><dt>やり取り</dt><dd>${ts.fight.toFixed(0)}秒</dd><dt>手繰り</dt><dd>${ts.haul.toFixed(2)}m/秒</dd><dt>1本あたりの手返し</dt><dd>${sec(tc.total)}</dd></dl></details>
     <dl class="kv" style="margin-top:10px"><dt>${esc(METHODS.longline.name)}</dt><dd><b>Lv ${lx.level}</b></dd></dl>${bar(lx)}
-    <dl class="kv"><dt>投縄（約${lineM}m）</dt><dd>${sec(lineM / ls.setSpeed)}</dd><dt>揚げ縄（魚なし）</dt><dd>${sec(lineM / ls.haul)}</dd><dt>取り込み</dt><dd>${ls.unhook.toFixed(0)}秒/枚</dd></dl>
+    <details class="skill-d"><summary>手際の数字</summary><dl class="kv"><dt>投縄（約${lineM}m）</dt><dd>${sec(lineM / ls.setSpeed)}</dd><dt>揚げ縄（魚なし）</dt><dd>${sec(lineM / ls.haul)}</dd><dt>取り込み</dt><dd>${ls.unhook.toFixed(0)}秒/枚</dd></dl></details>
     <dl class="kv" style="margin-top:10px"><dt>${esc(METHODS.negyo.name)}</dt><dd><b>Lv ${nx.level}</b></dd></dl>${bar(nx)}
-    <dl class="kv"><dt>根掛かり（Lv1を100として）</dt><dd>${Math.round(ns.snagMul * 100)}</dd><dt>仕掛けの付け直し</dt><dd>${ns.rerig.toFixed(0)}秒</dd><dt>餌付け・準備</dt><dd>${ns.rebait.toFixed(1)}秒</dd></dl>
+    <details class="skill-d"><summary>手際の数字</summary><dl class="kv"><dt>根掛かり（Lv1を100として）</dt><dd>${Math.round(ns.snagMul * 100)}</dd><dt>仕掛けの付け直し</dt><dd>${ns.rerig.toFixed(0)}秒</dd><dt>餌付け・準備</dt><dd>${ns.rebait.toFixed(1)}秒</dd></dl></details>
     <dl class="kv" style="margin-top:10px"><dt>${esc(METHODS.oyogase.name)}</dt><dd><b>Lv ${ox.level}</b></dd></dl>${bar(ox)}
-    <dl class="kv"><dt>やり取り（6kgの青物）</dt><dd>${os.fight.toFixed(0)}秒</dd><dt>活きアジを付ける</dt><dd>${os.rebait.toFixed(1)}秒</dd></dl>
+    <details class="skill-d"><summary>手際の数字</summary><dl class="kv"><dt>やり取り（6kgの青物）</dt><dd>${os.fight.toFixed(0)}秒</dd><dt>活きアジを付ける</dt><dd>${os.rebait.toFixed(1)}秒</dd></dl></details>
     <p class="note">手返し目安：一本釣りは水深30mで3本針すべてに掛かったとき、曳縄は1本掛かってから仕掛けを出し直すまで。延縄は張る・揚げるのが速いほど、同じ時間に多く浸けられます。魚が少ない場所では腕前の差は小さくなります。</p></div>`;
 }
 
@@ -398,42 +397,68 @@ export function yearReviewHtml(profile, year) {
     <div class="actions"><button type="button" class="btn primary" data-act="closeModal">閉じる</button></div></div>`;
 }
 
+export const PORT_PAGES = [
+  ['today', '今日の漁'],
+  ['peers', '仲間'],
+  ['sea', '海と季節'],
+  ['ship', '船'],
+  ['market', '市場'],
+  ['record', '記録'],
+  ['settings', '⚙ 設定'],
+];
+
+/** The port, in pages (R9 段7): one tab shows one page; the pages not shown stay in the document (hidden) so their text and buttons exist. */
 export function portScreen(app) {
   const p = app.profile;
   const today = p.day + 1;
   const cands = app.candidates || [];
-  return `<div class="sheet wide">
-  <h1>港 <span class="tag">${esc(calendarOf(today).label)}・${app.nightTrip ? `夕方${fmtClock(dayTimes(today).night.depart)} 出港（イカ釣り）` : `朝${fmtClock(dayTimes(today).depart)} 出港`}</span></h1>
-  ${seasonCard(app, today)}
-  <p class="lead">仲間の話・自分の日誌・今日の予報から狙いを決め、海では魚探で確かめて場所を決めます。候補は自分が聞いた・記録した情報だけから作っています。候補以外の場所へ行くのも自由です。</p>
+  const tab = PORT_PAGES.some(([id]) => id === app.portTab) ? app.portTab : 'today';
+  const page = (id, body) => `<section class="port-page" data-page="${id}" ${id === tab ? '' : 'hidden'}>${body}</section>`;
+  const tabs = PORT_PAGES.map(([id, label]) => `<button type="button" class="port-tab${id === tab ? ' on' : ''}" role="tab" aria-selected="${id === tab}" data-act="portTab" data-v="${id}">${label}</button>`).join('');
+  return `<div class="sheet wide port-sheet">
+  <div class="port-head"><h1>港 <span class="tag">${esc(calendarOf(today).label)}・${app.nightTrip ? `夕方${fmtClock(dayTimes(today).night.depart)} 出港（イカ釣り）` : `朝${fmtClock(dayTimes(today).depart)} 出港`}</span></h1><nav class="port-tabs" role="tablist">${tabs}</nav></div>
+  ${page('today', `
   ${app.notice ? `<div class="card" style="margin-bottom:12px;border-color:var(--warn)"><p>${esc(app.notice)}</p></div>` : ''}
   ${!p.logs.length && !app.guideOff ? firstDayCard() : ''}
-  ${datePickCard(app)}
-  ${perfCard(app)}
+  <p class="lead">仲間の話・自分の日誌・今日の予報から狙いを決め、海では魚探で確かめて場所を決めます。候補は自分が聞いた・記録した情報だけから作っています。候補以外の場所へ行くのも自由です。</p>
   <div class="card full brief"><h2>今日の海図 — 狙いの候補</h2>
     <div class="brief-grid">
       <div class="brief-chart"><canvas id="portChart" width="380" height="380"></canvas>
         <p class="note">● 水揚げ ◎ 魚探の反応 △ 目撃 × 反応なし（仲間が観測した地点・時刻。今の魚の位置ではありません）　A〜D 候補${(p.marks || []).length ? '　黄色は自分の印（▲現在地 ■魚探 ◆左右 ✚ソナー）' : ''}</p>
         <div class="actions"><button type="button" class="btn small" data-act="marks">自分の印の一覧（${(p.marks || []).length}）</button></div></div>
-      <div class="cands">${cands.map((c) => candidateCard(c, today, p, !!(app.forecast && app.forecast.weather && app.forecast.weather.storm))).join('')}</div>
+      <div class="cands">${cands.map((c, i) => candidateCard(c, today, p, !!(app.forecast && app.forecast.weather && app.forecast.weather.storm), i === 0)).join('')}</div>
     </div>
     ${app.forecast && app.forecast.weather && app.forecast.weather.storm ? `<div class="card storm"><h2>時化のため出漁中止</h2><p>風が強く海が荒れています（${app.forecast.windSpeed.toFixed(0)}m/s前後）。仲間も今日は出ません。港で休んで明日に備えます。</p>
       <div class="actions"><button type="button" class="btn primary" data-act="restDay">今日は休む（翌朝へ）</button><button type="button" class="btn" data-act="help">手引き</button></div></div>` : `${crewChoice(app)}${nightChoice(app)}
     <div class="actions"><button type="button" class="btn" data-act="depart">狙いを決めずに出港</button><button type="button" class="btn" data-act="restDay">今日は休む（翌朝へ）</button><button type="button" class="btn" data-act="help">手引き</button>${fullscreenButton()}</div>`}
   </div>
-  <div class="grid">
+  `)}
+  ${page('peers', `
     ${peersCard(p, today)}
+  `)}
+  ${page('sea', `
+  ${seasonCard(app, today)}
     <div class="card"><h2>今日の海況（予報）</h2><ul>${forecastText(app.forecast).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
       <p class="note">予報には誤差があります（潮汐表の時刻と潮回りは正確）。海の上の実際の風・流れは、出港してから船の流れ方で確かめてください。船は潮と風で流されるので、一本釣りは群れの潮上から流します。</p></div>
-    ${marketCard(app, today)}
+  `)}
+  ${page('ship', `
     ${skillCard(p)}
     ${boatCard(p)}
+  `)}
+  ${page('market', `
+    ${marketCard(app, today)}
+  `)}
+  ${page('record', `
     <div class="card"><h2>資金・記録</h2>
       <dl class="kv"><dt>資金</dt><dd class="big-num">${money(p.funds)}</dd><dt>出漁回数</dt><dd>${p.stats.voyages}回</dd><dt>累計漁獲</dt><dd>${p.stats.fish}尾・${p.stats.kg.toFixed(1)}kg</dd><dt>操業記録</dt><dd>${p.logs.length}件</dd></dl>
       <div class="actions"><button type="button" class="btn" data-act="log">操業日誌</button><button type="button" class="btn" data-act="ledger">収支</button><button type="button" class="btn" data-act="zukan">図鑑</button><button type="button" class="btn" data-act="openSave">セーブ管理</button></div>
       <p class="note">${saveLine(app.saveStatus)}</p></div>
-  </div>
   <p class="note">保存は「帰港して水揚げしたとき」「装備を買ったとき」「港で仲間の話を聞いたとき」に自動で行います。海上では数秒ごとに途中経過も保存するので、海上でページを閉じても、次に開いたときに海上から続けられます（別の端末やブラウザでは続けられず、その航海は中断扱いになります）。</p>
+  `)}
+  ${page('settings', `
+  ${datePickCard(app)}
+  ${perfCard(app)}
+  `)}
 </div>`;
 }
 
@@ -798,11 +823,11 @@ export function difficultyModal(force = false) {
 
 /** Port, before the very first voyage: what the day looks like, in three lines. */
 export function firstDayCard() {
-  return `<div class="card first-day"><h2>はじめての出港</h2><ol>
+  return `<details class="card first-day"><summary><b>はじめての出港</b>（3つの手順）</summary><ol>
     <li><b>港</b>：下の候補（A〜C）は、仲間の話と自分の記録から作った「今日の狙い」です。どれかの「狙って出港」か「狙いを決めずに出港」を押します。</li>
     <li><b>海</b>：魚探で群れの反応を探し、潮上で止まって「操業開始」。釣る作業は自動です。海でも案内が出ます。</li>
     <li><b>帰港</b>：港に着くと自動で水揚げ・精算して保存します。</li></ol>
-    <div class="actions"><button type="button" class="btn small" data-act="help">手引きを読む</button><button type="button" class="btn small" data-act="guideOff">案内を出さない</button></div></div>`;
+    <div class="actions"><button type="button" class="btn small" data-act="help">手引きを読む</button><button type="button" class="btn small" data-act="guideOff">案内を出さない</button></div></details>`;
 }
 
 // ---------------------------------------------------------------- the player's marks (印)

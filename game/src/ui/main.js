@@ -159,6 +159,7 @@ function paintReviewChart() {
 }
 
 function show(screen) {
+  if (screen === 'port' && shownScreen !== 'port') app.portTab = 'today'; // coming to the port opens on 「今日の漁」
   if (screen !== 'sea') app.driftStart = null;
   app.screen = screen;
   const el = $('screen');
@@ -1629,6 +1630,10 @@ document.addEventListener('click', (e) => {
       break;
     case 'fullscreen':
       toggleFullscreen();
+      break;
+    case 'portTab':
+      app.portTab = b.dataset.v;
+      if (app.screen === 'port') show('port');
       break;
     case 'seasonTab':
       app.seasonTab = b.dataset.v;
@@ -3481,6 +3486,10 @@ function devApi() {
     },
     chartStats() {
       return { ...chartStats };
+    },
+    showPortPage(id) {
+      app.portTab = id;
+      if (app.screen === 'port') show('port');
     },
     driftAid() {
       const v = app.voyage;
