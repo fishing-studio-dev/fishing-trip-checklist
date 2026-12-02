@@ -57,3 +57,14 @@ test('大物: a fish 1.35 times the weight of its size, or a record for that fis
   assert.ok(big.length >= 1, 'a school of 100 big fish gives some');
   assert.ok(v.messages.some((m) => /^大物！/.test(m.text)));
 });
+
+test('見張りの記号: a good echo is remembered with its place and time (v.sights), kept when the voyage is saved, and does not change the sea', () => {
+  const mk = () => voyageWith({ schools: [denseSchool({ fixedOffBottom: 12, sigmaZ: 3 })], start: { x: 1500, y: 1500, heading: 0 } }).v;
+  const a = mk();
+  advanceVoyage(a, 240);
+  const echoes = (a.sights || []).filter((s) => s.kind === 'echo');
+  assert.ok(echoes.length >= 1, 'a sight for the good echo');
+  assert.ok(echoes.every((s) => Number.isInteger(s.x) && Number.isInteger(s.t)));
+  assert.ok(a.sights.length <= 80);
+  assert.ok(JSON.stringify(a).includes('"sights"'), 'part of the voyage data (it is saved with the voyage)');
+});

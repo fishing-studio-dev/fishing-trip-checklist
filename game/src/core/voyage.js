@@ -436,7 +436,15 @@ function lookout(v) {
     say(v, `${what}（${where}）。`, 'sight');
     if (c.kind === 'birds' || c.kind === 'nabura') v.lastBaitSignT = t; // bait seen at the surface (for the trolling hint)
     emit(v, { type: 'sighting', kind: c.kind, x: c.x, y: c.y });
+    addSight(v, c.kind, c.x, c.y, t, c.kind === 'shiome' ? { a: c.a, b: c.b } : null);
   }
+}
+
+/** What the player saw or heard with their own senses today (鳥山・ナブラ・潮目・いい反応): where and when. The chart draws them for 30 minutes. */
+function addSight(v, kind, x, y, t, line = null) {
+  if (!v.sights) v.sights = [];
+  v.sights.push({ kind, x: Math.round(x), y: Math.round(y), t: Math.round(t), ...(line ? { a: { x: Math.round(line.a.x), y: Math.round(line.a.y) }, b: { x: Math.round(line.b.x), y: Math.round(line.b.y) } } : {}) });
+  if (v.sights.length > 80) v.sights.splice(0, v.sights.length - 80);
 }
 
 export const HUNCH_LEVEL = 5;
@@ -633,6 +641,7 @@ function maybeAlarm(v) {
   v.alarmT = v.world.time;
   say(v, `いい反応！ ${Math.round(g.depth)}m（水深${Math.round(g.bottom)}m）`);
   emit(v, { type: 'goodEcho', depth: Math.round(g.depth), bottom: Math.round(g.bottom) });
+  addSight(v, 'echo', v.boat.x, v.boat.y, v.world.time);
 }
 
 function maybeAutoMark(v, col) {

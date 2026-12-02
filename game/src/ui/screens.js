@@ -116,7 +116,9 @@ export function perfCard(app) {
     <p class="note">動きがカクつくときは、画質を下げると軽くなります（今すぐ効きます）。「軽い」「いちばん軽い」では、海の絵の動きを半分にして、さらに軽くします。「性能表示」を入にすると、海の上で画面の左上にコマ数などの数字が出ます（重いときの報告に使えます）。</p>
     <div class="actions">${q('auto', '自動')}${q('light', '軽い')}${q('lowest', 'いちばん軽い')}<button type="button" class="btn small${pf.show ? ' primary' : ''}" data-act="perfShow">性能表示：${pf.show ? '入' : '切'}</button></div>
     <p class="note">魚群アラーム：魚探に、底から2m以上浮いた強い反応が3回続けて映ると、音とメッセージで知らせます。</p>
-    <div class="actions"><button type="button" class="btn small${app.fishAlarm !== false ? ' primary' : ''}" data-act="fishAlarm">魚群アラーム：${app.fishAlarm !== false ? '入' : '切'}</button></div></div>`;
+    <div class="actions"><button type="button" class="btn small${app.fishAlarm !== false ? ' primary' : ''}" data-act="fishAlarm">魚群アラーム：${app.fishAlarm !== false ? '入' : '切'}</button></div>
+    <p class="note">海図を少し先まで見せる：入にすると、海図の真ん中が船より進む向きに少し寄ります（既定は切＝船が真ん中）。</p>
+    <div class="actions"><button type="button" class="btn small${app.chartAhead ? ' primary' : ''}" data-act="chartAhead">海図の先読み：${app.chartAhead ? '入' : '切'}</button></div></div>`;
 }
 
 /** 日付を選ぶ（試遊）: choose any day of the calendar; the player's own progress is kept aside. */

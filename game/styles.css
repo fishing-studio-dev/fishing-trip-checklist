@@ -564,3 +564,8 @@ table.market td.down { color: #7fd3ff; }
 .tide-cal .tide-day.today { outline: 2px solid var(--accent, #4a90c2); }
 .tide-cal .tide-big b { color: #ffd25e; }
 .tide-cal .tide-low b { color: #9fb4c8; }
+
+/* ---- 海図は2枚重ね（R9 段3）: 下は広く描いた地図の層（CSS の transform でずらす）、上は透明な前景 */
+.hud-chart #chart { position: relative; z-index: 1; background: transparent; touch-action: none; }
+.hud-chart.big #chart { position: absolute; }
+.chart-clip { z-index: 0; }

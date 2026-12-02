@@ -1,7 +1,7 @@
 // 2D chart (GPS plotter). Shows fixed geography and what the player has
 // observed (track, marks, operation spots). Fish are only drawn in dev mode,
 // clearly labelled, and never in normal play.
-import { isShown } from './shown.js';
+import { isShown, observedSize } from './shown.js';
 import { canvasDpr } from './canvasDpr.js';
 import { AREA, PORT, BOATS } from '../core/data.js';
 import { baseDepthAt, depthAt, inBounds, isLand, CHART_LABELS, fmtClock, STRUCTURES, STRUCTURE_LABEL } from '../core/sea.js';
@@ -540,89 +540,69 @@ function viewOf(v, big, W, H = W, span = null, small = 1300) {
   // enlarged: the whole sea fitted into the canvas, or a zoom around the boat; small: 1.3 km around the boat
   const midX = AREA.X0 + AREA.W / 2;
   if (big && !span) return { cx: midX, cy: AREA.H / 2, scale: Math.min(W / AREA.W, H / AREA.H) };
-  if (big) {
-    // centred on the boat, but kept inside the sea so no screen is wasted past its edge
-    const scale = Math.min(W, H) / span;
-    const hw = W / 2 / scale;
-    const hh = H / 2 / scale;
-    const cx = hw * 2 >= AREA.W ? midX : Math.max(AREA.X0 + hw, Math.min(AREA.X0 + AREA.W - hw, v.boat.x));
-    const cy = hh * 2 >= AREA.H ? AREA.H / 2 : Math.max(hh, Math.min(AREA.H - hh, v.boat.y));
-    return { cx, cy, scale };
-  }
+  if (big) return { cx: v.boat.x, cy: v.boat.y, scale: Math.min(W, H) / span }; // always centred on the boat
   return { cx: v.boat.x, cy: v.boat.y, scale: W / small };
 }
 
-// 自船移動: the view stands still while the boat moves; when the boat comes within 20% of an edge the view jumps to put it 25% in from the
-// opposite side (like a chart plotter). The whole-sea view never moves. The view of each canvas is kept here, and the click ↔ world
-// conversions read it, so a click lands where it is drawn.
+// The view is always centred on the boat (plus the pan of a dragged enlarged chart and, if wanted, a look-ahead along the course).
+// The whole-sea view never moves. The view of each canvas is kept here, and the click ↔ world conversions read it, so a click lands
+// where it is drawn.
 const VIEW = new WeakMap(); // chart canvas -> {mode, cx, cy, scale, W, H, big}
-const FOCUS = new WeakMap(); // chart canvas -> {x, y}: the next view is centred there (a tap on a numbered circle)
-const CLUSTERS = new WeakMap(); // the chart canvas (or its still layer) -> the numbered circles drawn: [{px, py, x, y, n}]
+const AHEAD = new WeakMap(); // chart canvas -> {x, y}: the look-ahead shift (metres), eased
+const CLUSTERS = new WeakMap(); // the chart canvas -> the numbered circles drawn: [{wx, wy, x, y, n}] (world positions)
 
-/** The next view of this chart is centred on (x, y) instead of the boat. */
-export function chartFocus(canvas, x, y) {
-  FOCUS.set(canvas, { x, y });
-}
+const clusterPx = (canvas, c) => {
+  const st = VIEW.get(canvas);
+  return st ? [(c.wx - st.cx) * st.scale + st.W / 2, st.H / 2 - (c.wy - st.cy) * st.scale] : [NaN, NaN];
+};
 
 /** The numbered circles on this chart now (for the tests): [{px, py, x, y, n}]. */
 export function chartClustersOf(canvas) {
-  return (CLUSTERS.get(canvas) || []).map((c) => ({ ...c }));
+  return (CLUSTERS.get(canvas) || []).map((c) => {
+    const [px, py] = clusterPx(canvas, c);
+    return { px, py, x: c.x, y: c.y, n: c.n };
+  });
 }
 
 /** A numbered circle at a point of the canvas (CSS pixels), or null. */
 export function chartClusterAt(canvas, px, py) {
-  const list = CLUSTERS.get(canvas) || [];
-  return list.find((c) => Math.hypot(c.px - px, c.py - py) <= 14) || null;
+  for (const c of CLUSTERS.get(canvas) || []) {
+    const [qx, qy] = clusterPx(canvas, c);
+    if (Math.hypot(qx - px, qy - py) <= 14) return { px: qx, py: qy, x: c.x, y: c.y, n: c.n };
+  }
+  return null;
 }
 
-const clampView = (cx, cy, scale, W, H) => {
-  const hw = W / 2 / scale;
-  const hh = H / 2 / scale;
-  const midX = AREA.X0 + AREA.W / 2;
-  return {
-    cx: hw * 2 >= AREA.W ? midX : Math.max(AREA.X0 + hw, Math.min(AREA.X0 + AREA.W - hw, cx)),
-    cy: hh * 2 >= AREA.H ? AREA.H / 2 : Math.max(hh, Math.min(AREA.H - hh, cy)),
-  };
-};
-
-/** The view of this canvas for this frame (and remembers it). */
-function viewFor(canvas, v, big, W, H, span, small) {
+/** The view of this canvas for this frame (and remembers it): the boat (+ pan, + look-ahead) in the middle. */
+function viewFor(canvas, v, big, W, H, span, small, pan, ahead) {
   if (big && !span) {
     const o = viewOf(v, big, W, H, span, small);
     VIEW.set(canvas, { mode: 'all', ...o, W, H, big });
     return o;
   }
   const scale = big ? Math.min(W, H) / span : W / small;
-  const mode = `${big ? 1 : 0}|${span}|${small}|${W}x${H}`;
-  let st = VIEW.get(canvas);
-  let cx;
-  let cy;
-  const focus = FOCUS.get(canvas);
-  if (focus) {
-    FOCUS.delete(canvas);
-    ({ cx, cy } = clampView(focus.x, focus.y, scale, W, H));
-  } else if (!st || st.mode !== mode) {
-    ({ cx, cy } = clampView(v.boat.x, v.boat.y, scale, W, H)); // (a new view: the boat in the middle)
-  } else {
-    cx = st.cx;
-    cy = st.cy;
-    const px = (v.boat.x - cx) * scale + W / 2;
-    const py = H / 2 - (v.boat.y - cy) * scale;
-    if (px < 0.2 * W || px > 0.8 * W || py < 0.2 * H || py > 0.8 * H) {
-      // jump so the boat stands 25% in from the side it was nearing the edge of
-      let nx = cx;
-      let ny = cy;
-      if (px < 0.2 * W) nx = v.boat.x - (0.25 * W) / scale;
-      else if (px > 0.8 * W) nx = v.boat.x + (0.25 * W) / scale;
-      if (py < 0.2 * H) ny = v.boat.y + (0.25 * H) / scale;
-      else if (py > 0.8 * H) ny = v.boat.y - (0.25 * H) / scale;
-      const c = clampView(nx, ny, scale, W, H);
-      cx = c.cx;
-      cy = c.cy;
-    }
+  let cx = v.boat.x;
+  let cy = v.boat.y;
+  if (big && pan) {
+    cx += pan.x;
+    cy += pan.y;
   }
-  st = { mode, cx, cy, scale, W, H, big };
-  VIEW.set(canvas, st);
+  // look-ahead: the view leans 15% of its width along the course (eased, so a turn does not make it jump)
+  let a = AHEAD.get(canvas);
+  if (!a) AHEAD.set(canvas, (a = { x: 0, y: 0 }));
+  const sog = Math.hypot(v.boat.vx || 0, v.boat.vy || 0);
+  const tx = ahead && sog > 0.3 ? ((v.boat.vx || 0) / sog) * 0.15 * (W / scale) : 0;
+  const ty = ahead && sog > 0.3 ? ((v.boat.vy || 0) / sog) * 0.15 * (W / scale) : 0;
+  a.x += (tx - a.x) * 0.08;
+  a.y += (ty - a.y) * 0.08;
+  cx += a.x;
+  cy += a.y;
+  if (big && pan) {
+    // a dragged view stays inside the sea
+    cx = Math.max(AREA.X0, Math.min(AREA.X0 + AREA.W, cx));
+    cy = Math.max(0, Math.min(AREA.H, cy));
+  }
+  VIEW.set(canvas, { mode: `${big ? 1 : 0}|${span}|${small}|${W}x${H}`, cx, cy, scale, W, H, big });
   return { cx, cy, scale };
 }
 
@@ -635,7 +615,7 @@ export function chartViewOf(canvas) {
 /** The view a click on the canvas is measured against: the one last drawn, or (before any drawing) the plain one. */
 function viewForClick(canvas, v, big, W, H, span) {
   const st = VIEW.get(canvas);
-  if (st && st.big === big && st.W === W && st.H === H) {
+  if (st && st.big === big && Math.abs(st.W - W) <= 1 && Math.abs(st.H - H) <= 1) {
     const expected = big ? (span ? Math.min(W, H) / span : Math.min(W / AREA.W, H / AREA.H)) : null;
     if (!big || Math.abs(st.scale - expected) < 1e-9) return st;
   }
@@ -659,7 +639,7 @@ export function worldToChart(canvas, v, big, x, y, span = null) {
 }
 
 /** The navigation-zone line of a boat model (only small boats have one). */
-function drawRangeLimit(ctx, modelId, toPx, W, small) {
+function drawRangeLimit(ctx, modelId, toPx, W, label = false) {
   const r = BOATS[modelId] && BOATS[modelId].range;
   if (!r || r.maxY == null) return;
   const [, py] = toPx(0, r.maxY);
@@ -672,11 +652,13 @@ function drawRangeLimit(ctx, modelId, toPx, W, small) {
   ctx.moveTo(0, py);
   ctx.lineTo(W, py);
   ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.fillStyle = 'rgba(255,190,170,0.95)';
-  ctx.font = `${small ? 10 : 11}px sans-serif`;
-  ctx.textAlign = 'left';
-  ctx.fillText(`${BOATS[modelId].name}の航行区域の境`, 6, py - 4);
+  if (label) {
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(255,190,170,0.95)';
+    ctx.font = '11px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`${BOATS[modelId].name}の航行区域の境`, 6, py - 4);
+  }
   ctx.restore();
 }
 
@@ -794,9 +776,74 @@ function drawLongline(ctx, line, toPx, label) {
  * Draw the chart at sea. opts: { big, dev, reports: [{r, label}], route: {points, live}, hint, line, lineLabel }
  */
 
+/** 見張りの記号: what the player saw today (鳥山 ∧∧・ナブラ ○・潮目 点線・いい反応 金の点), fading over 30 minutes. */
+function drawSights(ctx, sights, now, toPx, W, H, big) {
+  for (const s of sights) {
+    const age = now - s.t;
+    if (age < 0 || age > 1800) continue;
+    const [px, py] = toPx(s.x, s.y);
+    if (px < -40 || py < -40 || px > W + 40 || py > H + 40) continue;
+    ctx.save();
+    ctx.globalAlpha = 1 - 0.65 * (age / 1800);
+    if (s.kind === 'echo') {
+      ctx.fillStyle = '#ffd84d';
+      ctx.strokeStyle = 'rgba(10,16,30,0.9)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(px, py, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (s.kind === 'shiome' && s.a && s.b) {
+      const [ax, ay] = toPx(s.a.x, s.a.y);
+      const [bx, by] = toPx(s.b.x, s.b.y);
+      ctx.strokeStyle = '#bfefff';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+    } else if (s.kind === 'birds') {
+      ctx.strokeStyle = '#bfefff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (const dx of [-7, 7]) {
+        ctx.moveTo(px + dx - 6, py + 3);
+        ctx.lineTo(px + dx, py - 4);
+        ctx.lineTo(px + dx + 6, py + 3);
+      }
+      ctx.stroke();
+      if (big) {
+        ctx.fillStyle = '#bfefff';
+        ctx.font = '11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('鳥山', px, py + 17);
+      }
+    } else {
+      ctx.strokeStyle = '#bfefff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(px, py, 7, 0, Math.PI * 2);
+      ctx.stroke();
+      for (const [dx, dy] of [[-10, -6], [10, -8], [0, 11]]) {
+        ctx.beginPath();
+        ctx.arc(px + dx, py + dy, 1.8, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (big) {
+        ctx.fillStyle = '#bfefff';
+        ctx.font = '11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('ナブラ', px, py + 24);
+      }
+    }
+    ctx.restore();
+  }
+  ctx.textAlign = 'left';
+}
+
 /** How many times the still layer was painted / the frame was drawn (for the tests and the performance readout). */
-export const chartStats = { back: 0, front: 0, marks: 0, circles: 0, noCache: false, noDev: false }; // (noCache / noDev: switches for measuring: ?chartcache=0 and ?chartdev=0)
-const BACK = new WeakMap(); // chart canvas -> {canvas, key}: the layer that stands still
+export const chartStats = { back: 0, front: 0, backMs: 0, frontMs: 0, marks: 0, circles: 0, noCache: false, noDev: false }; // (noCache / noDev: switches for measuring: ?chartcache=0 and ?chartdev=0)
 const OBJ_IDS = new WeakMap();
 let objSeq = 0;
 /** A small number that stands for an object (so a changed picture or depth map changes the key of the layer). */
@@ -807,7 +854,7 @@ function objId(o) {
   return id;
 }
 
-function paintBack(ctx, { v, staticMap, bathy, reports, saved, selected, big, W, H, cx, cy, scale, toPx, nTrack, layers }) {
+function paintBack(ctx, { v, staticMap, bathy, reports, saved, selected, big, W, H, viewW, cx, cy, scale, toPx, nTrack, layers }) {
   ctx.fillStyle = '#0a244e';
   ctx.fillRect(0, 0, W, H);
   // static map: map pixel (i,j) covers world x=X0+i*RES, y=AREA.H-j*RES
@@ -830,7 +877,7 @@ function paintBack(ctx, { v, staticMap, bathy, reports, saved, selected, big, W,
     if (px < -80 || px > W + 80 || py < -14 || py > H + 14) continue; // off the picture: shaping the text is the costly part
     ctx.fillText(l.name, px, py);
   }
-  drawRangeLimit(ctx, v.modelId, toPx, W, !big);
+  drawRangeLimit(ctx, v.modelId, toPx, W);
   // port
   {
     const [px, py] = toPx(PORT.dock.x, PORT.dock.y);
@@ -884,7 +931,7 @@ function paintBack(ctx, { v, staticMap, bathy, reports, saved, selected, big, W,
   // a wide view (5 km across or more): marks that would sit on one another (within 12 px) are drawn as one numbered circle; a tap on it
   // zooms in there
   const clusters = [];
-  if (W / scale >= 5000 && items.length > 1) {
+  if (viewW / scale >= 5000 && items.length > 1) {
     for (const it of items) {
       const c = clusters.find((q) => Math.hypot(q.px - it.px, q.py - it.py) <= 12);
       if (c) c.items.push(it);
@@ -914,9 +961,8 @@ function paintBack(ctx, { v, staticMap, bathy, reports, saved, selected, big, W,
     ctx.textAlign = 'center';
     ctx.fillText(String(n), c.px, c.py + 4);
     ctx.restore();
-    found.push({ px: c.px, py: c.py, x, y, n });
+    found.push({ wx: c.items[0].m.x, wy: c.items[0].m.y, x, y, n });
   }
-  CLUSTERS.set(ctx.canvas, found);
   chartStats.marks = items.length;
   chartStats.circles = found.length;
   ctx.textAlign = 'left';
@@ -929,50 +975,164 @@ function paintBack(ctx, { v, staticMap, bathy, reports, saved, selected, big, W,
       drawReportMarker(ctx, r, px, py, big ? label : '', !big);
     }
   }
-  if (bathy && big) drawDepthLegend(ctx, W, H);
+  return found;
 }
 
-export function drawChart(canvas, staticMap, v, { big = false, span = null, dev = false, reports = [], route = null, hint = '', line = null, lineLabel = '', lines = null, bathy = null, saved = [], selected = null, fullMap = false, smallSpan = 1300, layers = {} } = {}) {
-  if (!isShown(canvas)) return; // not on screen (display:none): its size would read as 0
+// ---- the chart is two layers (R9 段3): a still map layer, drawn wider than the view and moved with a CSS transform as the boat
+// moves (no redraw), and a transparent front canvas with the boat, the arrow, the track end, the route and the texts, redrawn only when
+// the boat has moved a pixel or something changed. The boat stays in the middle of the view.
+let layoutTick = 0;
+/** The page was laid out anew (panels moved or resized): the map layer's frame follows the front canvas again. */
+export function chartLayoutChanged() {
+  layoutTick++;
+}
+const MAP_PIXELS = 8e6; // device pixels of the map layer at most
+const LAYERS = new WeakMap(); // front canvas -> {clip, map, key, mx, my, ...}
+
+function layersOf(canvas) {
+  let L = LAYERS.get(canvas);
+  if (L) return L;
+  const clip = document.createElement('div');
+  clip.className = 'chart-clip';
+  clip.style.cssText = 'position:absolute;overflow:hidden;pointer-events:none;border-radius:6px;background:#0a244e;z-index:0;margin:0;';
+  const map = document.createElement('canvas');
+  map.className = 'chart-map';
+  map.setAttribute('aria-hidden', 'true');
+  map.style.cssText = 'position:absolute;left:0;top:0;margin:0;border-radius:0;max-width:none;will-change:transform;pointer-events:none;aspect-ratio:auto;';
+  clip.appendChild(map);
+  canvas.parentNode.insertBefore(clip, canvas);
+  L = { clip, map, key: '', mx: 0, my: 0, Wm: 0, Hm: 0, mapAt: 0, box: '', tf: '', fsig: '', fcx: NaN, fcy: NaN, fAt: 0, clusters: [] };
+  LAYERS.set(canvas, L);
+  return L;
+}
+
+/** The map layer's content, as a text: when it changes the layer is painted again. */
+function mapKey({ W, H, dpr, scale, big, fullMap, bathy, staticMap, saved, selected, v, reports, nTrack, layers }) {
+  return [chartStats.noCache ? Math.random() : 0, W, H, dpr, scale.toFixed(6), big ? 1 : 0, fullMap ? 1 : 0, fullMap ? 'full' : objId(bathy), objId(staticMap), saved.length, saved.map((m) => m.name || '').join('').length, selected || '', v.obs.marks.map((m) => `${m.id}${m.name || ''}${m.kind}`).join(','), reports.length, reports.map((q) => q.r.originId || q.r.id || '').join(','), nTrack, v.modelId, ['ne', 'gyogun', 'bait', 'other', 'today', 'auto', 'peers'].map((k) => (layers[k] === false ? 0 : 1)).join('')].join('|');
+}
+
+/**
+ * Draw the chart. Returns true when something was painted (the map layer or the front), false when nothing had changed.
+ */
+export function drawChart(canvas, staticMap, v, { big = false, span = null, dev = false, reports = [], route = null, hint = '', line = null, lineLabel = '', lines = null, bathy = null, saved = [], selected = null, fullMap = false, smallSpan = 1300, layers = {}, pan = null, ahead = false } = {}) {
+  if (!isShown(canvas)) return false; // not on screen (display:none): its size would read as 0
   const dpr = canvasDpr();
-  const cssW = canvas.clientWidth || canvas.width;
-  const cssH = canvas.clientHeight || canvas.height;
+  // (the size comes from the ResizeObserver: asking the page for it in the middle of a frame lays it out on the spot)
+  const os = observedSize(canvas);
+  const cssW = os ? Math.round(os.w) : canvas.clientWidth || canvas.width; // (whole pixels, as clientWidth gives: the click conversions compare them)
+  const cssH = os ? Math.round(os.h) : canvas.clientHeight || canvas.height;
+  let painted = false;
   if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
     canvas.width = Math.round(cssW * dpr);
     canvas.height = Math.round(cssH * dpr);
+    painted = true;
   }
-  const ctx = canvas.getContext('2d');
   const W = cssW;
   const H = cssH;
-  const { cx, cy, scale } = viewFor(canvas, v, big, W, H, span, smallSpan);
-  const toPx = (x, y) => [(x - cx) * scale + W / 2, H / 2 - (y - cy) * scale];
-  if (fullMap) bathy = fullBathy(cx - W / 2 / scale, cy - H / 2 / scale, cx + W / 2 / scale, cy + H / 2 / scale);
-  // the part that stands still while the boat moves (sea, depth map, names, marks, the older track) is drawn into a layer of its own and
-  // only redrawn when the view, the marks or the depth map change; every frame then lays it down and draws the boat and the lines on it
-  const nTrack = Math.floor(v.track.length / 20) * 20;
-  const key = [chartStats.noCache ? Math.random() : 0, W, H, dpr, Math.round(cx), Math.round(cy), scale.toFixed(6), big ? 1 : 0, fullMap ? 1 : 0, bathy && bathy.layers ? `${objId(bathy)}.${bathy.version}` : objId(bathy), objId(staticMap), saved.length, saved.map((m) => m.name || '').join('').length, selected || '', v.obs.marks.map((m) => `${m.id}${m.name || ''}${m.kind}`).join(','), reports.length, reports.map((q) => q.r.originId || q.r.id || '').join(','), nTrack, v.modelId, ['ne', 'gyogun', 'bait', 'other', 'today', 'auto', 'peers'].map((k) => (layers[k] === false ? 0 : 1)).join('')].join('|');
-  let back = BACK.get(canvas);
-  if (!back || back.key !== key) {
-    if (!back) back = { canvas: document.createElement('canvas'), key: '' };
-    if (back.canvas.width !== canvas.width || back.canvas.height !== canvas.height) {
-      back.canvas.width = canvas.width;
-      back.canvas.height = canvas.height;
-    }
-    back.key = key;
-    BACK.set(canvas, back);
-    const bctx = back.canvas.getContext('2d');
-    bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    chartStats.back++;
-    paintBack(bctx, { v, staticMap, bathy, reports, saved, selected, big, W, H, cx, cy, scale, toPx, nTrack, layers });
-    CLUSTERS.set(canvas, CLUSTERS.get(bctx.canvas) || []);
+  const { cx, cy, scale } = viewFor(canvas, v, big, W, H, span, smallSpan, pan, ahead);
+  const L = layersOf(canvas);
+  const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  // the clip box follows the front canvas (its place and size are set by the page's layout)
+  // (its place is asked again only when the size changed or the page was laid out anew: see chartLayoutChanged)
+  const boxSig = `${W}x${H}|${layoutTick}`;
+  if (L.box !== boxSig) {
+    L.box = boxSig;
+    L.clip.style.left = `${canvas.offsetLeft}px`;
+    L.clip.style.top = `${canvas.offsetTop}px`;
+    L.clip.style.width = `${W}px`;
+    L.clip.style.height = `${H}px`;
   }
+  // ---- the map layer: wider than the view (f times), centred where the view was when it was painted
+  const whole = big && !span; // the whole sea: the view never moves, no margin needed
+  const f = whole ? 1 : Math.max(1.2, Math.min(1.6, Math.sqrt(MAP_PIXELS / (W * H * dpr * dpr))));
+  const nTrack = Math.floor(v.track.length / 20) * 20;
+  const key = `${mapKey({ W, H, dpr, scale, big, fullMap, bathy, staticMap, saved, selected, v, reports, nTrack, layers })}|${f.toFixed(3)}`;
+  const m = (f - 1) / 2; // the margin on each side, as a share of the view
+  const offX = Math.abs(cx - L.mx) * scale;
+  const offY = Math.abs(cy - L.my) * scale;
+  const soft = Math.max(0.5, Math.min(0.25, m - 0.05) * Math.min(W, H));
+  const hard = Math.max(1, (m - 0.01) * Math.min(W, H));
+  // the measured depths grow all the time while the sounder maps: a new tile is taken into the map layer at most once in 1.5 s
+  const bv = !fullMap && bathy && bathy.layers ? bathy.version : 0;
+  let repaint = key !== L.key || (bv !== L.bv && nowMs - L.mapAt >= 1500);
+  if (!repaint && (offX > soft || offY > soft)) repaint = offX > hard || offY > hard || nowMs - L.mapAt >= 2000; // (at most once in 2 s while the margin lasts)
+  if (repaint) {
+    const Wm = Math.ceil(W * f);
+    const Hm = Math.ceil(H * f);
+    // a huge view: the map layer is painted at a lower resolution rather than not at all
+    const lr = Math.min(1, Math.sqrt(MAP_PIXELS / (Wm * Hm * dpr * dpr)));
+    const pw = Math.max(1, Math.round(Wm * dpr * lr));
+    const ph = Math.max(1, Math.round(Hm * dpr * lr));
+    if (L.map.width !== pw || L.map.height !== ph) {
+      L.map.width = pw;
+      L.map.height = ph;
+    }
+    L.map.style.width = `${Wm}px`;
+    L.map.style.height = `${Hm}px`;
+    L.Wm = Wm;
+    L.Hm = Hm;
+    L.mx = cx;
+    L.my = cy;
+    L.key = key;
+    L.bv = bv;
+    L.mapAt = nowMs;
+    const toPxM = (x, y) => [(x - cx) * scale + Wm / 2, Hm / 2 - (y - cy) * scale];
+    let mb = bathy;
+    if (fullMap) mb = fullBathy(cx - Wm / 2 / scale, cy - Hm / 2 / scale, cx + Wm / 2 / scale, cy + Hm / 2 / scale);
+    const mctx = L.map.getContext('2d');
+    mctx.setTransform(pw / Wm, 0, 0, ph / Hm, 0, 0);
+    chartStats.back++;
+    const tB = nowMs;
+    L.clusters = paintBack(mctx, { v, staticMap, bathy: mb, reports, saved, selected, big, W: Wm, H: Hm, viewW: W, cx, cy, scale, toPx: toPxM, nTrack, layers });
+    CLUSTERS.set(canvas, L.clusters);
+    chartStats.backMs += (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tB;
+    painted = true;
+  }
+  // moving the layer under the view is all it takes when the boat has moved
+  const tx = Math.round(W / 2 - L.Wm / 2 + (L.mx - cx) * scale);
+  const ty = Math.round(H / 2 - L.Hm / 2 - (L.my - cy) * scale);
+  const tf = `translate(${tx}px,${ty}px)`;
+  if (L.tf !== tf) {
+    L.tf = tf;
+    L.map.style.transform = tf;
+  }
+  // ---- the front: only when the boat has moved a pixel or turned, or something it shows has changed (and at least once a second)
+  const sog = Math.hypot(v.boat.vx || 0, v.boat.vy || 0);
+  const lineKey = lines ? lines.map((l) => `${l.label}${l.line.hooks.length}${l.line.hooks.filter((h) => h.up).length}`).join(',') : line ? `${line.hooks.length}` : '';
+  const rk = route ? `${route.points.length}:${route.points.length ? `${Math.round(route.points[route.points.length - 1].x)},${Math.round(route.points[route.points.length - 1].y)}` : ''}:${route.live ? 1 : 0}` : '';
+  const fsig = [W, H, dpr, big ? 1 : 0, span, smallSpan, dev ? 1 : 0, Math.round((v.boat.heading * 180) / Math.PI / 2), Math.round(sog * 20), v.track.length, rk, lineKey, lineLabel, hint, selected || '', fullMap ? 1 : 0, saved.length, v.obs.marks.length, v.sights ? v.sights.length : 0].join('|');
+  const moved = Math.abs(cx - L.fcx) * scale >= 1 || Math.abs(cy - L.fcy) * scale >= 1 || Math.abs(v.boat.x - L.fbx) * scale >= 1 || Math.abs(v.boat.y - L.fby) * scale >= 1;
+  if (!(fsig !== L.fsig || moved || nowMs - L.fAt >= 1000 || painted)) return false;
+  L.fsig = fsig;
+  L.fcx = cx;
+  L.fcy = cy;
+  L.fbx = v.boat.x;
+  L.fby = v.boat.y;
+  L.fAt = nowMs;
+  const tF = nowMs;
+  const ctx = canvas.getContext('2d');
+  const toPx = (x, y) => [(x - cx) * scale + W / 2, H / 2 - (y - cy) * scale];
   chartStats.front++;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(back.canvas, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.font = `${big ? 13 : 10}px sans-serif`;
   ctx.textAlign = 'left';
-  // track: the newest points, joined to the part in the back layer, and on to the boat
+  // the edge of the sailing area: its name (the line itself is on the map layer)
+  {
+    const r = BOATS[v.modelId] && BOATS[v.modelId].range;
+    if (r && r.maxY != null) {
+      const [, py] = toPx(0, r.maxY);
+      if (py > -10 && py < H + 10) {
+        ctx.fillStyle = 'rgba(255,190,170,0.95)';
+        ctx.font = `${big ? 11 : 10}px sans-serif`;
+        ctx.fillText(`${BOATS[v.modelId].name}の航行区域の境`, 6, py - 4);
+        ctx.font = `${big ? 13 : 10}px sans-serif`;
+      }
+    }
+  }
+  if (v.sights && v.sights.length) drawSights(ctx, v.sights, v.world.time, toPx, W, H, big);
+  // track: the newest points, joined to the part in the map layer, and on to the boat
   if (v.track.length > 1) {
     ctx.strokeStyle = 'rgba(255,255,255,0.55)';
     ctx.lineWidth = 1.2;
@@ -1018,7 +1178,6 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
   }
   // boat: the white hull points where the bow is; the bold yellow arrow shows where
   // the boat is actually moving over the ground (under way or drifting with tide and wind)
-  const sog = Math.hypot(v.boat.vx || 0, v.boat.vy || 0);
   if (sog >= 0.04) {
     const [px, py] = toPx(v.boat.x, v.boat.y);
     ctx.save();
@@ -1092,6 +1251,7 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
   ctx.fillRect(6, 6, spW + 14, big ? 30 : 25);
   ctx.fillStyle = '#ffffff';
   ctx.fillText(sp, 13, big ? 28 : 24);
+  if ((bathy || fullMap) && big) drawDepthLegend(ctx, W, H);
   const hintY = 6 + (big ? 30 : 25) + 4;
   if (hint && !big) {
     ctx.textAlign = 'left';
@@ -1108,8 +1268,9 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
     ctx.fillStyle = '#bff7ea';
     ctx.fillText(hint, 12, hintY + (big ? 16 : 12));
   }
+  chartStats.frontMs += (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tF;
+  return true;
 }
-
 
 /** Port briefing chart: whole area, candidates, peers' observations and own operation spots. */
 /**

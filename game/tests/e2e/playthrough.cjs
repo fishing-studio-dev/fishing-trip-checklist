@@ -140,9 +140,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   /** Click a world point on the enlarged chart (the player's route input). */
   async function clickChart(x, y) {
-    const p = await page.evaluate(([wx, wy]) => window.__ryoshi.chartPoint(wx, wy), [x, y]);
+    // the chart is centred on the boat: a point outside the picture is brought into view by sliding the view there (the drag's pan)
+    const inside = (q) => page.evaluate((a) => { const r = document.getElementById('chart').getBoundingClientRect(); return a.x >= r.left + 4 && a.x <= r.right - 4 && a.y >= r.top + 4 && a.y <= r.bottom - 4; }, q);
+    let p = await page.evaluate(([wx, wy]) => window.__ryoshi.chartPoint(wx, wy), [x, y]);
+    let panned = false;
+    if (!(await inside(p))) {
+      await page.evaluate(([wx, wy]) => { const a = window.__ryoshi.app; a.chartPan = { x: wx - a.voyage.boat.x, y: wy - a.voyage.boat.y }; }, [x, y]);
+      panned = true;
+      await sleep(350);
+      p = await page.evaluate(([wx, wy]) => window.__ryoshi.chartPoint(wx, wy), [x, y]);
+    }
     await page.mouse.click(p.x, p.y);
     await sleep(150);
+    if (panned) await page.evaluate(() => { window.__ryoshi.app.chartPan = null; });
   }
 
   try {
@@ -775,26 +785,26 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const sv = await pg.evaluate(() => ({ side: window.__ryoshi.app.voyage.obs.side.length, cells: Object.keys(window.__ryoshi.app.voyage.bathy.cells).length }));
     check('search tools: the side view draws port and starboard, and the depth map fills in while running', (await pg.isVisible('#sideview')) && sv.side > 50 && sv.cells > 100, JSON.stringify(sv));
     await shot('27-sideview');
-    // 海図は止まった絵の上を船が動く: the view stands still while the boat moves and jumps only when the boat comes near an edge
+    // 海図は船が常に真ん中（R9段3）: the boat stays in the middle of the chart while it moves; the map layer slides under it
     {
-      let last = await pg.evaluate(() => window.__ryoshi.chartView());
-      let jumps = 0;
-      let inside = true;
+      let worst = 0;
+      let moved = 0;
+      let lastTf = await pg.evaluate(() => (document.querySelector('#chartPanel .chart-map') || { style: {} }).style.transform);
       for (let i = 0; i < 14; i++) {
         await ff(20);
         await sleep(260);
-        const cur = await pg.evaluate(() => window.__ryoshi.chartView());
-        if (Math.abs(cur.cx - last.cx) + Math.abs(cur.cy - last.cy) > 1) jumps++;
-        last = cur;
         const bp = await pg.evaluate(() => {
           const b = window.__ryoshi.app.voyage.boat;
           const p = window.__ryoshi.chartPoint(b.x, b.y);
           const r = document.getElementById('chart').getBoundingClientRect();
-          return { x: p.x - r.left, y: p.y - r.top, w: r.width, h: r.height };
+          const tf = (document.querySelector('#chartPanel .chart-map') || { style: {} }).style.transform;
+          return { dx: p.x - r.left - r.width / 2, dy: p.y - r.top - r.height / 2, tf };
         });
-        if (bp.x < -2 || bp.x > bp.w + 2 || bp.y < -2 || bp.y > bp.h + 2) inside = false;
+        worst = Math.max(worst, Math.abs(bp.dx), Math.abs(bp.dy));
+        if (bp.tf !== lastTf) moved++;
+        lastTf = bp.tf;
       }
-      check('chart: the picture stands still while the boat moves (it jumps only when the boat nears an edge) and the boat stays on it', inside && jumps <= 7, `${jumps} jumps in 14 looks`);
+      check('chart: the boat stays in the middle of the chart (within 2 px) while it moves, and the map layer slides under it', worst <= 2 && moved >= 1, `worst ${worst.toFixed(1)} px, ${moved} slides`);
     }
     // marks: a touch on the side view or the sounder never makes a mark; a long press on the big chart asks, and 保存 makes it
     let tapped = 0;
@@ -829,9 +839,33 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const quick = sideMark;
     check('marks: 保存 makes the chart mark with its name and kind; it is for today unless 「ずっと」 is chosen', !!quick && quick.name === '右の根' && quick.cat === 'ne' && quick.keep === 'today' && (await pg.isHidden('#modal')), JSON.stringify(quick));
     const sideKey = `v:${sideMark.id}`;
+    // 拡大海図のドラッグ（R9段3）: a drag slides the view (no route point, no mark); 「船に戻る」 puts the boat back in the middle
+    {
+      await pg.evaluate(() => { window.__ryoshi.app.chartSpanIdx = 2; });
+      await sleep(300);
+      const routeN = await pg.evaluate(() => window.__ryoshi.app.voyage.plannedRoute.length);
+      const v0 = await pg.evaluate(() => window.__ryoshi.chartView());
+      const cbx = await pg.locator('#chart').boundingBox();
+      const sx = cbx.x + cbx.width * 0.5;
+      const sy = cbx.y + cbx.height * 0.5;
+      await pg.mouse.move(sx, sy);
+      await pg.mouse.down();
+      await pg.mouse.move(sx + 40, sy + 30, { steps: 4 });
+      await pg.mouse.move(sx + 120, sy + 90, { steps: 4 });
+      await pg.mouse.up();
+      await sleep(350);
+      const v1 = await pg.evaluate(() => ({ view: window.__ryoshi.chartView(), home: !document.getElementById('chartHome').hidden, route: window.__ryoshi.app.voyage.plannedRoute.length, modal: !document.getElementById('modal').hidden }));
+      const shifted = Math.hypot(v1.view.cx - v0.cx, v1.view.cy - v0.cy) * v0.scale;
+      check('chart: dragging the enlarged chart slides the view (about the dragged distance), adds no route point and shows 「船に戻る」', shifted > 100 && shifted < 190 && v1.home && v1.route === routeN && !v1.modal, `${shifted.toFixed(0)} px`);
+      await pg.click('#chartHome');
+      await pg.waitForFunction(() => { const b = window.__ryoshi.app.voyage.boat; const p = window.__ryoshi.chartPoint(b.x, b.y); const r = document.getElementById('chart').getBoundingClientRect(); return Math.abs(p.x - r.left - r.width / 2) <= 2 && Math.abs(p.y - r.top - r.height / 2) <= 2; }, null, { timeout: 4000 }).catch(() => {});
+      const bp2 = await pg.evaluate(() => { const b = window.__ryoshi.app.voyage.boat; const p = window.__ryoshi.chartPoint(b.x, b.y); const r = document.getElementById('chart').getBoundingClientRect(); return { dx: p.x - r.left - r.width / 2, dy: p.y - r.top - r.height / 2, home: !document.getElementById('chartHome').hidden }; });
+      check('chart: 「船に戻る」 brings the boat back to the middle and hides itself', Math.abs(bp2.dx) <= 2 && Math.abs(bp2.dy) <= 2 && !bp2.home, JSON.stringify(bp2));
+    }
     // 海図の表示（印の種類の出し入れ）と、重なった印のまとめ
     {
       await pg.click('[data-act=chartLayers]');
+      await sleep(300); // (the chart looks again at most ten times a second)
       const nBefore = (await pg.evaluate(() => window.__ryoshi.chartStats())).marks;
       await pg.uncheck('.chart-layer[data-layer=ne]');
       await sleep(400);

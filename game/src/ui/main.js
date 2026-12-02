@@ -21,7 +21,7 @@ import { fmtClock, fmtClockNight, compass8, areaNameAt, currentAt, makeDayCondit
 import { levelFromXp } from '../core/progress.js';
 import { calendarOf, dayTimes } from '../core/calendar.js';
 import { schoolCenter, tidePhase } from '../core/world.js';
-import { buildStaticMap, drawChart, drawBriefingChart, drawReviewChart, chartToWorld, worldToChart, chartViewOf, chartStats, chartFocus, chartClusterAt, chartClustersOf, bathyCanvas, CHART_SPANS, SMALL_SPANS } from './chart.js';
+import { buildStaticMap, drawChart, drawBriefingChart, drawReviewChart, chartToWorld, worldToChart, chartViewOf, chartStats, chartClusterAt, chartLayoutChanged, chartClustersOf, bathyCanvas, CHART_SPANS, SMALL_SPANS } from './chart.js';
 import { drawSideView } from './sideView.js';
 import { dayReview } from '../core/dayreview.js';
 import { saveMarkFromReview, markList, editSavedMark, removeSavedMark, removeSavedMarks, sortMarks, resolveDayMarks, savedToday, MARK_KINDS, MARK_LIMITS, MARK_CATS } from '../core/marks.js';
@@ -946,7 +946,7 @@ function onChartClick(ev) {
   // a tap on a numbered circle (marks that sit close together on a wide view) zooms in there
   const cl = chartClusterAt(c, ev.clientX - rect.left, ev.clientY - rect.top);
   if (cl) {
-    chartFocus(c, cl.x, cl.y);
+    app.chartPan = { x: cl.x - v.boat.x, y: cl.y - v.boat.y }; // the view is centred on the marks until 「船に戻る」
     app.chartSpanIdx = 3;
     toast(`印${cl.n}個のあたりへ寄りました（海図：幅${(CHART_SPANS[3] / 1000).toFixed(1)}km）`);
     chartAt = 0;
@@ -1167,6 +1167,10 @@ document.addEventListener('contextmenu', (e) => {
 document.addEventListener('pointercancel', releaseHold);
 
 $('chart').addEventListener('click', (ev) => {
+  if (panMoved) {
+    panMoved = false; // the drag that slid the view is not also a route point
+    return;
+  }
   if (lpFired) {
     lpFired = false; // the press that made the mark window is not also a route point
     return;
@@ -1216,9 +1220,29 @@ $('chart').addEventListener('pointerdown', (ev) => {
     chartMarkAt(x, y);
   }, 600);
 });
+// 拡大海図のドラッグ: a finger or the mouse moving 8 px or more slides the view (the 「船に戻る」 button brings the boat back to the middle)
+let panDrag = null;
+let panMoved = false;
+$('chart').addEventListener('pointerdown', (ev) => {
+  panMoved = false;
+  const v = app.voyage;
+  const view = app.chartBig && CHART_SPANS[app.chartSpanIdx] && v ? chartViewOf($('chart')) : null;
+  panDrag = view && ev.button <= 0 ? { x: ev.clientX, y: ev.clientY, pan: app.chartPan ? { ...app.chartPan } : { x: 0, y: 0 }, scale: view.scale, id: ev.pointerId } : null;
+});
 $('chart').addEventListener('pointermove', (ev) => {
   if (lpStart && Math.hypot(ev.clientX - lpStart.x, ev.clientY - lpStart.y) >= 8) lpClear();
+  if (!panDrag || ev.pointerId !== panDrag.id) return;
+  const dx = ev.clientX - panDrag.x;
+  const dy = ev.clientY - panDrag.y;
+  if (!panMoved && Math.hypot(dx, dy) < 8) return;
+  if (!panMoved) {
+    panMoved = true;
+    lpClear();
+  }
+  app.chartPan = { x: panDrag.pan.x - dx / panDrag.scale, y: panDrag.pan.y + dy / panDrag.scale };
+  chartAt = 0;
 });
+for (const evName of ['pointerup', 'pointercancel']) $('chart').addEventListener(evName, () => { panDrag = null; });
 for (const evName of ['pointerup', 'pointercancel', 'pointerleave']) $('chart').addEventListener(evName, lpClear);
 $('chart').addEventListener('contextmenu', (ev) => {
   ev.preventDefault();
@@ -1456,6 +1480,20 @@ document.addEventListener('click', (e) => {
       if (app.voyage) app.voyage.alarmOn = app.fishAlarm;
       if (app.screen === 'port') show('port');
       toast(`魚群アラーム：${app.fishAlarm ? '入' : '切'}`);
+      break;
+    case 'chartHome':
+      app.chartPan = null;
+      chartAt = 0;
+      break;
+    case 'chartAhead':
+      app.chartAhead = !app.chartAhead;
+      try {
+        window.localStorage.setItem('ryoshi-game:chartAhead', app.chartAhead ? '1' : '0');
+      } catch {
+        /* not kept */
+      }
+      if (app.screen === 'port') show('port');
+      toast(`海図を少し先まで見せる：${app.chartAhead ? '入' : '切'}`);
       break;
     case 'chartLayers':
       chartLayersModal();
@@ -2129,6 +2167,7 @@ function layoutHud() {
   const top = op.scrollTop;
   layoutHudNow();
   if (top) op.scrollTop = top;
+  chartLayoutChanged();
 }
 
 function layoutHudNow() {
@@ -2687,6 +2726,12 @@ function loadPerf() {
 }
 app.perf = loadPerf();
 try {
+  app.chartAhead = window.localStorage.getItem('ryoshi-game:chartAhead') === '1';
+} catch {
+  app.chartAhead = false;
+}
+app.chartPan = null;
+try {
   app.seasonTab = window.localStorage.getItem('ryoshi-game:seasonTab') || 'season';
 } catch {
   app.seasonTab = 'season';
@@ -2943,16 +2988,15 @@ function frame(now) {
       if ($('chartGo').hidden === canGo) $('chartGo').hidden = !canGo;
       if ($('chartClear').hidden === (v.plannedRoute.length > 0)) $('chartClear').hidden = !v.plannedRoute.length;
       $('chartAll').classList.toggle('on', app.chartSpanIdx === 0);
+      $('chartHome').hidden = !(app.chartPan && app.chartBig && app.chartSpanIdx !== 0);
       // on phones the status chips step aside: the time and depth go in the chart's title
       const ph = hudMode();
       const t = ph.land || ph.port ? `海図 ${fmtClock(v.world.time)}・水深${v.obs.cols.length ? v.obs.cols[v.obs.cols.length - 1].bottom.toFixed(0) : '--'}m・${areaNameAt(v.boat.x, v.boat.y)}` : '海図（GPSプロッター）';
       if ($('chartTitle').textContent !== t) $('chartTitle').textContent = t;
     }
-    if (now - chartAt >= (app.chartBig ? 50 : 200) && !heavyDrawn) {
-      chartAt = now;
-      heavyDrawn = true;
-    } else chartSkip = true;
-    if (!chartSkip) drawChart($('chart'), staticMap, v, { big: app.chartBig, span: CHART_SPANS[app.chartSpanIdx], dev: DEV, reports: reps, route, hint, lines: chartLines, bathy: bathyNow, saved: app.profile.marks, selected: app.markSel, fullMap: app.fullMap, smallSpan: SMALL_SPANS[app.smallSpanIdx], layers: app.chartLayers });
+    if (now - chartAt >= 100) chartAt = now; // (at most 10 looks a second; most of them paint nothing: the map layer only moves)
+    else chartSkip = true;
+    if (!chartSkip && drawChart($('chart'), staticMap, v, { big: app.chartBig, span: CHART_SPANS[app.chartSpanIdx], dev: DEV, reports: reps, route, hint, lines: chartLines, bathy: bathyNow, saved: app.profile.marks, selected: app.markSel, fullMap: app.fullMap, smallSpan: SMALL_SPANS[app.smallSpanIdx], layers: app.chartLayers, pan: app.chartPan, ahead: !!app.chartAhead })) heavyDrawn = true;
     if ((app.sonarOpen || hudMode().inst) && v.sonar && now - sonarAt > 200 && !heavyDrawn) {
       sonarAt = now;
       heavyDrawn = true;
