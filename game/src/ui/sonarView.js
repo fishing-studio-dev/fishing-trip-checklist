@@ -63,7 +63,7 @@ export function drawSonar(canvas, sonar, boat, marks = []) {
   const dpr = canvasDpr();
   const W = canvas.clientWidth || canvas.width;
   const H = canvas.clientHeight || canvas.height;
-  if (canvas.width !== Math.round(W * dpr)) {
+  if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
   }
@@ -135,7 +135,7 @@ export function drawSonar(canvas, sonar, boat, marks = []) {
   ctx.font = '10px sans-serif';
   ctx.textAlign = 'left';
   ctx.fillText(`${sonar.range}m`, cx + 3, cy - R + 11);
-  ctx.fillText(`1周${sonar.turnS || 15}秒（×1）`, 4, H - 4);
+  ctx.fillText(`1周${sonar.turnS || 12}秒（×1）`, 4, H - 4);
   ctx.textAlign = 'right';
   ctx.fillText('タップで印', W - 4, H - 4);
 }

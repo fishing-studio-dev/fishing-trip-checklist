@@ -11,11 +11,11 @@ export const SONAR_BEAMS = 72; // 5° each
 export const SONAR_BINS = 40;
 
 export function createSonar(spec) {
-  return { range: spec.ranges[1], ranges: spec.ranges.slice(), beam: 0, acc: 0, turnS: spec.turnS || 15, data: new Array(SONAR_BEAMS * SONAR_BINS).fill(0), gain: spec.gain, heading: 0 };
+  return { range: spec.ranges[1], ranges: spec.ranges.slice(), beam: 0, acc: 0, turnS: spec.turnS || 12, data: new Array(SONAR_BEAMS * SONAR_BINS).fill(0), gain: spec.gain, heading: 0 };
 }
 
 /** Seconds (on the screen, at ×1) for one turn of the beam. */
-export const sonarTurnSeconds = (sonar) => sonar.turnS || 15;
+export const sonarTurnSeconds = (sonar) => sonar.turnS || 12;
 
 /**
  * Let `dt` screen seconds go by: turn the beam on by as many bearings as that time holds (the simulation passes

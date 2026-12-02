@@ -1112,6 +1112,99 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
 
 
 /** Port briefing chart: whole area, candidates, peers' observations and own operation spots. */
+/**
+ * 今日の海の答え合わせの地図: the still map of the sea with the day's best spots (near: green, far: orange, numbered) and where
+ * the player fished (yellow dots). The view fits the near spots, the port and the player's spots; a far spot outside it is
+ * shown as an arrow on the edge with its number.
+ */
+export function drawReviewChart(canvas, staticMap, review, opSpots = []) {
+  if (!canvas || !isShown(canvas)) return;
+  const dpr = canvasDpr();
+  const cssW = canvas.clientWidth || canvas.width;
+  const cssH = canvas.clientHeight || canvas.height;
+  canvas.width = Math.round(cssW * dpr);
+  canvas.height = Math.round(cssH * dpr);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const W = cssW;
+  const H = cssH;
+  const spots = (review && review.spots) || [];
+  const pts = [PORT.dock, ...spots.filter((p) => p.zone === 'near'), ...opSpots];
+  let box = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
+  for (const p of pts) box = { x0: Math.min(box.x0, p.x), x1: Math.max(box.x1, p.x), y0: Math.min(box.y0, p.y), y1: Math.max(box.y1, p.y) };
+  const pad = 600;
+  box = { x0: box.x0 - pad, x1: box.x1 + pad, y0: box.y0 - pad, y1: box.y1 + pad };
+  // at least 4 km wide so a lone spot does not zoom in absurdly
+  const minW = 4000;
+  if (box.x1 - box.x0 < minW) {
+    const c = (box.x0 + box.x1) / 2;
+    box.x0 = c - minW / 2;
+    box.x1 = c + minW / 2;
+  }
+  const bw = box.x1 - box.x0;
+  const bh = box.y1 - box.y0;
+  const scale = Math.min(W / bw, H / bh);
+  const cx = (box.x0 + box.x1) / 2;
+  const cy = (box.y0 + box.y1) / 2;
+  const toPx = (x, y) => [W / 2 + (x - cx) * scale, H / 2 - (y - cy) * scale];
+  ctx.fillStyle = '#0a244e';
+  ctx.fillRect(0, 0, W, H);
+  const [sx, sy] = toPx(AREA.X0, AREA.H);
+  ctx.drawImage(staticMap, sx, sy, AREA.W * scale, AREA.H * scale);
+  ctx.font = '11px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  for (const l of CHART_LABELS) {
+    const [px, py] = toPx(l.x, l.y);
+    if (px > 0 && px < W && py > 0 && py < H) ctx.fillText(l.name, px, py - 12);
+  }
+  const [hx, hy] = toPx(PORT.dock.x, PORT.dock.y);
+  ctx.fillStyle = '#ffd25e';
+  ctx.fillRect(hx - 4, hy - 8, 8, 8);
+  ctx.fillStyle = '#ffe14d';
+  for (const o of opSpots) {
+    const [px, py] = toPx(o.x, o.y);
+    ctx.beginPath();
+    ctx.arc(px, py, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.textBaseline = 'middle';
+  spots.forEach((p, i) => {
+    const colour = p.zone === 'near' ? '#35c9a8' : '#ff8a5c';
+    let [px, py] = toPx(p.x, p.y);
+    const m = 12;
+    const inside = px >= m && px <= W - m && py >= m && py <= H - m;
+    if (inside) {
+      ctx.fillStyle = colour;
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(px, py, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // out of view: an arrow on the edge, towards the spot
+      const ang = Math.atan2(py - H / 2, px - W / 2);
+      px = Math.max(m, Math.min(W - m, px));
+      py = Math.max(m, Math.min(H - m, py));
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(ang);
+      ctx.fillStyle = colour;
+      ctx.beginPath();
+      ctx.moveTo(10, 0);
+      ctx.lineTo(-6, -7);
+      ctx.lineTo(-6, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.fillStyle = '#04202a';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillText(String(i + 1), inside ? px : px - Math.cos(0) * 0, py);
+  });
+}
+
 export function drawBriefingChart(canvas, staticMap, { candidates = [], reports = [], boatModel = null, bathy = null, marks = [], selected = null, fullMap = false }) {
   if (!isShown(canvas)) return; // not on screen (display:none): its size would read as 0
   const dpr = canvasDpr();

@@ -1,9 +1,9 @@
 // HTML for the menu screens. Pure functions of state -> markup.
-import { AREA, PORT, TRIAL, EQUIPMENT, BOATS, ECONOMY, METHODS, SPECIES, PEERS, CREW, GUIDES, DIFFICULTY, SEASONALITY, ECHO, ORDERS, skillForLevel, trollSkillForLevel, longlineSkillForLevel, fits, LONGLINE_LINES } from '../core/data.js';
+import { TRIAL, EQUIPMENT, BOATS, ECONOMY, METHODS, SPECIES, PEERS, CREW, GUIDES, DIFFICULTY, SEASONALITY, ECHO, ORDERS, skillForLevel, trollSkillForLevel, longlineSkillForLevel, fits, LONGLINE_LINES } from '../core/data.js';
 import { xpProgress, cycleEstimate, trollCycleEstimate, levelFromXp } from '../core/progress.js';
 import { purchasePreview, boatOffers, planBoatPurchase } from '../core/economy.js';
 import { itemPrice, boatPrice, tradeInOf, extraLinePrice, sellPrice, marketBoard, difficultyOf } from '../core/market.js';
-import { forecastText, fmtClock, fmtClockNight, tideCurve } from '../core/sea.js';
+import { forecastText, fmtClock, fmtClockNight, tideCurve, tideOfDay } from '../core/sea.js';
 import { calendarOf, dayTimes } from '../core/calendar.js';
 import { ordersOffered, activeOrders } from '../core/orders.js';
 import { yearSummary } from '../core/review.js';
@@ -279,19 +279,41 @@ function boatCard(profile) {
     ${goal}${boatGoal}<div class="actions"><button type="button" class="btn" data-act="equip">装備</button><button type="button" class="btn" data-act="market">船の買い替え</button></div></div>`;
 }
 
-/** The season at a glance (public knowledge: the calendar, the water, what is in season). */
+/** 潮回りの帯: the next `n` days' tide names (大潮・中潮・小潮・長潮・若潮), today highlighted. */
+export function tideCalendarHtml(day, n = 15) {
+  const cells = [];
+  for (let i = 0; i < n; i++) {
+    const d = day + i;
+    const [name, amp] = tideOfDay(d);
+    const cal = calendarOf(d);
+    cells.push(`<li class="tide-day${i === 0 ? ' today' : ''} tide-${amp >= 1 ? 'big' : amp >= 0.6 ? 'mid' : 'low'}"><span class="d">${esc(cal.dateLabel)}</span><b>${esc(name)}</b>${i === 0 ? '<span class="tag">今日</span>' : ''}</li>`);
+  }
+  return `<ul class="tide-cal">${cells.join('')}</ul><p class="note">潮回りは月の満ち欠けで15日周期。大潮は潮がよく動き、小潮・長潮・若潮は動きが小さい日です（潮汐表の時刻と潮回りは正確）。</p>`;
+}
+
+/** The season at a glance (public knowledge: the calendar, the water, what is in season), with tabs: 季節・潮回り・タイドグラフ. */
 function seasonCard(app, today) {
   const a = almanacOf(app.profile.worldSeed, today);
   const fc = app.forecast;
+  const tab = ['season', 'tides', 'graph'].includes(app.seasonTab) ? app.seasonTab : 'season';
   const fresh = a.calendar.firstOfSeason ? `<p class="season-new">${esc(a.calendar.seasonName)}になりました。${esc(a.turnNote)}</p>` : '';
-  return `<div class="card season season-${a.calendar.season}"><h2>${esc(a.calendar.seasonName)}　<small>${esc(a.calendar.dateLabel)}・${a.calendar.year}年目 ${esc(a.calendar.seasonName)}の${a.calendar.dayOfSeason}日目（全15日）</small></h2>
-    ${fresh}
+  const tabBtn = (id, label) => `<button type="button" class="tab${tab === id ? ' on' : ''}" role="tab" aria-selected="${tab === id}" data-act="seasonTab" data-v="${id}">${label}</button>`;
+  let body;
+  if (tab === 'tides') body = tideCalendarHtml(today, 15);
+  else if (tab === 'graph') {
+    body = fc && fc.sun ? `${tideGraphSvg(fc, app.nightTrip ? fc.sun.night.depart : fc.sun.depart, app.nightTrip ? fc.sun.night.end : fc.sun.end)}<p class="note">今日の出港から帰港までの潮の高さ（線）と流れの強さ（棒）。</p>` : '<p class="note">予報がありません。</p>';
+  } else {
+    body = `${fresh}
     <dl class="kv"><dt>水温</dt><dd>${fc ? `${fc.waterTemp.toFixed(1)}℃前後（${esc(fc.season ? fc.season.label : '')}）` : '—'}</dd>
     <dt>日の出・日の入り</dt><dd>${fmtClock(a.sun.sunrise)}・${fmtClock(a.sun.sunset)}</dd>
     <dt>旬の魚</dt><dd>${a.inSeason.length ? a.inSeason.map((f) => esc(f.name)).join('・') : '—'}</dd>
     ${a.arriving.length ? `<dt>これから増える</dt><dd>${a.arriving.map((f) => esc(f.name)).join('・')}</dd>` : ''}
     ${a.leaving.length ? `<dt>そろそろ終わり</dt><dd>${a.leaving.map((f) => esc(f.name)).join('・')}</dd>` : ''}</dl>
-    <p class="note">旬は一般的な目安です。その年の水温や日によって外れることがあります。</p></div>`;
+    <p class="note">旬は一般的な目安です。その年の水温や日によって外れることがあります。</p>`;
+  }
+  return `<div class="card season season-${a.calendar.season}" id="seasonCard"><h2>${esc(a.calendar.seasonName)}　<small>${esc(a.calendar.dateLabel)}・${a.calendar.year}年目 ${esc(a.calendar.seasonName)}の${a.calendar.dayOfSeason}日目（全15日）</small></h2>
+    <div class="tabs" role="tablist">${tabBtn('season', '季節')}${tabBtn('tides', '潮回り')}${tabBtn('graph', 'タイドグラフ')}</div>
+    ${body}</div>`;
 }
 
 /** 相場と注文（R19・R02）: yesterday's prices on the board, today's orders, the ones taken. */
@@ -397,7 +419,7 @@ export function portScreen(app) {
   </div>
   <div class="grid">
     ${peersCard(p, today)}
-    <div class="card"><h2>今日の海況（予報）</h2>${app.forecast.sun ? tideGraphSvg(app.forecast, app.nightTrip ? app.forecast.sun.night.depart : app.forecast.sun.depart, app.nightTrip ? app.forecast.sun.night.end : app.forecast.sun.end) : ''}<ul>${forecastText(app.forecast).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+    <div class="card"><h2>今日の海況（予報）</h2><ul>${forecastText(app.forecast).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
       <p class="note">予報には誤差があります（潮汐表の時刻と潮回りは正確）。海の上の実際の風・流れは、出港してから船の流れ方で確かめてください。船は潮と風で流されるので、一本釣りは群れの潮上から流します。</p></div>
     ${marketCard(app, today)}
     ${skillCard(p)}
@@ -809,13 +831,7 @@ export function dayReviewCard(app) {
   const r = app.dayReview;
   if (!r || !r.spots.length) return '';
   const saved = app.reviewSaved || [];
-  const W = 240;
-  const sx = (x) => ((x - AREA.X0) / AREA.W) * W;
-  const sy = (y) => ((AREA.H - y) / AREA.H) * (W * (AREA.H / AREA.W));
-  const H = W * (AREA.H / AREA.W);
-  const mine = (app.receiptLogs || []).map((l) => `<circle cx="${sx(l.start.x).toFixed(1)}" cy="${sy(l.start.y).toFixed(1)}" r="2.6" fill="#ffe14d"/>`).join('');
-  const dots = r.spots.map((p, i) => `<circle cx="${sx(p.x).toFixed(1)}" cy="${sy(p.y).toFixed(1)}" r="5" fill="${p.zone === 'near' ? '#35c9a8' : '#ff8a5c'}" stroke="#fff" stroke-width="1"/><text x="${sx(p.x).toFixed(1)}" y="${(sy(p.y) + 3).toFixed(1)}" font-size="8" text-anchor="middle" fill="#04202a">${i + 1}</text>`).join('');
-  const map = `<svg class="review-map" viewBox="0 0 ${W} ${H.toFixed(0)}" role="img" aria-label="今日よく食った場所の地図"><rect width="${W}" height="${H.toFixed(0)}" fill="#0d2238"/><circle cx="${sx(PORT.dock.x).toFixed(1)}" cy="${sy(PORT.dock.y).toFixed(1)}" r="3" fill="#fff"/>${mine}${dots}</svg>`;
+  const map = '<canvas id="reviewChart" class="review-map" role="img" aria-label="今日よく食った場所の地図（緑：近海、橙：遠い海、黄色の点：自分の操業場所）"></canvas>';
   const row = (p, i) => {
     const t = (x) => fmtClock(x);
     const near = p.nearestM == null ? '' : p.nearestM < 1500 ? `<span class="tag good">この近くで操業しました（${p.nearestM}m）</span>` : `<span class="note">自分の操業場所から ${p.nearestM >= 1000 ? `${(p.nearestM / 1000).toFixed(1)}km` : `${p.nearestM}m`}</span>`;

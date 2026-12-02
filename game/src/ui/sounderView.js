@@ -45,7 +45,7 @@ export function createSounderView(canvas) {
     const dpr = canvasDpr();
     const cssW = canvas.clientWidth || canvas.width;
     const cssH = canvas.clientHeight || canvas.height;
-    if (canvas.width !== Math.round(cssW * dpr)) {
+    if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
       canvas.width = Math.round(cssW * dpr);
       canvas.height = Math.round(cssH * dpr);
     }

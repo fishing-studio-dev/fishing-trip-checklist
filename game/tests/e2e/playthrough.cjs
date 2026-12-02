@@ -170,6 +170,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     check('peers\' talk shows observation time and the time it was heard', /昨日\d\d:\d\dの水揚げ/.test(portText) && /今朝03:30に港で聞いた/.test(portText));
     check('M4: the forecast tells the season (water temperature trend)', /季節：春 1日目（4月1日ごろ）・水温の/.test(portText));
     check('R2: the season card shows the date, the sun and the fish in season', /春になりました/.test(portText) && /日の出・日の入り/.test(portText) && /旬の魚/.test(portText) && /朝05:00 出港/.test(portText));
+    // 段1: the season card has three tabs (季節・潮回り・タイドグラフ); the choice is kept
+    await page.click('#seasonCard [data-v=tides]');
+    const tideTab = await page.textContent('#seasonCard');
+    check('R9段1: 潮回りのタブに15日分の潮回りが出る（今日を強調）', (await page.locator('#seasonCard .tide-day').count()) === 15 && (await page.locator('#seasonCard .tide-day.today').count()) === 1 && /大潮|中潮|小潮|長潮|若潮/.test(tideTab), tideTab.slice(0, 80));
+    await page.click('#seasonCard [data-v=graph]');
+    check('R9段1: タイドグラフのタブにグラフが出る', (await page.locator('#seasonCard svg').count()) >= 1);
+    const keptTab = await page.evaluate(() => window.localStorage.getItem('ryoshi-game:seasonTab'));
+    check('R9段1: 選んだタブが覚えられる', keptTab === 'graph', keptTab);
+    await page.click('#seasonCard [data-v=season]');
     await shot('02-port-briefing');
 
     // ---------------------------------------------------------------- day 1: plan A, handline at 北の瀬
@@ -196,6 +205,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     s = await returnAndLand('day1');
     const receiptText = await page.textContent('#screen');
     check('landing settled and saved; receipt shows the plan vs result', s.saveStatus.ok && /今日の狙いと結果/.test(receiptText) && /北の瀬/.test(receiptText), `funds ${s.funds}`);
+    const rc = await page.evaluate(() => {
+      const c = document.getElementById('reviewChart');
+      if (!c) return null;
+      const g = c.getContext('2d');
+      const px = g.getImageData(Math.floor(c.width / 2), Math.floor(c.height / 2), 1, 1).data;
+      return { w: c.clientWidth, h: c.clientHeight, px: [px[0], px[1], px[2]], a: px[3] };
+    });
+    check('R9段1: 答え合わせに地図（canvas）が出て、高さ400以下・中央が描かれている', rc && rc.h <= 400 && rc.w > 100 && rc.a > 0 && rc.px[0] + rc.px[1] + rc.px[2] > 0, JSON.stringify(rc));
     await shot('04-day1-receipt');
     await page.click('[data-act=toPort]');
     await page.waitForSelector('#portChart');

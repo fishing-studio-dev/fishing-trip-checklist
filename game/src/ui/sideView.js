@@ -31,7 +31,7 @@ export function drawSideView(canvas, side, range = 60) {
   const dpr = canvasDpr();
   const W = canvas.clientWidth || canvas.width;
   const H = canvas.clientHeight || canvas.height;
-  if (canvas.width !== Math.round(W * dpr)) {
+  if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
   }

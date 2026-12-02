@@ -310,6 +310,7 @@ export function stepOperation(op, ctx, dt) {
           if (method.sabiki && line.stage === 'bait') {
             line.phase = 'sabiki';
             line.sabikiT = 0;
+            line.sabikiRetuneT = 0;
             break;
           }
           if (method.sabiki) line.baitT = 0;
@@ -334,6 +335,21 @@ export function stepOperation(op, ctx, dt) {
         if (!poses) poses = posesAt(world, world.time, { x: boat.x, y: boat.y, r: 120 });
         const d = densityAt(world, boat.x, boat.y, line.depth, poses, sb.species);
         line.sabikiT += dt;
+        // look at the sounder again every retuneS: bait that shows up in another layer later is followed (unless the fisher fixed the tana)
+        line.sabikiRetuneT = (line.sabikiRetuneT || 0) + dt;
+        if (line.sabikiRetuneT >= sb.retuneS && line.hooks[0].acc < 1) {
+          line.sabikiRetuneT = 0;
+          if (!tanaPrefOf(ctx, method)) {
+            const rr = methodTana(ctx, method, line.maxDepth, bottom);
+            if (rr.tana != null && Math.abs(rr.tana - line.depth) >= 2) {
+              setTana(op, line, rr);
+              line.target = Math.min(rr.tana, bottom - 0.5, line.maxDepth);
+              line.returnPhase = 'sabiki';
+              line.phase = 'adjust';
+              break;
+            }
+          }
+        }
         if (d.total > 0 && d.best != null) {
           const tp = tidePhase(world.cond, t, boat.x, boat.y);
           const stream = 1 + Math.min(1, tp.speed / sb.fastStream);
@@ -378,8 +394,10 @@ export function stepOperation(op, ctx, dt) {
         if ((dir >= 0 && line.depth >= line.target) || (dir < 0 && line.depth <= line.target)) {
           line.depth = line.target;
           line.tana = line.target;
-          line.phase = 'fish';
+          line.phase = line.returnPhase || 'fish';
+          line.returnPhase = null;
           line.sinceRetune = 0;
+          if (line.phase === 'sabiki') line.sabikiRetuneT = 0;
         }
         break;
       }

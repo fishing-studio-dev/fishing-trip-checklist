@@ -21,7 +21,7 @@ import { fmtClock, fmtClockNight, compass8, areaNameAt, currentAt, makeDayCondit
 import { levelFromXp } from '../core/progress.js';
 import { calendarOf, dayTimes } from '../core/calendar.js';
 import { schoolCenter, tidePhase } from '../core/world.js';
-import { buildStaticMap, drawChart, drawBriefingChart, chartToWorld, worldToChart, chartViewOf, chartStats, chartFocus, chartClusterAt, chartClustersOf, bathyCanvas, CHART_SPANS, SMALL_SPANS } from './chart.js';
+import { buildStaticMap, drawChart, drawBriefingChart, drawReviewChart, chartToWorld, worldToChart, chartViewOf, chartStats, chartFocus, chartClusterAt, chartClustersOf, bathyCanvas, CHART_SPANS, SMALL_SPANS } from './chart.js';
 import { drawSideView } from './sideView.js';
 import { dayReview } from '../core/dayreview.js';
 import { saveMarkFromReview, markList, editSavedMark, removeSavedMark, removeSavedMarks, sortMarks, resolveDayMarks, savedToday, MARK_KINDS, MARK_LIMITS, MARK_CATS } from '../core/marks.js';
@@ -146,6 +146,13 @@ async function initScene() {
 
 // ---------------------------------------------------------------- screens
 let shownScreen = null; // the screen last drawn (to keep its scroll position when it is drawn again)
+/** 答え合わせの地図: drawn after the receipt is on screen (a canvas has no size before that). */
+function paintReviewChart() {
+  const c = $('reviewChart');
+  if (!c || !app.dayReview) return;
+  drawReviewChart(c, staticMap, app.dayReview, (app.receiptLogs || []).map((l) => ({ x: l.start.x, y: l.start.y })));
+}
+
 function show(screen) {
   app.screen = screen;
   const el = $('screen');
@@ -205,6 +212,7 @@ function show(screen) {
     const c = $('portChart');
     if (c) drawBriefingChart(c, staticMap, { candidates: app.candidates, reports: chartReports(app.profile.knowledge.reports, app.profile.day + 1), boatModel: app.profile.boat.model, bathy: bathyCanvas(ownCells(), null, { all: true }), marks: app.profile.marks, selected: app.markSel, fullMap: app.fullMap });
   }
+  if (screen === 'receipt') paintReviewChart();
   if (screen === 'equip') drawSounderDemos(el);
   // 1年の振り返り: on the first morning of a new year, once
   if (screen === 'port' && app.profile && !app.profile.activeVoyage) {
@@ -1282,12 +1290,18 @@ document.addEventListener('change', (e) => {
 });
 
 document.addEventListener('click', (e) => {
+  // the 「その他」 menu folds away when anything outside it is pressed
+  if (app.moreOpen && !e.target.closest('#sysGroup, #btnMore')) {
+    app.moreOpen = false;
+    const hudEl = $('hud');
+    if (hudEl) hudEl.classList.remove('more-open');
+  }
   const b = e.target.closest('[data-act]');
   if (!b || b.disabled) return;
   const act = b.dataset.act;
   // 横持ちの「その他」: a button that changes the view or opens something folds it away
   // (it would cover the deck bar); the ones pressed again and again (speed, sound) keep it open
-  if (app.moreOpen && b.closest('#sysGroup') && act !== 'speed' && act !== 'sound') {
+  if (app.moreOpen && b.closest('#sysGroup') && act !== 'more') {
     app.moreOpen = false;
     $('hud').classList.remove('more-open'); // at once, not on the next frame
   }
@@ -1507,6 +1521,15 @@ document.addEventListener('click', (e) => {
     case 'fullscreen':
       toggleFullscreen();
       break;
+    case 'seasonTab':
+      app.seasonTab = b.dataset.v;
+      try {
+        window.localStorage.setItem('ryoshi-game:seasonTab', app.seasonTab);
+      } catch {
+        /* storage may be blocked */
+      }
+      if (app.screen === 'port') show('port');
+      break;
     case 'fullMap':
       toggleFullMap();
       if (app.screen === 'port' || app.screen === 'title') show(app.screen);
@@ -1612,7 +1635,10 @@ document.addEventListener('click', (e) => {
       commit(r.profile, '振り返りの場所を印に残した');
       app.reviewSaved = [...(app.reviewSaved || []), i];
       const el = $('dayReview');
-      if (el) el.outerHTML = S.dayReviewCard(app);
+      if (el) {
+        el.outerHTML = S.dayReviewCard(app);
+        paintReviewChart();
+      }
       toast(`「${sp.place}」を印に残しました`);
       break;
     }
@@ -2660,6 +2686,11 @@ function loadPerf() {
   }
 }
 app.perf = loadPerf();
+try {
+  app.seasonTab = window.localStorage.getItem('ryoshi-game:seasonTab') || 'season';
+} catch {
+  app.seasonTab = 'season';
+}
 // 魚群アラーム: on or off (kept in this browser)
 const ALARM_KEY = 'ryoshi-game:fishAlarm';
 try {

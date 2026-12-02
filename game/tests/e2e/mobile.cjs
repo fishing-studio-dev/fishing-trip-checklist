@@ -205,6 +205,28 @@ async function layout(page) {
         window.requestAnimationFrame(f);
       }));
       check(`${name}: the sounder, chart and sonar panels stay put (no blinking) while fishing`, blink.sounderPanel === 1 && blink.chartPanel === 1 && blink.sonarPanel === 1, JSON.stringify(blink));
+      // R9段1: the instrument canvases are drawn at their on-screen size (a height that changed by itself was left stretched)
+      const cvs = await page.evaluate(() => ['sounder', 'sonar', 'sideview', 'chart'].map((id) => {
+        const c = document.getElementById(id);
+        if (!c || c.offsetParent === null) return null;
+        const d = window.devicePixelRatio || 1;
+        // the drawing scale can be below the device ratio (表示の軽さ), so compare the two axes with each other: no stretch
+        return { id, dw: Math.round((c.width / c.clientWidth - c.height / c.clientHeight) * 100) / 100, dh: 0, r: Math.round((c.width / c.clientWidth) * 100) / 100, d };
+      }).filter(Boolean));
+      check(`${name}: 魚探・ソナー・海図の canvas の画素が表示の大きさに合っている`, cvs.length >= 2 && cvs.every((c) => Math.abs(c.dw) <= 0.06 && c.r > 0.3), JSON.stringify(cvs));
+      if (await page.isVisible('#btnMore')) {
+        // R9段1: 「その他」の項目を押したらメニューが閉じる
+        await page.tap('#btnMore');
+        await page.tap('[data-act=speed]');
+        await sleep(200);
+        const stillOpen = await page.evaluate(() => document.getElementById('hud').classList.contains('more-open'));
+        check(`${name}: 「その他」の項目（早送り）を押すとメニューが閉じる`, !stillOpen);
+        await page.tap('#btnMore');
+        await page.tap('#chart');
+        await sleep(150);
+        const open2 = await page.evaluate(() => document.getElementById('hud').classList.contains('more-open'));
+        check(`${name}: 「その他」の外を押すとメニューが閉じる`, !open2);
+      }
       await page.screenshot({ path: path.join(outDir, `${slug}-3-operating.png`) });
       await page.tap('#btnPort');
       await page.tap('[data-act=returnRun]'); // 帰港のしかた: 走って帰る
