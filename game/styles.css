@@ -700,8 +700,10 @@ table.market td.down { color: #7fd3ff; }
 .today-strip .ts b { font-size: 14px; }
 .today-strip .ts small { margin-left: 6px; }
 .today-strip .tide-mini { display: block; }
-@media (max-width: 700px) { .today-strip .ts-more { display: none; } .today-strip .tide-mini { width: 96px; height: 24px; } .today-strip { gap: 6px 10px; font-size: 12px; } }
+@media (max-width: 900px) { .today-strip .ts-more { display: none; } .today-strip .tide-mini { width: 96px; height: 24px; } .today-strip { gap: 6px 10px; font-size: 12px; } }
 .port-page[data-page=today] .brief { margin-bottom: 4px; }
 .port-page[data-page=today] .lead { display: none; }
 .port-head { margin-bottom: 4px; }
 .brief-chart canvas { max-width: min(380px, 36vh); }
+/* 港のタブは、ページをスクロールしても上に残る（スマホで1画面に収まらないページでも、ページの切り替えにすぐ戻れる） */
+.port-head { position: sticky; top: -24px; z-index: 5; margin: -24px -16px 6px; padding: 24px 16px 6px; background: linear-gradient(180deg, rgba(6,20,33,.96) 80%, rgba(6,20,33,0)); }
