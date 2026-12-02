@@ -10,7 +10,7 @@
 //
 // Usage (run inside game/):
 //   node tools/driftbot.mjs run  [--seeds 77,5] [--days 61-120] [--hours 8,11,14] [--min 30] [--D 40,80,120,auto]
-//                                [--boat skiff_1] [--methods handline,negyo] [--shard 0/1] [--out file.jsonl]
+//                                [--boat skiff_1] [--methods handline,negyo] [--shard 0/1] [--out file.jsonl] [--pairs 77:105,5:61-120]
 //   node tools/driftbot.mjs report file.jsonl [more.jsonl ...]      (tables in Japanese, markdown)
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 
@@ -194,7 +194,9 @@ function run(o) {
   const outFile = o.out || 'driftbot.jsonl';
   let job = 0;
   const tStart = Date.now();
-  for (const seed of seeds) for (const day of days) {
+  // --pairs 77:105,5:61-70 runs just those (seed, day) pairs (to finish an interrupted run)
+  const pairs = o.pairs ? o.pairs.split(',').flatMap((x) => { const [sd, ds] = x.split(':'); return range(ds).map((d) => [Number(sd), d]); }) : seeds.flatMap((sd) => days.map((d) => [sd, d]));
+  for (const [seed, day] of pairs) {
     if (job++ % sn !== si) continue;
     const probe = newVoyage(seed, day, boat, level, { x: 1500, y: 600 }, 8);
     if (probe.world.cond.weather && probe.world.cond.weather.storm) {
