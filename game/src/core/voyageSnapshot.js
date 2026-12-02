@@ -5,6 +5,7 @@
 // Sounder history keeps only its newest columns (what the screen and the
 // automatic tana reading need); everything else is kept whole.
 import { hashString } from './rng.js';
+import { unpackText } from './pack.js';
 import { mergeBathy, cellsFromBathy } from './bathy.js';
 
 export const SNAPSHOT_VERSION = 1;
@@ -47,7 +48,7 @@ export function snapshotVoyage(v, savedAt = new Date().toISOString()) {
 export function restoreVoyage(raw, activeVoyage) {
   let snap;
   try {
-    snap = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    snap = typeof raw === 'string' ? JSON.parse(unpackText(raw)) : raw;
   } catch {
     return { ok: false, reason: '海上の保存データを読めません' };
   }

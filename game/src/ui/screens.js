@@ -518,7 +518,13 @@ export function receiptScreen(app) {
       <p>${hit.length ? `狙いどおりの場所・漁法で${hit.length}回操業し、${n}${unitOf(hit[0].methodId)}。` : '狙いの場所・漁法では操業しませんでした。'}${logs.length > hit.length ? ` ほかに${logs.length - hit.length}回の操業。` : ''}</p>
       <p class="note">この狙いと根拠は操業日誌にも残っています。</p></div>`;
   }
+  // 今日の結果の札: the day in one line, first on the screen (what it brought, what it cost, the best fish)
+  const nFish = (r.lines || []).reduce((a, l) => a + (l.count || 0), 0);
+  const kgAll = (r.lines || []).reduce((a, l) => a + (l.kg || 0), 0);
+  const best = (app.summary && app.summary.best) ? Object.entries(app.summary.best).sort((a, b) => b[1].w - a[1].w)[0] : null;
+  const verdict = `<div class="card full result-card"><div class="result-line"><span class="rk">今日の結果</span><b class="rv ${r.net >= 0 ? 'good' : 'bad'}">${r.net >= 0 ? '+' : '−'}${money(Math.abs(r.net))}</b><span class="rs">売上 ${money(r.sales)}・${nFish}尾 ${kgAll.toFixed(1)}kg・資金 ${money(r.fundsAfter)}</span>${best && SPECIES[best[0]] ? `<span class="rs hit">最大 ${esc(SPECIES[best[0]].name)} ${best[1].w.toFixed(2)}kg</span>` : ''}</div></div>`;
   return `<div class="sheet"><h1>帰港・水揚げ <span class="tag">${r.day}日目</span></h1>
+  <div class="grid">${verdict}</div>
   <p class="lead">魚倉の魚を一括で水揚げし、出漁経費を精算しました（自動）。${r.heardCount ? `海上で無線で聞いた話${r.heardCount}件も記録しました。` : ''}</p>
   <div class="grid">
     ${planHtml}

@@ -18,6 +18,7 @@ import { reportLine, peerName } from '../core/reports.js';
 import { trollLineLabel } from '../core/troll.js';
 import { linePhaseLabel, recentPace } from '../core/fishing.js';
 import { boatModel } from '../core/voyage.js';
+import { packText } from '../core/pack.js';
 import { presetFor, loadLayout, saveLayout, defaultLayout, fillLayout, boxesOf, overlapsOf, packLayout, MIN_SIZE, resetLayouts } from './layout.js';
 import { predictDrift, driftStartFor, driftVelocity, driftOffTide } from '../core/boat.js';
 import { DRIFT_AID } from '../core/data.js';
@@ -358,7 +359,12 @@ function saveVoyageNow() {
   const v = app.voyage;
   if (!v || v.phase !== 'sea' || storageUnavailable) return;
   try {
-    store.setItem(KEYS.voyage, snapshotVoyageRaw(v));
+    const raw = snapshotVoyageRaw(v);
+    try {
+      store.setItem(KEYS.voyage, raw);
+    } catch {
+      store.setItem(KEYS.voyage, packText(raw)); // (no room: the same snapshot, packed)
+    }
     lastVoyageSave = performance.now();
   } catch {
     /* storage full or blocked: the voyage simply is not resumable */
@@ -1051,6 +1057,7 @@ function toggle(name) {
 // ---------------------------------------------------------------- input
 const held = { left: false, right: false, wf: false, wb: false, wl: false, wr: false };
 let lastRudderInput = 0;
+let lastRudderTry = 0;
 document.addEventListener('keydown', (e) => {
   if (e.target && (e.target.id === 'markName' || e.target.id === 'markMemo') && e.key === 'Enter') {
     const save = document.querySelector('[data-act=markSave]');
@@ -1215,6 +1222,15 @@ document.addEventListener('contextmenu', (e) => {
   if (e.target.closest && e.target.closest('.ctl, #view3d, #chart')) e.preventDefault();
 });
 document.addEventListener('pointercancel', releaseHold);
+// a press that ends away from its button (the finger slid off, the event went to something else) must not leave the rudder held
+for (const evName of ['pointerup', 'pointercancel']) {
+  window.addEventListener(evName, () => {
+    for (const k of ['left', 'right', 'wf', 'wb', 'wl', 'wr']) held[k] = false;
+  }, true);
+}
+document.addEventListener('visibilitychange', () => {
+  for (const k of Object.keys(held)) held[k] = false;
+});
 
 $('chart').addEventListener('click', (ev) => {
   if (panMoved) {
@@ -2312,6 +2328,7 @@ function layoutHudNow() {
   hud.classList.toggle('more-open', (land || port) && !!app.moreOpen);
   $('btnSeaView').textContent = app.seaView ? '計器' : '海を見る';
   hud.classList.toggle('chart-mode', !!app.chartBig);
+  if (!app.chartBig) hud.classList.remove('chart-split');
   $('chartSmallIn').hidden = $('chartSmallOut').hidden = !!app.chartBig;
   document.body.classList.toggle('chart-open', !!app.chartBig && app.screen === 'sea');
   $('chartPanel').hidden = tuck || (sonarUp && (land || port) && !app.chartBig && !inst);
@@ -2349,6 +2366,67 @@ function layoutHudNow() {
     cp.style.bottom = `${aboveControls}px`;
     cp.style.left = phone ? '4px' : '8px';
     cp.style.right = `${right}px`;
+    // phones: the sounder (and the sonar) stay on screen beside / under the enlarged chart (R9 5c)
+    if (phone) {
+      const gap = 4;
+      const availW = appR.width - 4 - right;
+      const availH = appR.height - 4 - aboveControls;
+      const sd = $('sounderPanel');
+      const sn = $('sonarPanel');
+      const showSd = !sd.hidden;
+      const showSn = !sn.hidden;
+      const head = (el) => (el.querySelector('.panel-head') ? el.querySelector('.panel-head').getBoundingClientRect().height : 22);
+      const put = (el, l, t, w, h) => {
+        el.style.left = `${l}px`;
+        el.style.top = `${t}px`;
+        el.style.width = `${w}px`;
+        el.style.height = `${h}px`;
+        el.style.right = el.style.bottom = 'auto';
+      };
+      let chartBox;
+      let sdBox = null;
+      let snBox = null;
+      if (land) {
+        const others = (showSd ? 1 : 0) + (showSn ? 1 : 0);
+        const chartW = others ? Math.round(availW * 0.56) : availW;
+        chartBox = [4, 4, chartW, availH];
+        const restW = availW - chartW - gap;
+        if (showSd && showSn) {
+          const sdW = Math.round(restW * 0.58);
+          sdBox = [4 + chartW + gap, 4, sdW, availH];
+          snBox = [4 + chartW + gap + sdW + gap, 4, restW - sdW - gap, availH];
+        } else if (showSd) sdBox = [4 + chartW + gap, 4, restW, availH];
+        else if (showSn) snBox = [4 + chartW + gap, 4, restW, availH];
+      } else {
+        const others = showSd || showSn;
+        const chartH = others ? Math.round(availH * 0.6) : availH;
+        chartBox = [4, 4, availW, chartH];
+        const rowTop = 4 + chartH + gap;
+        const rowH = availH - chartH - gap;
+        if (showSd && showSn) {
+          const half = Math.round((availW - gap) / 2);
+          sdBox = [4, rowTop, half, rowH];
+          snBox = [4 + half + gap, rowTop, availW - half - gap, rowH];
+        } else if (showSd) sdBox = [4, rowTop, availW, rowH];
+        else if (showSn) snBox = [4, rowTop, availW, rowH];
+      }
+      put(cp, ...chartBox);
+      hud.classList.toggle('chart-split', !!(sdBox || snBox));
+      if (sdBox) {
+        put(sd, ...sdBox);
+        const h = Math.max(40, sdBox[3] - head(sd) - 12);
+        for (const c of [$('sounder'), $('sideview')]) {
+          c.style.width = `${sdBox[2] - 12}px`;
+          c.style.height = `${h}px`;
+        }
+      }
+      if (snBox) {
+        put(sn, ...snBox);
+        const side = Math.max(40, Math.min(snBox[2] - 12, snBox[3] - head(sn) - 12));
+        $('sonar').style.width = `${side}px`;
+        $('sonar').style.height = `${side}px`;
+      }
+    }
     // PC: the sonar gets its own column between the chart and the sounder column (the chart gives the room up)
     const sp = $('sonarPanel');
     if (!phone && !sp.hidden) {
@@ -3326,7 +3404,8 @@ function frame(now) {
   if (app.screen === 'sea' && v) {
     // rudder from held keys / buttons
     const rIn = app.view === 'walk' ? 0 : (held.right ? 1 : 0) - (held.left ? 1 : 0);
-    if (rIn !== lastRudderInput) {
+    if (rIn !== lastRudderInput || (rIn !== 0 && v.boat.rudder !== rIn && now - lastRudderTry > 400)) {
+      lastRudderTry = now;
       if (rIn !== 0 || !v.autopilot) {
         const r = setHelm(v, { rudder: rIn });
         if (!r.ok && rIn !== 0) toast(r.reason);

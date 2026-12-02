@@ -2,9 +2,11 @@
 // Storage is injected (localStorage in the browser, a Map in tests).
 // Keys are namespaced so they never collide with the checklist app that lives
 // at the repository root (it uses 'fishing-checklist-v1').
+import { packText, unpackText, isPacked } from './pack.js';
 import { hashString } from './rng.js';
 import { validateProfile, PROFILE_SCHEMA, migrateProfile1to2, migrateProfile2to3, migrateProfile3to4, migrateProfile4to5, migrateProfile5to6, migrateProfile6to7, migrateProfile7to8, migrateProfile8to9, migrateProfile9to10, migrateProfile10to11, migrateProfile11to12, migrateProfile12to13, migrateProfile13to14 } from './profile.js';
 
+const PACK_ABOVE = 400000; // characters: above this a save is stored packed
 export const SAVE_FORMAT = 'ryoshi-game-save';
 export const SAVE_SCHEMA = 14;
 export const KEYS = {
@@ -40,6 +42,7 @@ export function makeEnvelope(profile, revision, now = new Date().toISOString()) 
 /** Parse + verify an envelope string. Returns {ok, envelope?, profile?, error?, newer?}. */
 export function parseEnvelope(raw) {
   if (raw == null) return { ok: false, error: 'empty' };
+  raw = unpackText(raw); // (a save written packed, when the room ran short)
   let env;
   try {
     env = JSON.parse(raw);
@@ -230,18 +233,34 @@ export function writeSave(storage, profile, prevRevision = 0, now = new Date().t
   if (errs.length) return { ok: false, error: `保存前の検証に失敗: ${errs[0]}` };
   const env = makeEnvelope(profile, prevRevision + 1, now);
   const json = JSON.stringify(env);
-  try {
+  const attempt = (text, packBackup) => {
     const cur = storage.getItem(KEYS.main);
-    if (cur != null && parseEnvelope(cur).ok) storage.setItem(KEYS.backup, cur);
-    storage.setItem(KEYS.main, json);
+    if (cur != null && parseEnvelope(cur).ok) storage.setItem(KEYS.backup, packBackup && !isPacked(cur) ? packText(cur) : cur);
+    storage.setItem(KEYS.main, text);
     const back = storage.getItem(KEYS.main);
-    if (back !== json) return { ok: false, error: '書き込み後の確認で内容が一致しませんでした' };
+    if (back !== text) return { ok: false, error: '書き込み後の確認で内容が一致しませんでした' };
     const chk = parseEnvelope(back);
     if (!chk.ok) return { ok: false, error: `書き込み後の確認に失敗: ${chk.error}` };
-  } catch (e) {
-    return { ok: false, error: `保存できませんでした: ${e.message || e}` };
+    return { ok: true, revision: env.revision, savedAt: env.savedAt };
+  };
+  try {
+    // a big save is written packed from the start (the page has about 5 MB for the save, its backup and the rest)
+    if (json.length > PACK_ABOVE) {
+      const r = attempt(packText(json), true);
+      if (r.ok) r.packed = true;
+      return r;
+    }
+    return attempt(json, false);
+  } catch {
+    // the room ran out (about 5 MB a page): write it again packed, the backup packed too — the content is the same, only smaller
+    try {
+      const r = attempt(packText(json), true);
+      if (r.ok) r.packed = true;
+      return r;
+    } catch (e2) {
+      return { ok: false, error: `保存できませんでした: ${e2.message || e2}` };
+    }
   }
-  return { ok: true, revision: env.revision, savedAt: env.savedAt };
 }
 
 /** Text for the "書き出し" (export) file. */

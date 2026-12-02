@@ -161,6 +161,16 @@ async function layout(page) {
         return { chart: r('chartPanel'), controls: r('controls'), zoom: r('chartAll'), vw: window.innerWidth, vh: window.innerHeight };
       });
       check(`${name}: chart mode fits the screen and leaves the controls uncovered`, cb.chart.left >= 0 && cb.chart.top >= 0 && cb.chart.right <= cb.vw + 1 && cb.chart.bottom <= cb.controls.top + 1 && cb.zoom.bottom <= cb.chart.bottom, JSON.stringify(cb));
+      {
+        // R9 5c: the sounder stays on screen beside / under the enlarged chart, clear of the chart, the screen's edge and the controls
+        const sp = await page.evaluate(() => {
+          const r = (id) => { const e = document.getElementById(id); if (!e || e.hidden || e.offsetParent === null) return null; const b = e.getBoundingClientRect(); return { left: b.left, top: b.top, right: b.right, bottom: b.bottom }; };
+          return { chart: r('chartPanel'), sounder: r('sounderPanel'), sonar: r('sonarPanel'), controls: r('controls'), vw: window.innerWidth };
+        });
+        const ov = (a, b) => a && b && a.left < b.right - 2 && b.left < a.right - 2 && a.top < b.bottom - 2 && b.top < a.bottom - 2;
+        const ok = sp.sounder && !ov(sp.sounder, sp.chart) && !ov(sp.sounder, sp.sonar) && !ov(sp.chart, sp.sonar) && sp.sounder.right <= sp.vw + 1 && sp.sounder.bottom <= sp.controls.top + 1 && (sp.sounder.right - sp.sounder.left) >= 60;
+        check(`${name}: 海図を大きくしても魚探が見え、海図・ソナー・操作に重ならない`, ok, JSON.stringify(sp));
+      }
       await page.tap('[data-act=chartZoomIn]');
       const zoomed = await page.evaluate(() => window.__ryoshi.app.chartSpanIdx);
       const here = await page.evaluate(() => { const v = window.__ryoshi.app.voyage; return { x: v.boat.x, y: v.boat.y }; });

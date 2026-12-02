@@ -1449,25 +1449,23 @@ export function drawBriefingChart(canvas, staticMap, { candidates = [], reports 
   if (fullMap) bathy = fullBathy(-ox / scale, AREA.H - (H - oy) / scale, (W - ox) / scale, AREA.H + oy / scale);
   if (bathy) drawDepthMap(ctx, bathy, toPx, scale, W, H, { labels: false });
   if (boatModel) drawRangeLimit(ctx, boatModel, toPx, W, true);
-  ctx.font = '11px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillStyle = 'rgba(255,255,255,0.7)';
-  for (const l of CHART_LABELS) {
-    const [px, py] = toPx(l.x, l.y);
-    ctx.fillText(l.name, px, py - 12);
-  }
+  // (the place names are written last, where nothing else is: see below)
+  const small = W < 300;
+  const placed = [];
   const [hx, hy] = toPx(PORT.dock.x, PORT.dock.y);
   ctx.fillStyle = '#ffd25e';
   ctx.fillRect(hx - 4, hy - 8, 8, 8);
   for (const { r, label } of reports) {
     if (!r.spot) continue;
     const [px, py] = toPx(r.spot.x, r.spot.y);
-    drawReportMarker(ctx, r, px, py, label, true);
+    drawReportMarker(ctx, r, px, py, small ? '' : label, true);
+    placed.push([px - 9, py - 9, px + 9, py + 9]);
   }
   // the player's own marks (names only when given, to keep the chart readable)
   for (const m of marks) {
     const [px, py] = toPx(m.x, m.y);
-    drawMarkSymbol(ctx, m, px, py, { old: true, label: m.name || selected === `s:${m.id}` ? markTitle(m) : '', selected: selected === `s:${m.id}` });
+    drawMarkSymbol(ctx, m, px, py, { old: true, label: !small && (m.name || selected === `s:${m.id}`) ? markTitle(m) : '', selected: selected === `s:${m.id}` });
+    placed.push([px - 8, py - 8, px + 8, py + 8]);
   }
   for (const c of candidates) {
     if (!c.spot) continue;
@@ -1487,5 +1485,28 @@ export function drawBriefingChart(canvas, staticMap, { candidates = [], reports 
     ctx.font = 'bold 12px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(c.letter, px - 16, py - 12);
+    placed.push([px - 26, py - 26, px + 26, py + 26]);
+  }
+  // the place names: only as many as fit without lying on each other or on a marker (the small chart shows a few)
+  ctx.font = `${small ? 9 : 11}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  placed.push([hx - 8, hy - 12, hx + 8, hy + 4]);
+  let shown = 0;
+  const maxLabels = small ? 7 : 16;
+  for (const l of CHART_LABELS) {
+    if (shown >= maxLabels) break;
+    const [px, py] = toPx(l.x, l.y);
+    const tw = ctx.measureText(l.name).width;
+    const box = [px - tw / 2 - 2, py - 22, px + tw / 2 + 2, py - 10];
+    if (box[0] < 2 || box[2] > W - 2 || box[1] < 2 || box[3] > H - 2) continue;
+    if (placed.some((q) => box[0] < q[2] && q[0] < box[2] && box[1] < q[3] && q[1] < box[3])) continue;
+    placed.push(box);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(6,20,33,0.75)';
+    ctx.strokeText(l.name, px, py - 12);
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillText(l.name, px, py - 12);
+    shown++;
   }
 }
