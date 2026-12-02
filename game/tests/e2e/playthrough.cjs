@@ -882,6 +882,43 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const pc1 = await panelClashes(pg);
       check('R9段5: PC の作業場（探す／釣る）で、窓・状況帯・操作ボタンが重ならない', !pc1.out.length && pc1.n >= 5 && /search|fish/.test(pc1.preset), JSON.stringify(pc1));
     }
+    // 配置を変える（R9段8）: the sea stops, a window can be dragged and resized, 保存 keeps it for this preset, 既定に戻す gives it back
+    {
+      const rectOf = (sel) => pg.evaluate((q) => { const b = document.querySelector(q).getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; }, sel);
+      const before = await rectOf('#chartPanel');
+      await pg.click('#btnLayout');
+      await sleep(300);
+      const ed = await pg.evaluate(() => ({ bar: !!document.getElementById('editBar'), paused: window.__ryoshi.app.paused, grips: document.querySelectorAll('.ws-grip').length }));
+      check('R9段8: 「配置」で編集に入る（海は止まり、帯と大きさの角が出る）', ed.bar && ed.paused && ed.grips >= 3, JSON.stringify(ed));
+      const head = await pg.locator('#chartPanel .panel-head').boundingBox();
+      await pg.mouse.move(head.x + 40, head.y + 10);
+      await pg.mouse.down();
+      await pg.mouse.move(head.x + 120, head.y + 60, { steps: 5 });
+      await pg.mouse.up();
+      await sleep(200);
+      const moved = await rectOf('#chartPanel');
+      check('R9段8: 見出しのドラッグで窓が動く（8px の格子）', Math.abs(moved.x - before.x) > 40 || Math.abs(moved.y - before.y) > 20, JSON.stringify({ before, moved }));
+      const gb = await pg.locator('#chartPanel .ws-grip').boundingBox();
+      await pg.mouse.move(gb.x + 10, gb.y + 10);
+      await pg.mouse.down();
+      await pg.mouse.move(gb.x - 60, gb.y - 60, { steps: 5 });
+      await pg.mouse.up();
+      await sleep(200);
+      const sized = await rectOf('#chartPanel');
+      check('R9段8: 右下の角で大きさが変わる（最小を下回らない）', sized.w < moved.w - 20 && sized.w >= 199 && sized.h >= 159, JSON.stringify({ moved, sized }));
+      await pg.click('[data-act=layoutSave]');
+      await sleep(300);
+      if (await pg.isVisible('[data-act=layoutKeep]')) await pg.click('[data-act=layoutKeep]');
+      await sleep(300);
+      const saved = await pg.evaluate(() => ({ key: Object.keys(localStorage).filter((k) => k.startsWith('ryoshi-game:layout:pc:')), editing: !!document.getElementById('editBar'), paused: window.__ryoshi.app.paused }));
+      const after = await rectOf('#chartPanel');
+      check('R9段8: 保存で編集が終わり、海が動き出し、配置が覚えられて今の窓の場所になる', saved.key.length === 1 && !saved.editing && !saved.paused && Math.abs(after.w - sized.w) < 20, JSON.stringify({ saved, after }));
+      const kept = await pg.evaluate(() => localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('ryoshi-game:layout:pc:')) || ''));
+      check('R9段8: 保存した配置は {v:1, panels} で覚えられている', !!kept && /"v":1/.test(kept) && /"chart":\[/.test(kept), String(kept).slice(0, 100));
+      // put the default back for the rest of the playthrough (the same button as the port's settings)
+      await pg.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('ryoshi-game:layout:pc:')) localStorage.removeItem(k); });
+      await pg.evaluate(() => { window.__ryoshi.relayout && window.__ryoshi.relayout(); });
+    }
     // 海図は船が常に真ん中（R9段3）: the boat stays in the middle of the chart while it moves; the map layer slides under it
     {
       let worst = 0;

@@ -1,7 +1,7 @@
 // 窓の並べ方 (PLAN_R9 段5): default layouts do not overlap, a missing window's place goes to its neighbour, saved layouts are read safely.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_LAYOUTS, PRESETS, defaultLayout, fillLayout, boxesOf, presetFor, loadLayout, saveLayout, resetLayouts } from '../src/ui/layout.js';
+import { DEFAULT_LAYOUTS, PRESETS, defaultLayout, fillLayout, boxesOf, presetFor, loadLayout, saveLayout, resetLayouts, overlapsOf, packLayout } from '../src/ui/layout.js';
 
 const overlap = (a, b) => a[0] < b[0] + b[2] - 1e-6 && b[0] < a[0] + a[2] - 1e-6 && a[1] < b[1] + b[3] - 1e-6 && b[1] < a[1] + a[3] - 1e-6;
 const memory = () => {
@@ -72,4 +72,15 @@ test('saved layouts: read per mode and preset, completed from the default; an un
   resetLayouts(st);
   assert.equal(st.getItem('ryoshi-game:layout:pc:search'), null);
   assert.equal(loadLayout('land', 'search', st), null, 'no default for a mode that has none yet');
+});
+
+test('overlapsOf and packLayout: overlapping windows are found and pushed apart', () => {
+  const l = defaultLayout('pc', 'search');
+  assert.equal(overlapsOf(l).length, 0);
+  l.sonar = [0, 20, 28, 48]; // pulled up over the chart
+  const hits = overlapsOf(l);
+  assert.ok(hits.some(([a, b]) => [a, b].includes('chart') && [a, b].includes('sonar')));
+  const packed = packLayout(l);
+  assert.equal(overlapsOf(packed).length, 0);
+  for (const r of Object.values(packed)) assert.ok(r[1] + r[3] <= 100.3 && r[0] + r[2] <= 100.3);
 });

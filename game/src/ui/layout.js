@@ -111,3 +111,40 @@ export function resetLayouts(storage = globalThis.localStorage) {
     /* storage may be blocked */
   }
 }
+
+/** The windows of a layout (percent boxes) that overlap each other: pairs of names. */
+export function overlapsOf(panels) {
+  const ks = Object.keys(panels);
+  const out = [];
+  for (let i = 0; i < ks.length; i++) {
+    for (let j = i + 1; j < ks.length; j++) {
+      const a = panels[ks[i]];
+      const b = panels[ks[j]];
+      if (a[0] < b[0] + b[2] - 0.2 && b[0] < a[0] + a[2] - 0.2 && a[1] < b[1] + b[3] - 0.2 && b[1] < a[1] + a[3] - 0.2) out.push([ks[i], ks[j]]);
+    }
+  }
+  return out;
+}
+
+/** Push overlapping windows down (then right) until none overlaps; a window that cannot find room stays where it is. Returns a new layout. */
+export function packLayout(panels) {
+  const out = {};
+  for (const k of Object.keys(panels).sort((a, b) => panels[a][1] - panels[b][1] || panels[a][0] - panels[b][0])) {
+    const r = panels[k].slice();
+    for (let guard = 0; guard < 40; guard++) {
+      const hit = Object.values(out).find((o) => r[0] < o[0] + o[2] - 0.2 && o[0] < r[0] + r[2] - 0.2 && r[1] < o[1] + o[3] - 0.2 && o[1] < r[1] + r[3] - 0.2);
+      if (!hit) break;
+      const down = hit[1] + hit[3];
+      if (down + r[3] <= 100.2) r[1] = down;
+      else if (hit[0] + hit[2] + r[2] <= 100.2) {
+        r[0] = hit[0] + hit[2];
+        r[1] = 0;
+      } else break;
+    }
+    out[k] = r;
+  }
+  return out;
+}
+
+/** The smallest a window may be (CSS px): chart 200×160, sounder 180×140, sonar 160×160, operation 220×150, messages 220×56. */
+export const MIN_SIZE = { chart: [200, 160], sounder: [180, 140], sonar: [160, 160], op: [220, 150], msgs: [220, 56] };

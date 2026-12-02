@@ -18,7 +18,7 @@ import { reportLine, peerName } from '../core/reports.js';
 import { trollLineLabel } from '../core/troll.js';
 import { linePhaseLabel, recentPace } from '../core/fishing.js';
 import { boatModel } from '../core/voyage.js';
-import { presetFor, loadLayout, fillLayout, boxesOf } from './layout.js';
+import { presetFor, loadLayout, saveLayout, defaultLayout, fillLayout, boxesOf, overlapsOf, packLayout, MIN_SIZE, resetLayouts } from './layout.js';
 import { predictDrift, driftStartFor, driftVelocity, driftOffTide } from '../core/boat.js';
 import { DRIFT_AID } from '../core/data.js';
 import { difficultyOf } from '../core/market.js';
@@ -1631,6 +1631,49 @@ document.addEventListener('click', (e) => {
     case 'fullscreen':
       toggleFullscreen();
       break;
+    case 'layoutEdit':
+      startLayoutEdit();
+      break;
+    case 'layoutCancel':
+      endLayoutEdit();
+      break;
+    case 'layoutReset': {
+      if (!layoutEdit) break;
+      try {
+        window.localStorage.removeItem(`ryoshi-game:layout:pc:${layoutEdit.preset}`);
+      } catch {
+        /* storage may be blocked */
+      }
+      layoutEdit.panels = defaultLayout('pc', layoutEdit.preset);
+      layoutDirty = true;
+      layoutHud();
+      toast('既定の並べ方に戻しました（保存を押すと決まります）');
+      break;
+    }
+    case 'layoutSave': {
+      if (!layoutEdit) break;
+      if (overlapsOf(layoutEdit.panels).length) {
+        modal(`<div class="card"><h2>重なっている窓があります</h2><p>窓どうしが重なっています。重ならないように並べ直しますか？（［このまま］を選んでも、あとから触った窓が手前に出ます）</p><div class="actions"><button type="button" class="btn primary" data-act="layoutPack">並べ直す</button><button type="button" class="btn" data-act="layoutKeep">このまま</button><button type="button" class="btn" data-act="closeModal">戻る</button></div></div>`);
+      } else commitLayoutEdit(layoutEdit.panels);
+      break;
+    }
+    case 'layoutPack':
+      if (layoutEdit) {
+        const packed = packLayout(layoutEdit.panels);
+        modal(null);
+        commitLayoutEdit(packed);
+      }
+      break;
+    case 'layoutKeep':
+      if (layoutEdit) {
+        modal(null);
+        commitLayoutEdit(layoutEdit.panels);
+      }
+      break;
+    case 'layoutResetAll':
+      resetLayouts();
+      toast('海の上の窓の配置を、すべて既定に戻しました');
+      break;
     case 'portTab':
       app.portTab = b.dataset.v;
       if (app.screen === 'port') show('port');
@@ -2265,6 +2308,7 @@ function layoutHudNow() {
   $('btnSeaView').hidden = !land;
   // 横持ち: the less used buttons fold away behind 「その他」
   $('btnMore').hidden = !(land || port);
+  $('btnLayout').hidden = land || port;
   hud.classList.toggle('more-open', (land || port) && !!app.moreOpen);
   $('btnSeaView').textContent = app.seaView ? '計器' : '海を見る';
   hud.classList.toggle('chart-mode', !!app.chartBig);
@@ -2381,6 +2425,115 @@ function layoutHudNow() {
   op.style.maxHeight = `${Math.max(60, msgTop - tb.bottom - 12)}px`;
 }
 
+// ---------------------------------------------------------------- 配置を変える (PC, PLAN_R9 段8)
+// The sea stops; each window gets a frame and a grip. Drag a window by its title (or anywhere on the messages and the operation
+// panel), resize it by the grip; positions snap to an 8 px grid and stay inside the workspace; one that is too small is held at its
+// minimum. 保存 keeps it for this preset (探す／釣る／海図を大きく); a layout with windows over each other asks first.
+let layoutEdit = null; // {preset, panels: {name: [x, y, w, h] in %}, wasPaused}
+const EDIT_PANELS = { chart: 'chartPanel', sonar: 'sonarPanel', sounder: 'sounderPanel', op: 'opPanel', msgs: 'msgs' };
+
+function startLayoutEdit() {
+  const hm = hudMode();
+  if (hm.land || hm.port) {
+    toast('窓の配置を変えるのは、いまは PC の画面だけです');
+    return;
+  }
+  if (layoutEdit || !app.voyage || app.screen !== 'sea') return;
+  const preset = $('hud').dataset.preset || 'search';
+  const base = loadLayout('pc', preset);
+  layoutEdit = { preset, panels: Object.fromEntries(Object.entries(base).map(([k, v]) => [k, v.slice()])), wasPaused: app.paused };
+  app.paused = true;
+  $('hud').classList.add('editing');
+  for (const id of Object.values(EDIT_PANELS)) {
+    const g = document.createElement('div');
+    g.className = 'ws-grip';
+    g.title = '大きさを変える';
+    $(id).appendChild(g);
+  }
+  const bar = document.createElement('div');
+  bar.id = 'editBar';
+  bar.className = 'edit-bar';
+  bar.innerHTML = `<b>配置を変える（${{ search: '探す', fish: '釣る', chartBig: '海図を大きく', watch: '見る' }[preset] || preset}）</b><span class="note">窓の見出しをドラッグで移動、右下の角で大きさ。海は止まっています。</span>
+    <button type="button" class="btn small primary" data-act="layoutSave">保存</button><button type="button" class="btn small" data-act="layoutReset">既定に戻す</button><button type="button" class="btn small" data-act="layoutCancel">やめる</button>`;
+  document.body.appendChild(bar);
+  layoutDirty = true;
+  layoutHud();
+}
+
+function endLayoutEdit() {
+  if (!layoutEdit) return;
+  app.paused = layoutEdit.wasPaused;
+  layoutEdit = null;
+  $('hud').classList.remove('editing');
+  for (const g of document.querySelectorAll('.ws-grip')) g.remove();
+  const bar = $('editBar');
+  if (bar) bar.remove();
+  for (const id of Object.values(EDIT_PANELS)) $(id).classList.remove('ws-overlap');
+  layoutDirty = true;
+  layoutHud();
+}
+
+function commitLayoutEdit(panels) {
+  saveLayout('pc', layoutEdit.preset, panels);
+  endLayoutEdit();
+  toast('窓の配置を保存しました');
+}
+
+let layoutDrag = null;
+document.addEventListener('pointerdown', (ev) => {
+  if (!layoutEdit || !app.ws) return;
+  const t = ev.target;
+  if (t.closest && t.closest('#editBar')) return;
+  const grip = t.closest && t.closest('.ws-grip');
+  const entry = Object.entries(EDIT_PANELS).find(([, id]) => $(id).contains(t));
+  if (!entry) return;
+  const [name] = entry;
+  const onHead = t.closest('.panel-head') || name === 'op' || name === 'msgs';
+  if (!grip && !onHead) return;
+  ev.preventDefault();
+  layoutDrag = { name, mode: grip ? 'size' : 'move', x: ev.clientX, y: ev.clientY, r: layoutEdit.panels[name].slice() };
+  try {
+    $(EDIT_PANELS[name]).setPointerCapture(ev.pointerId);
+  } catch {
+    /* (not every element can capture) */
+  }
+  $(EDIT_PANELS[name]).style.zIndex = '6'; // the one touched comes to the front
+});
+document.addEventListener('pointermove', (ev) => {
+  if (!layoutDrag || !layoutEdit) return;
+  const { w: W, h: H } = app.ws;
+  const gx = (8 / W) * 100;
+  const gy = (8 / H) * 100;
+  const snap = (v, g) => Math.round(v / g) * g;
+  const d = layoutDrag;
+  const dx = ((ev.clientX - d.x) / W) * 100;
+  const dy = ((ev.clientY - d.y) / H) * 100;
+  const [x0, y0, w0, h0] = d.r;
+  const min = MIN_SIZE[d.name] || [160, 120];
+  const minW = (min[0] / W) * 100;
+  const minH = (min[1] / H) * 100;
+  let r;
+  if (d.mode === 'move') {
+    r = [Math.max(0, Math.min(100 - w0, snap(x0 + dx, gx))), Math.max(0, Math.min(100 - h0, snap(y0 + dy, gy))), w0, h0];
+  } else {
+    r = [x0, y0, Math.max(minW, Math.min(100 - x0, snap(w0 + dx, gx))), Math.max(minH, Math.min(100 - y0, snap(h0 + dy, gy)))];
+  }
+  layoutEdit.panels[d.name] = r;
+  layoutDirty = true;
+  layoutHud();
+});
+for (const evName of ['pointerup', 'pointercancel']) document.addEventListener(evName, () => { layoutDrag = null; });
+// while editing, a press on a window does nothing else (no route points, no marks, no button)
+document.addEventListener('click', (ev) => {
+  if (layoutEdit && ev.target.closest && !ev.target.closest('#editBar') && Object.values(EDIT_PANELS).some((id) => $(id).contains(ev.target))) {
+    ev.preventDefault();
+    ev.stopPropagation();
+  }
+}, true);
+document.addEventListener('keydown', (ev) => {
+  if (layoutEdit && ev.key === 'Escape') endLayoutEdit();
+}, true);
+
 /**
  * PC の作業場（PLAN_R9 段5）: the windows are laid in the space between the status chips and the helm / buttons by the preset
  * (探す・釣る・海図を大きく), from the table in layout.js. None is over another; a window that is not there gives its place to its
@@ -2399,7 +2552,7 @@ function layoutWorkspacePC(appR, ctl) {
   const wsW = appR.width - gapOuter * 2;
   const wsH = Math.max(200, y1 - y0);
   const opMode = !!(app.voyage && isOperating(app.voyage));
-  const preset = presetFor({ chartBig: !!app.chartBig, operating: opMode, auto: app.autoLayout !== false });
+  const preset = layoutEdit ? layoutEdit.preset : presetFor({ chartBig: !!app.chartBig, operating: opMode, auto: app.autoLayout !== false });
   hud.dataset.preset = preset;
   hud.classList.add('ws');
   const present = ['stage'];
@@ -2408,8 +2561,10 @@ function layoutWorkspacePC(appR, ctl) {
   if (!$('sounderPanel').hidden) present.push('sounder');
   if (!op.hidden) present.push('op');
   if (msgs.childElementCount) present.push('msgs');
-  const lay = fillLayout(loadLayout('pc', preset), present);
-  const boxes = boxesOf(lay, wsW, wsH, 8);
+  // while the layout is being edited the player's boxes are shown as they are (no filling, no gap)
+  const lay = layoutEdit ? Object.fromEntries(Object.entries(layoutEdit.panels).filter(([k]) => present.includes(k))) : fillLayout(loadLayout('pc', preset), present);
+  const boxes = boxesOf(lay, wsW, wsH, layoutEdit ? 0 : 8);
+  app.ws = { x: wsX, y: y0, w: wsW, h: wsH };
   const place = (el, b) => {
     el.style.left = `${wsX + b.left}px`;
     el.style.top = `${y0 + b.top}px`;
@@ -2437,6 +2592,10 @@ function layoutWorkspacePC(appR, ctl) {
     const side = Math.max(60, Math.min(boxes.sonar.width - 12, boxes.sonar.height - head($('sonarPanel')) - 12));
     $('sonar').style.width = `${side}px`;
     $('sonar').style.height = `${side}px`;
+  }
+  if (layoutEdit) {
+    const bad = new Set(overlapsOf(lay).flat());
+    for (const [k, id] of [['chart', 'chartPanel'], ['sonar', 'sonarPanel'], ['sounder', 'sounderPanel'], ['op', 'opPanel'], ['msgs', 'msgs']]) $(id).classList.toggle('ws-overlap', bad.has(k));
   }
   // the 'open the sounder' button stays where it was
   const gd = $('guide');
@@ -3486,6 +3645,10 @@ function devApi() {
     },
     chartStats() {
       return { ...chartStats };
+    },
+    relayout() {
+      layoutDirty = true;
+      layoutHud();
     },
     showPortPage(id) {
       app.portTab = id;

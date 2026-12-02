@@ -667,3 +667,11 @@ table.market td.down { color: #7fd3ff; }
 .card.first-day { padding: 6px 12px; }
 .card.first-day summary { cursor: pointer; }
 .card.first-day ol { margin: 4px 0; padding-left: 20px; font-size: 13px; }
+
+/* ---- 配置を変える（R9 段8） */
+.edit-bar { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 45; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 14px; border: 2px solid var(--accent); border-radius: 12px; background: var(--panel-solid, #0a1a2b); box-shadow: 0 4px 20px rgba(0,0,0,.5); }
+#hud.editing .hud-chart, #hud.editing .hud-sounder, #hud.editing .hud-sonar, #hud.editing .hud-op, #hud.editing .hud-msgs { outline: 2px dashed var(--accent); outline-offset: -2px; touch-action: none; }
+#hud.editing .panel-head, #hud.editing .hud-op, #hud.editing .hud-msgs { cursor: move; }
+#hud.editing .ws-overlap { background: rgba(255, 90, 90, 0.35); }
+.ws-grip { position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, var(--accent) 50%); border-bottom-right-radius: 8px; z-index: 3; touch-action: none; }
+#hud:not(.editing) .ws-grip { display: none; }
