@@ -630,8 +630,11 @@ table.market td.down { color: #7fd3ff; }
 .hud-op .op-catches li.big, .hud-op .hit { color: var(--hit); font-weight: 700; }
 .hud-op.f1 .op-note { display: none; }
 .hud-op.f2 .op-catches li:nth-child(n+2), .hud-op.f2 .op-rig ol.steps { display: none; }
+.hud-op.f2 .rig-now { display: inline; }
+.hud-op.f2 .op-rig { grid-template-columns: auto auto 1fr; margin: 2px 0; }
+.hud-op.f2 .rig-detail { grid-column: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hud-op.f3 .feed { display: none; }
-.hud-op.f4 .op-rig, .hud-op.f4 #tanaBox { display: none; }
+.hud-op.f4 #tanaBox { display: none; }
 .hud-op.f5 .op-catches, .hud-op.f5 .op-big .s { display: none; }
 
 .hud-op.f6 .op-head, .hud-op.f6 .op-big .k, .hud-op.f6 .op-big small { display: none; }
@@ -668,7 +671,7 @@ table.market td.down { color: #7fd3ff; }
 
 /* ---- 配置を変える（R9 段8） */
 .edit-bar { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 45; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 14px; border: 2px solid var(--accent); border-radius: 12px; background: var(--panel-solid, #0a1a2b); box-shadow: 0 4px 20px rgba(0,0,0,.5); }
-#hud.editing .hud-chart, #hud.editing .hud-sounder, #hud.editing .hud-sonar, #hud.editing .hud-op, #hud.editing .hud-msgs { outline: 2px dashed var(--accent); outline-offset: -2px; touch-action: none; }
+#hud.editing .hud-chart, #hud.editing .hud-sounder, #hud.editing .hud-sonar, #hud.editing .hud-op, #hud.editing .hud-msgs, #hud.editing .sea-panel { outline: 2px dashed var(--accent); outline-offset: -2px; touch-action: none; }
 #hud.editing .panel-head, #hud.editing .hud-op, #hud.editing .hud-msgs { cursor: move; }
 #hud.editing .ws-overlap { background: rgba(255, 90, 90, 0.35); }
 .ws-grip { position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, var(--accent) 50%); border-bottom-right-radius: 8px; z-index: 3; touch-action: none; }
@@ -709,3 +712,11 @@ table.market td.down { color: #7fd3ff; }
 .port-head { position: sticky; top: -24px; z-index: 5; margin: -24px -16px 6px; padding: 24px 16px 6px; background: linear-gradient(180deg, rgba(6,20,33,.96) 80%, rgba(6,20,33,0)); }
 .brief-chart canvas { max-width: min(380px, 33vh); }
 .cand details[open] { max-height: 150px; overflow-y: auto; }
+
+/* the optional 「海の様子」 window frames the 3D sea behind (PLAN_R11 段0): transparent inside */
+.rig-now { display: none; font-size: 12px; color: var(--accent); }
+#hud .sea-panel { position: absolute; box-sizing: border-box; overflow: hidden; z-index: 1; background: transparent; border: 2px solid rgba(255,255,255,.35); box-shadow: none; pointer-events: none; display: flex; flex-direction: column; }
+#hud .sea-panel[hidden] { display: none; }
+#hud .sea-panel .panel-head { background: rgba(10,20,30,.55); pointer-events: auto; }
+.sea-body { flex: 1; }
+#hud.editing .sea-panel { pointer-events: auto; }

@@ -19,7 +19,7 @@ import { trollLineLabel } from '../core/troll.js';
 import { linePhaseLabel, recentPace } from '../core/fishing.js';
 import { boatModel } from '../core/voyage.js';
 import { packText } from '../core/pack.js';
-import { presetFor, loadLayout, saveLayout, defaultLayout, fillLayout, boxesOf, overlapsOf, packLayout, MIN_SIZE, resetLayouts } from './layout.js';
+import { presetFor, loadLayout, saveLayout, defaultLayout, fillLayout, boxesOf, overlapsOf, packLayout, MIN_SIZE, resetLayouts, OPTIONAL_PANELS } from './layout.js';
 import { predictDrift, driftStartFor, driftVelocity, driftOffTide } from '../core/boat.js';
 import { DRIFT_AID } from '../core/data.js';
 import { difficultyOf } from '../core/market.js';
@@ -1659,6 +1659,16 @@ document.addEventListener('click', (e) => {
     case 'layoutCancel':
       endLayoutEdit();
       break;
+    case 'layoutSea': {
+      if (!layoutEdit) break;
+      if (layoutEdit.panels.sea) delete layoutEdit.panels.sea;
+      else layoutEdit.panels.sea = OPTIONAL_PANELS.sea.slice();
+      const b = $('layoutSeaBtn');
+      if (b) b.textContent = layoutEdit.panels.sea ? '海の様子の窓をしまう' : '海の様子の窓を出す';
+      layoutDirty = true;
+      layoutHud();
+      break;
+    }
     case 'layoutReset': {
       if (!layoutEdit) break;
       try {
@@ -2325,6 +2335,9 @@ function layoutHudNow() {
   hud.classList.toggle('inst', inst);
   if (land || port) {
     hud.classList.remove('ws');
+    app.seaCenter = null;
+    $('seaPanel').hidden = true;
+    if (scene) scene.setCenter(null);
     $('toast').style.top = $('toast').style.bottom = '';
   }
   $('btnSeaView').hidden = !land;
@@ -2587,7 +2600,7 @@ function layoutPortraitFish(appR, ctl) {
 // panel), resize it by the grip; positions snap to an 8 px grid and stay inside the workspace; one that is too small is held at its
 // minimum. 保存 keeps it for this preset (探す／釣る／海図を大きく); a layout with windows over each other asks first.
 let layoutEdit = null; // {preset, panels: {name: [x, y, w, h] in %}, wasPaused}
-const EDIT_PANELS = { chart: 'chartPanel', sonar: 'sonarPanel', sounder: 'sounderPanel', op: 'opPanel', msgs: 'msgs' };
+const EDIT_PANELS = { chart: 'chartPanel', sonar: 'sonarPanel', sounder: 'sounderPanel', op: 'opPanel', msgs: 'msgs', sea: 'seaPanel' };
 
 function startLayoutEdit() {
   const hm = hudMode();
@@ -2611,7 +2624,7 @@ function startLayoutEdit() {
   bar.id = 'editBar';
   bar.className = 'edit-bar';
   bar.innerHTML = `<b>配置を変える（${{ search: '探す', fish: '釣る', chartBig: '海図を大きく', watch: '見る' }[preset] || preset}）</b><span class="note">窓の見出しをドラッグで移動、右下の角で大きさ。海は止まっています。</span>
-    <button type="button" class="btn small primary" data-act="layoutSave">保存</button><button type="button" class="btn small" data-act="layoutReset">既定に戻す</button><button type="button" class="btn small" data-act="layoutCancel">やめる</button>`;
+    <button type="button" class="btn small primary" data-act="layoutSave">保存</button><button type="button" class="btn small" data-act="layoutSea" id="layoutSeaBtn">${layoutEdit.panels.sea ? '海の様子の窓をしまう' : '海の様子の窓を出す'}</button><button type="button" class="btn small" data-act="layoutReset">既定に戻す</button><button type="button" class="btn small" data-act="layoutCancel">やめる</button>`;
   document.body.appendChild(bar);
   layoutDirty = true;
   layoutHud();
@@ -2716,12 +2729,13 @@ function layoutWorkspacePC(appR, ctl) {
   const preset = layoutEdit ? layoutEdit.preset : presetFor({ chartBig: !!app.chartBig, watch: !!app.watch, operating: opMode, auto: app.autoLayout !== false });
   hud.dataset.preset = preset;
   hud.classList.add('ws');
-  const present = ['stage'];
+  const present = [];
   if (!$('chartPanel').hidden) present.push('chart');
   if (!$('sonarPanel').hidden) present.push('sonar');
   if (!$('sounderPanel').hidden) present.push('sounder');
   if (!op.hidden) present.push('op');
   if (msgs.childElementCount) present.push('msgs');
+  if (layoutEdit ? layoutEdit.panels.sea : loadLayout('pc', preset).sea) present.push('sea');
   // while the layout is being edited the player's boxes are shown as they are (no filling, no gap)
   const lay0 = loadLayout('pc', preset);
   const lay = layoutEdit ? Object.fromEntries(Object.entries(layoutEdit.panels).filter(([k]) => present.includes(k))) : fillLayout(loadLayout('pc', preset), present);
@@ -2737,11 +2751,14 @@ function layoutWorkspacePC(appR, ctl) {
     el.style.transform = 'none';
   };
   const head = (el) => (el.querySelector('.panel-head') ? el.querySelector('.panel-head').getBoundingClientRect().height : 0);
-  for (const [k, id] of [['chart', 'chartPanel'], ['sonar', 'sonarPanel'], ['sounder', 'sounderPanel'], ['op', 'opPanel'], ['msgs', 'msgs']]) {
+  for (const [k, id] of [['chart', 'chartPanel'], ['sonar', 'sonarPanel'], ['sounder', 'sounderPanel'], ['op', 'opPanel'], ['msgs', 'msgs'], ['sea', 'seaPanel']]) {
     // a window the layout has no place for (見る has no chart and no sonar) is put away, and comes back with the next layout
     $(id).classList.toggle('ws-off', !boxes[k] && !!lay0[k] === false && preset === 'watch');
     if (boxes[k]) place($(id), boxes[k]);
   }
+  $('seaPanel').hidden = !boxes.sea;
+  app.seaCenter = boxes.sea ? { x: wsX + boxes.sea.left + boxes.sea.width / 2, y: y0 + boxes.sea.top + boxes.sea.height / 2 } : null;
+  if (scene) scene.setCenter(app.seaCenter);
   // the pictures fill their windows (the big chart's canvas follows its own flex box)
   if (boxes.chart && !app.chartBig) {
     $('chart').style.width = `${boxes.chart.width - 12}px`;
@@ -2761,13 +2778,13 @@ function layoutWorkspacePC(appR, ctl) {
   }
   if (layoutEdit) {
     const bad = new Set(overlapsOf(lay).flat());
-    for (const [k, id] of [['chart', 'chartPanel'], ['sonar', 'sonarPanel'], ['sounder', 'sounderPanel'], ['op', 'opPanel'], ['msgs', 'msgs']]) $(id).classList.toggle('ws-overlap', bad.has(k));
+    for (const [k, id] of [['chart', 'chartPanel'], ['sonar', 'sonarPanel'], ['sounder', 'sounderPanel'], ['op', 'opPanel'], ['msgs', 'msgs'], ['sea', 'seaPanel']]) $(id).classList.toggle('ws-overlap', bad.has(k));
   }
   // the 'open the sounder' button stays where it was
   const gd = $('guide');
   if (!gd.hidden) {
     gd.style.bottom = '';
-    gd.style.top = `${y0 + (boxes.stage ? boxes.stage.top : 0) + 4}px`;
+    gd.style.top = `${y0 + 4}px`;
   }
   $('walkBar').style.bottom = `${appR.bottom - ctl.top + 6}px`;
   // short notices (confirmations) come up just under the status chips, never over a window's buttons or the messages
@@ -2864,7 +2881,7 @@ function stepRow(methodId, line, label, detail) {
   const steps = STEPS[methodId];
   const at = steps.findIndex(([id]) => id === phase);
   const lis = steps.map(([, name], i) => `<li class="${i < at ? 'done' : i === at ? 'on' : ''}">${name}</li>`).join('');
-  return `<div class="op-rig"><span class="rig">${S.esc(label)}</span><ol class="steps">${lis}</ol><div class="rig-detail">${S.esc(detail)}</div></div>`;
+  return `<div class="op-rig"><span class="rig">${S.esc(label)}</span><ol class="steps">${lis}</ol><b class="rig-now">${steps[at] ? steps[at][1] : ''}</b><div class="rig-detail">${S.esc(detail)}</div></div>`;
 }
 
 function bigNums(items) {
@@ -3654,7 +3671,7 @@ function frame(now) {
     }
     // the enlarged chart covers the whole sea screen (PC: chart, sounder and the right column fill it; phones: it fills the room above
     // the buttons): the 3D picture is not drawn then, and comes back when the chart is closed (R10 段3)
-    if (atSea && app.chartBig) app.skipped3d = (app.skipped3d || 0) + 1;
+    if (atSea && app.chartBig && !app.seaCenter) app.skipped3d = (app.skipped3d || 0) + 1;
     else {
       app.rendered3d = (app.rendered3d || 0) + 1;
       scene.render({

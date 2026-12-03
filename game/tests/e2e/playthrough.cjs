@@ -145,6 +145,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await sleep(600);
       const opx = await pg_op(page);
       check('R9段6: 操業の窓に「流され方」の行・数字3つ（魚倉はボタン）が出て、スクロールせずに読める', opx.drift && opx.tiles === 3 && opx.holdBtn && opx.noScroll, JSON.stringify(opx));
+      // R11 段0: whatever the fold, every rig keeps its row (name, step and state); the step chips fold to one word
+      {
+        const rows = await page.evaluate(() => {
+          const p = document.getElementById('opPanel');
+          const out = [];
+          const rigs = p.querySelectorAll('.op-rig').length;
+          for (let n = 0; n <= 7; n++) {
+            for (let i = 1; i <= 7; i++) p.classList.toggle('f' + i, i <= n);
+            const rs = [...p.querySelectorAll('.op-rig')];
+            out.push({ n, rows: rs.length, shown: rs.filter((r) => r.offsetParent !== null).length, now: n >= 2 ? rs.every((r) => { const e = r.querySelector('.rig-now'); return e && e.offsetParent !== null && e.textContent.trim().length > 0; }) : true });
+          }
+          for (let i = 1; i <= 7; i++) p.classList.remove('f' + i);
+          return { rigs, out };
+        });
+        check('R11段0: 操業の窓は、どの折りたたみでも仕掛けごとの行が全部見え、狭いときは今の手順が1語で出る', rows.rigs >= 1 && rows.out.every((o) => o.rows === rows.rigs && o.shown === rows.rigs && o.now), JSON.stringify(rows));
+      }
       await page.click('#opPanel [data-act=holdDetail]');
       await sleep(600);
       const hd = await page.evaluate(() => ({ list: !!document.querySelector('#opPanel .op-hold'), noScroll: document.getElementById('opPanel').scrollHeight <= document.getElementById('opPanel').clientHeight + 1 }));
@@ -936,9 +952,33 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       check('R9段8: 保存で編集が終わり、海が動き出し、配置が覚えられて今の窓の場所になる', saved.key.length === 1 && !saved.editing && !saved.paused && Math.abs(after.w - sized.w) < 20, JSON.stringify({ saved, after }));
       const kept = await pg.evaluate(() => localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('ryoshi-game:layout:pc:')) || ''));
       check('R9段8: 保存した配置は {v:1, panels} で覚えられている', !!kept && /"v":1/.test(kept) && /"chart":\[/.test(kept), String(kept).slice(0, 100));
+      // R11 段0: the 3D sea takes no place; the optional 「海の様子」 window is turned on in the edit, kept, and frames the boat
+      await pg.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('ryoshi-game:layout:pc:')) localStorage.removeItem(k); });
+      await pg.click('#btnLayout');
+      await sleep(300);
+      const ed0 = await pg.evaluate(() => ({ stage: !!document.getElementById('stagePanel'), sea: !document.getElementById('seaPanel').hidden }));
+      check('R11段0: 編集に入っても舞台の枠はなく、「海の様子」の窓は出ていない', !ed0.stage && !ed0.sea, JSON.stringify(ed0));
+      await pg.click('[data-act=layoutSea]');
+      await sleep(300);
+      const ed1 = await pg.evaluate(() => ({ sea: !document.getElementById('seaPanel').hidden, btn: document.getElementById('layoutSeaBtn').textContent }));
+      check('R11段0: ［海の様子の窓を出す］で窓が出て、ボタンが「しまう」になる', ed1.sea && /しまう/.test(ed1.btn), JSON.stringify(ed1));
+      await pg.click('[data-act=layoutSave]');
+      await sleep(300);
+      const askedOverlap = await pg.isVisible('[data-act=layoutKeep]');
+      if (askedOverlap) await pg.click('[data-act=layoutKeep]');
+      await sleep(400);
+      const sc = await pg.evaluate(() => {
+        const r = document.getElementById('seaPanel').getBoundingClientRect();
+        const a = document.getElementById('app').getBoundingClientRect();
+        return { vis: !document.getElementById('seaPanel').hidden, editing: !!document.getElementById('editBar'), cx: r.left + r.width / 2 - a.left, cy: r.top + r.height / 2 - a.top, c: window.__ryoshi.app.seaCenter, kept: Object.values(localStorage).some((v) => /"sea":\[/.test(v)) };
+      });
+      check('R11段0: 保存のあとも「海の様子」の窓が出ていて、3Dの中心がその窓の真ん中（±2px）', sc.vis && !sc.editing && sc.kept && sc.c && Math.abs(sc.c.x - sc.cx) <= 2 && Math.abs(sc.c.y - sc.cy) <= 2 && !askedOverlap, JSON.stringify({ sc, askedOverlap }));
+      await shot('28-sea-window');
       // put the default back for the rest of the playthrough (the same button as the port's settings)
       await pg.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('ryoshi-game:layout:pc:')) localStorage.removeItem(k); });
       await pg.evaluate(() => { window.__ryoshi.relayout && window.__ryoshi.relayout(); });
+      await sleep(300);
+      check('R11段0: 保存を消すと「海の様子」の窓も消え、3Dの中心が元に戻る', await pg.evaluate(() => document.getElementById('seaPanel').hidden && !window.__ryoshi.app.seaCenter));
     }
     // 海図は船が常に真ん中（R9段3）: the boat stays in the middle of the chart while it moves; the map layer slides under it
     {

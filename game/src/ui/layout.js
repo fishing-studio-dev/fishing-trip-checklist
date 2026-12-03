@@ -5,15 +5,18 @@
 /** The presets: 探す・釣る（操業の開始・終了で自動で替わる）・海図を大きく・見る. */
 export const PRESETS = ['search', 'fish', 'chartBig', 'watch'];
 
-// [x, y, w, h] in percent of the workspace. `stage` is the place of the 3D sea (it has no window of its own).
+// [x, y, w, h] in percent of the workspace. The 3D sea is always behind everything and takes no place; the optional `sea` window only frames it.
 export const DEFAULT_LAYOUTS = {
   pc: {
-    search: { chart: [0, 0, 28, 52], sonar: [0, 52, 28, 48], stage: [28, 0, 36, 76], msgs: [28, 76, 36, 24], sounder: [64, 0, 36, 60], op: [64, 60, 36, 40] },
-    fish: { chart: [0, 0, 24, 50], sonar: [0, 50, 24, 50], stage: [24, 0, 40, 80], msgs: [24, 80, 40, 20], sounder: [64, 0, 36, 52], op: [64, 52, 36, 48] },
+    search: { chart: [0, 0, 32, 56], sonar: [0, 56, 32, 44], msgs: [32, 80, 32, 20], sounder: [64, 0, 36, 60], op: [64, 60, 36, 40] },
+    fish: { chart: [0, 0, 28, 50], sonar: [0, 50, 28, 50], msgs: [28, 82, 34, 18], sounder: [62, 0, 38, 52], op: [62, 52, 38, 48] },
     chartBig: { chart: [0, 0, 62, 82], msgs: [0, 82, 62, 18], sounder: [62, 0, 20, 100], sonar: [82, 0, 18, 42], op: [82, 42, 18, 58] },
-    watch: { stage: [0, 0, 76, 92], msgs: [0, 92, 76, 8], sounder: [76, 0, 24, 70], op: [76, 70, 24, 30] },
+    watch: { msgs: [0, 92, 76, 8], sounder: [76, 0, 24, 70], op: [76, 70, 24, 30] },
   },
 };
+
+/** Windows a player may add in the layout edit (not in the defaults): where they first appear. `sea` frames the 3D sea behind. */
+export const OPTIONAL_PANELS = { sea: [32, 0, 30, 60] };
 
 /** The default layout of a mode and preset (a copy), or null when there is none. */
 export function defaultLayout(mode, preset) {
@@ -87,7 +90,7 @@ export function loadLayout(mode, preset, storage = globalThis.localStorage) {
     const o = JSON.parse(raw);
     if (!o || o.v !== 1 || typeof o.panels !== 'object') return base;
     for (const [k, v] of Object.entries(o.panels)) {
-      if (base[k] && Array.isArray(v) && v.length === 4 && v.every((n) => Number.isFinite(n)) && v[2] > 2 && v[3] > 2) base[k] = v;
+      if ((base[k] || OPTIONAL_PANELS[k]) && Array.isArray(v) && v.length === 4 && v.every((n) => Number.isFinite(n)) && v[2] > 2 && v[3] > 2) base[k] = v;
     }
     return base;
   } catch {
@@ -146,5 +149,5 @@ export function packLayout(panels) {
   return out;
 }
 
-/** The smallest a window may be (CSS px): chart 200×160, sounder 180×140, sonar 160×160, operation 220×150, messages 220×56. */
-export const MIN_SIZE = { chart: [200, 160], sounder: [180, 140], sonar: [160, 160], op: [220, 150], msgs: [220, 56] };
+/** The smallest a window may be (CSS px): chart 200×160, sounder 180×140, sonar 160×160, operation 220×150, messages 220×56, sea 200×140. */
+export const MIN_SIZE = { chart: [200, 160], sounder: [180, 140], sonar: [160, 160], op: [220, 150], msgs: [220, 56], sea: [200, 140] };

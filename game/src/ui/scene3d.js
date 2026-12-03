@@ -232,11 +232,29 @@ export function createScene(canvas) {
     return amp * (0.32 * Math.sin(0.045 * x + 0.9 * t) + 0.22 * Math.sin(0.061 * z - 1.1 * t + 1.0) + 0.1 * Math.sin(0.13 * (x + z) + 1.7 * t));
   }
 
+  // the optional 「海の様子」 window: the camera's centre is moved to its middle (c = {x, y} in px of the canvas) so the boat shows there;
+  // null puts it back (R11 段0)
+  let seaCenter = null;
+  function applyCenter(w, h) {
+    if (seaCenter) camera.setViewOffset(w, h, w / 2 - seaCenter.x, h / 2 - seaCenter.y, w, h);
+    else camera.clearViewOffset();
+  }
+  function setCenter(c) {
+    const same = (!c && !seaCenter) || (c && seaCenter && Math.abs(c.x - seaCenter.x) < 0.5 && Math.abs(c.y - seaCenter.y) < 0.5);
+    if (same) return;
+    seaCenter = c ? { x: c.x, y: c.y } : null;
+    const w = canvas.clientWidth || window.innerWidth;
+    const h = canvas.clientHeight || window.innerHeight;
+    applyCenter(w, h);
+    camera.updateProjectionMatrix();
+  }
+
   function resize() {
     const w = canvas.clientWidth || window.innerWidth;
     const h = canvas.clientHeight || window.innerHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
+    applyCenter(w, h);
     camera.updateProjectionMatrix();
   }
 
@@ -490,6 +508,7 @@ export function createScene(canvas) {
   return {
     render,
     resize,
+    setCenter,
     /** Lower or raise the 3D resolution (slow devices). */
     /** What the last frame cost the GPU side (for the dev view and tests). */
     info() {

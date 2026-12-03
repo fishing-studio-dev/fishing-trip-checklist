@@ -1,7 +1,7 @@
 // 窓の並べ方 (PLAN_R9 段5): default layouts do not overlap, a missing window's place goes to its neighbour, saved layouts are read safely.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_LAYOUTS, PRESETS, defaultLayout, fillLayout, boxesOf, presetFor, loadLayout, saveLayout, resetLayouts, overlapsOf, packLayout } from '../src/ui/layout.js';
+import { OPTIONAL_PANELS, DEFAULT_LAYOUTS, PRESETS, defaultLayout, fillLayout, boxesOf, presetFor, loadLayout, saveLayout, resetLayouts, overlapsOf, packLayout } from '../src/ui/layout.js';
 
 const overlap = (a, b) => a[0] < b[0] + b[2] - 1e-6 && b[0] < a[0] + a[2] - 1e-6 && a[1] < b[1] + b[3] - 1e-6 && b[1] < a[1] + a[3] - 1e-6;
 const memory = () => {
@@ -25,12 +25,11 @@ test('the default layouts: every window inside the workspace and none over anoth
 
 test('fillLayout: a window that is not there gives its place to the neighbour that shares an edge', () => {
   const l = defaultLayout('pc', 'search');
-  const f = fillLayout(l, ['chart', 'stage', 'msgs', 'sounder', 'op']); // no sonar
-  assert.deepEqual(f.chart, [0, 0, 28, 100]);
+  const f = fillLayout(l, ['chart', 'msgs', 'sounder', 'op']); // no sonar
+  assert.deepEqual(f.chart, [0, 0, 32, 100]);
   assert.equal(f.sonar, undefined);
-  const g = fillLayout(l, ['chart', 'sonar', 'stage', 'sounder']); // no op, no msgs
+  const g = fillLayout(l, ['chart', 'sonar', 'sounder']); // no op, no msgs
   assert.deepEqual(g.sounder, [64, 0, 36, 100]);
-  assert.deepEqual(g.stage, [28, 0, 36, 100]);
   const h = fillLayout(defaultLayout('pc', 'chartBig'), ['chart', 'msgs', 'sounder', 'op']); // chart big without the sonar: op takes the column
   assert.deepEqual(h.op, [82, 0, 18, 100]);
   for (const out of [f, g, h]) {
@@ -40,7 +39,7 @@ test('fillLayout: a window that is not there gives its place to the neighbour th
 });
 
 test('boxesOf: pixel boxes with a gap between neighbours, none over another', () => {
-  const b = boxesOf(fillLayout(defaultLayout('pc', 'fish'), ['chart', 'sonar', 'stage', 'msgs', 'sounder', 'op']), 1264, 646, 8);
+  const b = boxesOf(fillLayout(defaultLayout('pc', 'fish'), ['chart', 'sonar', 'msgs', 'sounder', 'op']), 1264, 646, 8);
   const ks = Object.keys(b);
   for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) {
     const p = b[ks[i]];
@@ -83,4 +82,18 @@ test('overlapsOf and packLayout: overlapping windows are found and pushed apart'
   const packed = packLayout(l);
   assert.equal(overlapsOf(packed).length, 0);
   for (const r of Object.values(packed)) assert.ok(r[1] + r[3] <= 100.3 && r[0] + r[2] <= 100.3);
+});
+
+test('the 3D sea takes no place: no default has a stage; a saved stage is dropped; a saved sea window is kept (PLAN_R11 段0)', () => {
+  for (const p of PRESETS) assert.ok(!('stage' in DEFAULT_LAYOUTS.pc[p]), p);
+  const m = memory();
+  m.setItem('ryoshi-game:layout:pc:search', JSON.stringify({ v: 1, panels: { stage: [28, 0, 36, 76], chart: [0, 0, 30, 50] } }));
+  const a = loadLayout('pc', 'search', m);
+  assert.ok(!('stage' in a));
+  assert.deepEqual(a.chart, [0, 0, 30, 50]);
+  assert.ok(!('sea' in loadLayout('pc', 'fish', m)));
+  assert.ok(saveLayout('pc', 'search', { ...defaultLayout('pc', 'search'), sea: OPTIONAL_PANELS.sea.slice() }, m));
+  assert.deepEqual(loadLayout('pc', 'search', m).sea, OPTIONAL_PANELS.sea);
+  const l = { ...defaultLayout('pc', 'search'), sea: [64, 60, 20, 30] };
+  assert.ok(overlapsOf(l).some((p) => p.includes('sea') && p.includes('op')));
 });
