@@ -67,10 +67,10 @@ function depthColor(d) {
 }
 
 /** The printed chart's picture of a depth grid (land, shading, 10 m lines, shore) as image data. */
-function paintStatic(depths, w, h, img) {
+function paintStatic(depths, w, h, img, stride = w) {
   for (let j = 0; j < h; j++) {
     for (let i = 0; i < w; i++) {
-      const d = depths[j * w + i];
+      const d = depths[j * stride + i];
       const k = (j * w + i) * 4;
       let col;
       if (d < 0) col = [116, 132, 96];
@@ -78,7 +78,7 @@ function paintStatic(depths, w, h, img) {
         col = depthColor(d);
         // 10 m contour lines
         const band = Math.floor(d / 10);
-        const nb = [depths[j * w + Math.min(w - 1, i + 1)], depths[Math.min(h - 1, j + 1) * w + i]];
+        const nb = stride === w ? [depths[j * stride + Math.min(w - 1, i + 1)], depths[Math.min(h - 1, j + 1) * stride + i]] : [depths[j * stride + i + 1], depths[(j + 1) * stride + i]]; // (a tile's depths have one cell more to the right and below)
         if (nb.some((n) => n >= 0 && Math.floor(n / 10) !== band)) col = col.map((v) => Math.min(255, v + 45));
         if (nb.some((n) => n < 0)) col = [210, 200, 170];
       }
@@ -117,37 +117,79 @@ export function buildStaticMap() {
 }
 
 // The printed chart close up: the whole-sea picture has 40 m cells, which show as blocks in the small chart
-// (1.3 km round the boat). Near the boat the same picture is drawn again with 10 m cells and kept until the boat
-// leaves the window. { canvas, x0, y1, w, h } (world west edge, north edge, size in metres)
-let staticNear = null;
-function nearStatic(cx, cy, halfW) {
-  const NEAR_RES = halfW <= 2000 ? 10 : 20; // finer when closer in; a whole-sea view stays on the 40 m picture
-  const n = staticNear;
-  if (n && n.res === NEAR_RES && Math.abs(cx - n.cx) < n.keep && Math.abs(cy - n.cy) < n.keep) return n;
-  const half = Math.max(halfW * 2, 600); // a window twice the view, so it lasts a few minutes of sailing
-  const x0 = Math.max(AREA.X0, Math.floor((cx - half) / 100) * 100);
-  const x1 = Math.min(AREA.X0 + AREA.W, Math.ceil((cx + half) / 100) * 100);
-  const y0 = Math.max(0, Math.floor((cy - half) / 100) * 100);
-  const y1 = Math.min(AREA.H, Math.ceil((cy + half) / 100) * 100);
-  const w = Math.max(1, Math.round((x1 - x0) / NEAR_RES));
-  const h = Math.max(1, Math.round((y1 - y0) / NEAR_RES));
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d');
-  const img = ctx.createImageData(w, h);
-  const depths = new Float32Array(w * h);
-  for (let j = 0; j < h; j++) {
-    for (let i = 0; i < w; i++) {
-      const x = x0 + (i + 0.5) * NEAR_RES;
-      const y = y1 - (j + 0.5) * NEAR_RES;
-      depths[j * w + i] = isLand(x, y) ? -1 : baseDepthAt(x, y);
+// (1.3 km round the boat). Near the boat the same picture is drawn again with 10 m / 20 m cells, in tiles of 640 m
+// that are made a few milliseconds at a time (nearest the boat first); what is not made yet shows the 40 m picture.
+const NEAR_TILE = 640;
+const NEAR_MAX_TILES = 160;
+const nearCache = new Map(); // key -> { canvas, res, tx, ty, x0, y1 }
+let nearVersion = 0; // goes up whenever a tile is added (the still layer of the chart is painted again then)
+function buildNearTile(res, tx, ty) {
+  const n = NEAR_TILE / res;
+  const x0 = AREA.X0 + tx * NEAR_TILE;
+  const y1 = (ty + 1) * NEAR_TILE;
+  const s = n + 1; // one more cell to the right and below, so the contour lines meet the next tile without a seam
+  const depths = new Float32Array(s * s);
+  for (let j = 0; j < s; j++) {
+    for (let i = 0; i < s; i++) {
+      const x = x0 + (i + 0.5) * res;
+      const y = y1 - (j + 0.5) * res;
+      depths[j * s + i] = isLand(x, y) ? -1 : baseDepthAt(x, y);
     }
   }
-  paintStatic(depths, w, h, img);
+  const c = document.createElement('canvas');
+  c.width = n;
+  c.height = n;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(n, n);
+  paintStatic(depths, n, n, img, s);
   ctx.putImageData(img, 0, 0);
-  staticNear = { canvas: c, res: NEAR_RES, x0, y1, w: x1 - x0, h: y1 - y0, cx, cy, keep: Math.max(100, half - halfW - 100) };
-  return staticNear;
+  return { canvas: c, res, tx, ty, x0, y1 };
+}
+/** The finished close-up tiles round (cx, cy); builds missing ones nearest first until budgetMs is used. [{ canvas, x0, y1, size }] */
+export function nearTiles(cx, cy, halfW, budgetMs = 4) {
+  const res = halfW <= 2000 ? 10 : 20; // finer when closer in; a whole-sea view stays on the 40 m picture
+  const r = halfW * 1.3;
+  const t0 = Math.max(0, Math.floor((cx - r - AREA.X0) / NEAR_TILE));
+  const t1 = Math.min(Math.ceil(AREA.W / NEAR_TILE) - 1, Math.floor((cx + r - AREA.X0) / NEAR_TILE));
+  const u0 = Math.max(0, Math.floor((cy - r) / NEAR_TILE));
+  const u1 = Math.min(Math.ceil(AREA.H / NEAR_TILE) - 1, Math.floor((cy + r) / NEAR_TILE));
+  const want = [];
+  for (let ty = u0; ty <= u1; ty++) {
+    for (let tx = t0; tx <= t1; tx++) {
+      const mx = AREA.X0 + (tx + 0.5) * NEAR_TILE - cx;
+      const my = (ty + 0.5) * NEAR_TILE - cy;
+      want.push({ tx, ty, d: mx * mx + my * my });
+    }
+  }
+  want.sort((a, b) => a.d - b.d);
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const tStart = now();
+  const out = [];
+  let added = false;
+  for (const w of want) {
+    const key = `${res}:${w.tx}:${w.ty}`;
+    let t = nearCache.get(key);
+    if (!t) {
+      if (now() - tStart >= budgetMs) continue;
+      t = buildNearTile(res, w.tx, w.ty);
+      nearCache.set(key, t);
+      added = true;
+    }
+    out.push({ canvas: t.canvas, x0: t.x0, y1: t.y1, size: NEAR_TILE });
+  }
+  if (added) {
+    nearVersion++;
+    if (nearCache.size > NEAR_MAX_TILES) {
+      const far = [...nearCache.entries()].map(([k, t]) => {
+        const mx = AREA.X0 + (t.tx + 0.5) * NEAR_TILE - cx;
+        const my = (t.ty + 0.5) * NEAR_TILE - cy;
+        return [k, mx * mx + my * my];
+      });
+      far.sort((a, b) => b[1] - a[1]);
+      for (let i = 0; i < far.length && nearCache.size > NEAR_MAX_TILES; i++) nearCache.delete(far[i][0]);
+    }
+  }
+  return out;
 }
 
 // ---- the own depth map (デプスマッピング), shown like a plotter's own-chart
@@ -863,9 +905,10 @@ function paintBack(ctx, { v, staticMap, bathy, reports, saved, selected, big, W,
   ctx.drawImage(staticMap, ox, oy, AREA.W * scale, AREA.H * scale);
   if (scale * RES > 1.5 && W / 2 / scale <= 4500) {
     // zoomed in: the 40 m cells would show as blocks — draw the part round the boat again, finer
-    const nr = nearStatic(cx, cy, W / 2 / scale);
-    const [nx, ny] = toPx(nr.x0, nr.y1);
-    ctx.drawImage(nr.canvas, nx, ny, nr.w * scale, nr.h * scale);
+    for (const t of nearTiles(cx, cy, W / 2 / scale)) {
+      const [nx, ny] = toPx(t.x0, t.y1);
+      ctx.drawImage(t.canvas, nx, ny, t.size * scale, t.size * scale);
+    }
   }
   if (bathy) drawDepthMap(ctx, bathy, toPx, scale, W, H);
 
@@ -1054,7 +1097,7 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
   const hard = Math.max(1, (m - 0.01) * Math.min(W, H));
   // the measured depths grow all the time while the sounder maps: a new tile is taken into the map layer at most once in 1.5 s
   const bv = !fullMap && bathy && bathy.layers ? bathy.version : 0;
-  let repaint = key !== L.key || (bv !== L.bv && nowMs - L.mapAt >= 1500);
+  let repaint = key !== L.key || (bv !== L.bv && nowMs - L.mapAt >= 1500) || (nearVersion !== L.nv && nowMs - L.mapAt >= 300);
   if (!repaint && (offX > soft || offY > soft)) repaint = offX > hard || offY > hard || nowMs - L.mapAt >= 2000; // (at most once in 2 s while the margin lasts)
   if (repaint) {
     const Wm = Math.ceil(W * f);
@@ -1075,6 +1118,7 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
     L.my = cy;
     L.key = key;
     L.bv = bv;
+    L.nv = nearVersion; // (taken before painting: tiles made by this paint make the next one come, until all are made)
     L.mapAt = nowMs;
     const toPxM = (x, y) => [(x - cx) * scale + Wm / 2, Hm / 2 - (y - cy) * scale];
     let mb = bathy;

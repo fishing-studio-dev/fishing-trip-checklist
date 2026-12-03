@@ -86,6 +86,11 @@
 - 目で確かめる：拡大した海図を走らせた画面を1枚撮る（`tests/e2e/out` の既存の海図の画面でよい）。継ぎ目が無いこと。
 - 150ms に届かないとき：原因が `nearTiles` 以外（魚探・DOM など）なら段1は合格とし、次の候補として STATUS に書く。`nearTiles` が原因で2回直しても届かないなら、未決事項に書いて止まる。
 
+**実施メモ（段1、2026-12-03）**
+- `src/ui/chart.js`：`nearStatic`／`staticNear` を、640m タイルの置き場（`nearCache`・`nearTiles`・`buildNearTile`）に変えた。`paintStatic` に `stride`（既定 `w`）を足した。`nearStatic` を呼んでいたのは `paintBack` の1か所だけ。
+- 背景の描き直しの条件に `nearVersion !== L.nv`（0.3秒に1回まで）を足した。`L.nv` は描く前の値を入れるので、途中でタイルができた回の次にもう1回描き直され、全部できると止まる。
+- 結果：lint・テスト339件・e2e 169/169・mobile 156/156。`qabot perf pc1280` の最大の長い処理は 51〜108ms（前 609〜1028ms）。残りは 3D の描画。継ぎ目なし（目視）。
+
 ## 段2：成績表 `tools/scorecard.mjs` — Sonnet 5.5・medium
 
 **ねらい**：変更のたびに同じ物差しで測り、前回と比べる（DIRECTIONS_R13 §0-2 の最初の一歩）。
