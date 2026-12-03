@@ -1,12 +1,37 @@
-// 暦（本作設定）: a game year of 60 days, four seasons of 15 days. Seasons follow
-// the sea, which runs about a month behind the land (R14): 春 = April–June
-// (the water warms), 夏 = July–September (warm), 秋 = October–December (it
-// cools), 冬 = January–March (cold). One game day stands for about six days of
-// the real calendar, five game days to a month. Day 1 of a save is 春の1日目
-// (early April). Everything here is a pure function of the day number.
+// 暦（本作設定）: four seasons a year; the length of a season is chosen when a
+// new game starts — 15 days (the original: a year of 60 days), or 6 or 5 days
+// (a year of 24 or 20), set with configureCalendar(). Seasons follow the sea,
+// which runs about a month behind the land (R14): 春 = April–June (the water
+// warms), 夏 = July–September (warm), 秋 = October–December (it cools), 冬 =
+// January–March (cold). With 15 days one game day stands for about six days
+// of the real calendar (five game days to a month); with fewer days to a
+// season each game day stands for more (the date is then only a tenth of the
+// month: 上旬・中旬・下旬). Day 1 of a save is 春の1日目 (April). Everything
+// here is a pure function of the day number and the configured season length.
+//
+// SEASON_DAYS and YEAR_DAYS are live bindings: importers see the new value after
+// configureCalendar(). Never copy them into a module-level constant — compute
+// from them when needed.
 
-export const YEAR_DAYS = 60;
-export const SEASON_DAYS = 15;
+export let YEAR_DAYS = 60;
+export let SEASON_DAYS = 15;
+
+/** Set the length of a season (15, 6 or 5 game days; anything else is 15). */
+export function configureCalendar(seasonDays) {
+  const n = seasonDays === 6 || seasonDays === 5 ? seasonDays : 15;
+  SEASON_DAYS = n;
+  YEAR_DAYS = 4 * n;
+}
+
+/** The configured length of a season in game days. */
+export function calendarDays() {
+  return SEASON_DAYS;
+}
+
+/** A number of days written for the 15-day season, in the current season's length (at least 1). */
+export function scaleDays(n15) {
+  return Math.max(1, Math.round((n15 * SEASON_DAYS) / 15));
+}
 export const SEASONS = [
   { id: 'spring', name: '春', months: '4〜6月', water: '水温の上がる時期' },
   { id: 'summer', name: '夏', months: '7〜9月', water: '水温の高い時期' },
@@ -15,7 +40,7 @@ export const SEASONS = [
 ];
 const MONTHS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3];
 
-/** Day within the year, 0..59 (day 1 → 0). */
+/** Day within the year, 0..YEAR_DAYS-1 (day 1 → 0). */
 export function yearDay(day) {
   return ((((day - 1) % YEAR_DAYS) + YEAR_DAYS) % YEAR_DAYS);
 }
@@ -25,10 +50,28 @@ export function yearOf(day) {
   return Math.floor((Math.max(1, day) - 1) / YEAR_DAYS) + 1;
 }
 
-/** The date the day stands for: month 1..12 and day of month (1, 7, 13, 19, 25). */
+const MONTH_LENGTHS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+/** Day of the real year (1..365) the middle of the year-day stands for, for a season of fewer than 15 days. */
+function realDayShort(yd) {
+  const span = 365 / YEAR_DAYS;
+  return ((91 + Math.floor(yd * span + span / 2) - 1) % 365) + 1; // 1 April = day 91
+}
+
+/**
+ * The date the day stands for: month 1..12 and day of month (1, 7, 13, 19, 25 with
+ * 15-day seasons). `period` is 上旬 / 中旬 / 下旬.
+ */
 export function dateOf(day) {
   const yd = yearDay(day);
-  return { month: MONTHS[Math.floor(yd / 5)], date: 1 + (yd % 5) * 6 };
+  if (SEASON_DAYS === 15) {
+    const date = 1 + (yd % 5) * 6;
+    return { month: MONTHS[Math.floor(yd / 5)], date, period: date <= 10 ? '上旬' : date <= 20 ? '中旬' : '下旬' };
+  }
+  let rest = realDayShort(yd);
+  let m = 0;
+  while (m < 11 && rest > MONTH_LENGTHS[m]) rest -= MONTH_LENGTHS[m++];
+  return { month: m + 1, date: rest, period: rest <= 10 ? '上旬' : rest <= 20 ? '中旬' : '下旬' };
 }
 
 /**
@@ -44,9 +87,10 @@ export function calendarOf(day) {
   const yd = yearDay(day);
   const si = Math.floor(yd / SEASON_DAYS);
   const season = SEASONS[si];
-  const { month, date } = dateOf(day);
+  const { month, date, period } = dateOf(day);
   const dayOfSeason = (yd % SEASON_DAYS) + 1;
-  const part = dayOfSeason <= 5 ? 'はじめ' : dayOfSeason <= 10 ? 'なかば' : 'おわり';
+  const part = ['はじめ', 'なかば', 'おわり'][Math.min(2, Math.floor(((dayOfSeason - 1) * 3) / SEASON_DAYS))];
+  const where = SEASON_DAYS === 15 ? `${month}月${date}日ごろ` : `${month}月${period}`;
   return {
     year: yearOf(day),
     yearDay: yd,
@@ -57,8 +101,9 @@ export function calendarOf(day) {
     part, // はじめ / なかば / おわり of the season
     month,
     date,
-    dateLabel: `${month}月${date}日ごろ`,
-    label: `${season.name} ${dayOfSeason}日目（${month}月${date}日ごろ）`,
+    period,
+    dateLabel: where,
+    label: `${season.name} ${dayOfSeason}日目（${where}）`,
     firstOfSeason: dayOfSeason === 1,
     lastOfYear: yd === YEAR_DAYS - 1,
   };
@@ -66,7 +111,8 @@ export function calendarOf(day) {
 
 /** Day of the real year (1..365) the game day stands for — used for the sun. */
 export function realDayOfYear(day) {
-  // 1 April = day 91 of the year; each game day covers six real days (its middle is +3)
+  // 1 April = day 91 of the year; with 15-day seasons each game day covers six real days (its middle is +3)
+  if (SEASON_DAYS !== 15) return realDayShort(yearDay(day));
   return ((91 + yearDay(day) * 6 + 3 - 1) % 365) + 1;
 }
 

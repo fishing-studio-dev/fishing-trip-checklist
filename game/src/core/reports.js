@@ -7,13 +7,13 @@
 import { PEERS, SPECIES, BRIEFING_T, METHODS, PEER_CATCH } from './data.js';
 import { createWorld, schoolPose, schoolTotal, activityAt, offBottomAt, tidePhase } from './world.js';
 import { HABITATS, SAWARA_ZONES, MADAI_GROUNDS, zoneLuck } from './season.js';
-import { dayTimes, daylightAt } from './calendar.js';
+import { dayTimes, daylightAt, calendarDays } from './calendar.js';
 import { areaNameAt, fmtClock, makeDayConditions, forecastOf, tideClass, compass8, CHART_LABELS, weatherOf, currentAt } from './sea.js';
 import { hashFloat } from './rng.js';
 
 const cache = new Map();
 function worldFor(seed, d) {
-  const k = `${seed}:${d}`;
+  const k = `${seed}:${d}:${calendarDays()}`; // the sea of a day depends on the season length
   if (!cache.has(k)) {
     if (cache.size > 40) cache.delete(cache.keys().next().value);
     cache.set(k, createWorld(seed, d, dayTimes(d).depart));

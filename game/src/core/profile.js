@@ -115,7 +115,7 @@ export function migrateProfile9to10(p9) {
       }
     }
   }
-  p.years = p.years && typeof p.years.reviewed === 'number' ? p.years : { reviewed: Math.floor(Math.max(0, p.day - 1) / 60) };
+  p.years = p.years && typeof p.years.reviewed === 'number' ? p.years : { reviewed: Math.floor(Math.max(0, p.day - 1) / YEAR_DAYS) };
   return p;
 }
 

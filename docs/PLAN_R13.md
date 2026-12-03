@@ -188,6 +188,17 @@
 
 **止まる条件**：日数の直書きが、上で挙げた以外の所で遊びの結果を大きく変えていて、`scaleDays` で包むかどうか判断がつかない場合。そのときは未決事項に書いて止まる。
 
+**実施メモ（段3、Sonnet 5.5、2026-12-03）**
+- 計画どおりに `calendar.js`（`configureCalendar`・`calendarDays`・`scaleDays`、`dateOf` の `period`）、`data.js`（`TIDE_CYCLES`・`TIDE_OFFSETS`・`HW_STEP`）、`sea.js`（潮・満潮・水温の揺れ・季節判定・台風）、`almanac.js`、`profile.js` を直した。`review.js` には `/ 60` の直書きはなく、すでに `YEAR_DAYS` だった（変更なし）。
+- **`scaleDays` で包んだ所**
+  - `season.js` `episode()`：`minLen`・`spread`（イサキなど `episode()` を使う滞在すべて）
+  - `season.js` `madaiSchool` の乗っ込みの作り直し：`Math.floor(d / scaleDays(6))`
+  - `season.js` `ajiEpisode`（3＋6）、`sawaraWave`（2＋5）、`madaiEpisode`（4＋7）、青物の滞在（2＋4、`blueSchools`）、イカの滞在（3＋5、`squidSchools`）：`scaleDays(最小) + floor(h * scaleDays(幅))`
+  - `almanac.js`：`usualAbundance(sp, day + scaleDays(7))`
+  - `sea.js`：水温の数日の揺れ `(day * 15 / SEASON_DAYS) / 2.5`（計画どおり）
+- 計画にないこと：`makeDayConditions` の台本水温も15日のときだけ（C314）、`reports.js`・`trial.js` の記憶のキーに季節の日数（C315）。包まなかった直書きの一覧は C316。
+- 確かめ：15日の結果は前と完全に同じ（`simgolden` の4本、3 seed × 400日の暦・潮・天気・水温・旬・群れの指紋、`npm run score` の収支と探す時間）。
+
 ## 段4：新しく始めるとき季節の日数を選ぶ（画面・セーブ） — Sonnet 5.5・medium
 
 **1. セーブ（`src/core/save.js`・`profile.js`）**

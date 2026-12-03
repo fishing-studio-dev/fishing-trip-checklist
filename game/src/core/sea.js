@@ -1,8 +1,8 @@
 // Fixed geography of the fictional sea area and the day's sea conditions.
 // Coordinates: metres, x = east, y = north. Port is on the south coast.
-import { AREA, PORT, TIDE_CYCLE, TIDE_PERIOD, TIDE_OFFSET, SEASON_SCRIPT, KURO_SEASON, TRIAL, isTrialDay, OFFSHORE } from './data.js';
+import { AREA, PORT, TIDE_CYCLES, TIDE_PERIOD, TIDE_OFFSETS, HW_STEP, SEASON_SCRIPT, KURO_SEASON, TRIAL, isTrialDay, OFFSHORE } from './data.js';
 import { hashFloat, noise1 } from './rng.js';
-import { YEAR_DAYS, yearPos, yearDay, calendarOf, dayTimes } from './calendar.js';
+import { YEAR_DAYS, SEASON_DAYS, calendarDays, yearPos, yearDay, calendarOf, dayTimes } from './calendar.js';
 
 export const FEATURES = {
   kitaNoSe: { name: '北の瀬', x: 2000, y: 2250, r: 220, h: 34 },
@@ -578,7 +578,7 @@ export function seasonCurve(pos) {
  */
 export function seasonalTemp(worldSeed, day) {
   const year = noise1(worldSeed * 5 + 3, day / YEAR_DAYS) * 0.8;
-  const spell = noise1(worldSeed * 3 + 5, day / 2.5) * 0.35;
+  const spell = noise1(worldSeed * 3 + 5, (day * 15) / SEASON_DAYS / 2.5) * 0.35; // a day stands for more of the real calendar in a shorter season
   return seasonCurve(yearPos(day)) + year + spell;
 }
 
@@ -588,12 +588,14 @@ export function yearAnomaly(worldSeed, day) {
 }
 
 export function tideOfDay(day) {
-  return TIDE_CYCLE[(((day + TIDE_OFFSET) % 15) + 15) % 15];
+  const n = calendarDays();
+  const cyc = TIDE_CYCLES[n];
+  return cyc[(((day + TIDE_OFFSETS[n]) % cyc.length) + cyc.length) % cyc.length];
 }
 
-/** The day's water temperature before rounding (season curve, or the early-season script). */
+/** The day's water temperature before rounding (season curve, or the early-season script with 15-day seasons). */
 function rawTemp(worldSeed, day) {
-  const script = SEASON_SCRIPT[day];
+  const script = SEASON_DAYS === 15 ? SEASON_SCRIPT[day] : null; // the script's water belongs to a 15-day spring
   return script && script.cond && script.cond.waterTemp != null ? script.cond.waterTemp : seasonalTemp(worldSeed, day);
 }
 
@@ -605,20 +607,22 @@ function rawTemp(worldSeed, day) {
  */
 export function seasonOf(worldSeed, day) {
   const t = rawTemp(worldSeed, day);
-  const trend = Math.round(((t - rawTemp(worldSeed, day - 2)) / 2) * 100) / 100;
+  // 15-day seasons: the change per day over two days; shorter seasons: over one day, with the threshold scaled to the faster change
+  const trend = SEASON_DAYS === 15 ? Math.round(((t - rawTemp(worldSeed, day - 2)) / 2) * 100) / 100 : Math.round((t - rawTemp(worldSeed, day - 1)) * 100) / 100;
+  const thr = (0.12 * 15) / SEASON_DAYS;
   let label;
-  if (trend >= 0.12) label = '水温の上がる時期';
-  else if (trend <= -0.12) label = '水温の下がる時期';
+  if (trend >= thr) label = '水温の上がる時期';
+  else if (trend <= -thr) label = '水温の下がる時期';
   else if (t >= 24) label = '水温の高い時期';
   else if (t <= 15.5) label = '水温の低い時期';
   else label = '水温の落ち着いた時期';
   const cal = calendarOf(day);
-  return { label, trend, nokkomi: trend >= 0.12 && t >= 14.6 && t <= 18.2, name: cal.seasonName, id: cal.season, dayOfSeason: cal.dayOfSeason, dateLabel: cal.dateLabel, calendar: cal.label };
+  return { label, trend, nokkomi: trend >= thr && t >= 14.6 && t <= 18.2, name: cal.seasonName, id: cal.season, dayOfSeason: cal.dayOfSeason, dateLabel: cal.dateLabel, calendar: cal.label };
 }
 
 /**
  * The day's weather (本作設定), a pure function of (seed, day). Nobody is kept
- * in port by the weather (R17: a season has only 15 days); a bad day is the
+ * in port by the weather (R17: a season has only a few days); a bad day is the
  * player's own call to rest. やや時化: a strong wind (the boat drifts fast,
  * the sea is rough) — most often in winter (the north-west monsoon), and for
  * two days when a typhoon passes far off in late summer. 霧: morning fog that
@@ -629,13 +633,17 @@ const ROUGH_BY_SEASON = [0.1, 0.08, 0.14, 0.3];
 const FOG_BY_SEASON = [0.24, 0.1, 0.06, 0.05];
 function typhoonOn(worldSeed, day) {
   // late summer (August–September): a typhoon passing far off makes two rough days
+  // (one day when a season is shorter than 15 days); the window is the same part of the year
   const yd = yearDay(day);
-  if (yd < 21 || yd > 29) return false;
+  const lo = Math.round((21 * YEAR_DAYS) / 60);
+  const hi = Math.round((29 * YEAR_DAYS) / 60);
+  const len = SEASON_DAYS === 15 ? 2 : 1;
+  if (yd < lo || yd > hi) return false;
   const year = Math.floor((day - 1) / YEAR_DAYS);
   for (let k = 0; k < 2; k++) {
     if (hashFloat(worldSeed, year, k, 709) > 0.6) continue;
-    const start = 21 + Math.floor(hashFloat(worldSeed, year, k, 710) * 8);
-    if (yd === start || yd === start + 1) return true;
+    const start = lo + Math.floor(hashFloat(worldSeed, year, k, 710) * (hi - lo));
+    if (yd >= start && yd < start + len) return true;
   }
   return false;
 }
@@ -674,7 +682,7 @@ export function visibilityAt(cond, t) {
 const WIND_TOWARD = [null, (40 * Math.PI) / 180, null, (135 * Math.PI) / 180];
 export function makeDayConditions(worldSeed, day) {
   const [tideName, tideAmp] = tideOfDay(day);
-  const highWater = (day * 50 * 60 + Math.floor(hashFloat(worldSeed, day, 11) * 3600)) % TIDE_PERIOD;
+  const highWater = (day * HW_STEP[calendarDays()] + Math.floor(hashFloat(worldSeed, day, 11) * 3600)) % TIDE_PERIOD;
   const si = calendarOf(day).seasonIndex;
   let windDir = hashFloat(worldSeed, day, 21) * Math.PI * 2; // direction wind blows TOWARD
   if (WIND_TOWARD[si] != null && hashFloat(worldSeed, day, 23) < 0.7) windDir = WIND_TOWARD[si] + (hashFloat(worldSeed, day, 24) - 0.5) * 1.4;
@@ -684,7 +692,7 @@ export function makeDayConditions(worldSeed, day) {
   if (script && script.cond) {
     if (script.cond.windSpeed != null) windSpeed = script.cond.windSpeed;
     if (script.cond.windDirDeg != null) windDir = (script.cond.windDirDeg * Math.PI) / 180;
-    if (script.cond.waterTemp != null) waterTemp = script.cond.waterTemp;
+    if (script.cond.waterTemp != null && SEASON_DAYS === 15) waterTemp = script.cond.waterTemp; // the scripted water is a 15-day spring's
   }
   const weather = weatherOf(worldSeed, day);
   if (isTrialDay(day)) {

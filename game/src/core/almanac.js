@@ -4,7 +4,7 @@
 // sea itself also follows how warm or cold this year runs, so a year can
 // differ from what is said.
 import { SPECIES, SEASONALITY, SIZE_SEASON } from './data.js';
-import { calendarOf, yearPos, dayTimes } from './calendar.js';
+import { calendarOf, yearPos, dayTimes, scaleDays } from './calendar.js';
 import { seasonalTemp, seasonCurve } from './sea.js';
 
 /** The general table value at a year position (0..1 from 1 April), smooth between months. */
@@ -53,7 +53,7 @@ export function almanacOf(worldSeed, day) {
   const calendar = calendarOf(day);
   const sun = dayTimes(day);
   const now = (sp) => usualAbundance(sp, day);
-  const later = (sp) => usualAbundance(sp, day + 7);
+  const later = (sp) => usualAbundance(sp, day + scaleDays(7));
   const fish = (sp) => ({ id: sp, name: SPECIES[sp].name });
   const inSeason = sellable().filter((sp) => now(sp) >= 0.88).map(fish);
   const arriving = sellable().filter((sp) => now(sp) < 0.88 && later(sp) - now(sp) >= 0.25).map(fish);

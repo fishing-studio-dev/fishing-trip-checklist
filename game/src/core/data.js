@@ -1109,13 +1109,23 @@ export const START_PROFILE = {
   slots: { helm_sounder: 'sounder_es1', starboard_reel: 'reel_hand', port_reel: null, stern_troll: null, starboard_hauler: null, roof_lights: null, rod_rack: null },
 };
 
-// ---- Tide (潮回り) table by day number modulo 15 (game calendar) ----
-export const TIDE_CYCLE = [
-  ['大潮', 0.34], ['大潮', 0.34], ['中潮', 0.26], ['中潮', 0.24], ['中潮', 0.22],
-  ['小潮', 0.15], ['小潮', 0.14], ['小潮', 0.14], ['長潮', 0.09], ['若潮', 0.12],
-  ['中潮', 0.21], ['中潮', 0.24], ['中潮', 0.27], ['大潮', 0.34], ['大潮', 0.34],
-];
-export const TIDE_OFFSET = 10; // day d uses TIDE_CYCLE[(d + TIDE_OFFSET) % 15]
+// ---- Tide (潮回り) table by day number modulo the cycle length (game calendar) ----
+// The cycle is as long as a season (15, 6 or 5 days): one lap of the table per season.
+export const TIDE_CYCLES = {
+  15: [
+    ['大潮', 0.34], ['大潮', 0.34], ['中潮', 0.26], ['中潮', 0.24], ['中潮', 0.22],
+    ['小潮', 0.15], ['小潮', 0.14], ['小潮', 0.14], ['長潮', 0.09], ['若潮', 0.12],
+    ['中潮', 0.21], ['中潮', 0.24], ['中潮', 0.27], ['大潮', 0.34], ['大潮', 0.34],
+  ],
+  6: [['大潮', 0.34], ['中潮', 0.25], ['小潮', 0.14], ['長潮', 0.09], ['若潮', 0.12], ['中潮', 0.24]],
+  5: [['大潮', 0.34], ['中潮', 0.25], ['小潮', 0.14], ['若潮', 0.11], ['中潮', 0.24]],
+};
+export const TIDE_CYCLE = TIDE_CYCLES[15];
+// day d uses TIDE_CYCLES[n][(d + TIDE_OFFSETS[n]) % n]: day 1 is always 中潮 just before 大潮
+export const TIDE_OFFSETS = { 15: 10, 6: 4, 5: 3 };
+export const TIDE_OFFSET = TIDE_OFFSETS[15];
+/** Seconds the high water moves later each day: 15 days = 50 minutes; otherwise TIDE_PERIOD / the days of a cycle. */
+export const HW_STEP = { 15: 3000, 6: 7452, 5: 8942 };
 /** 対馬暖流 background strength by season index (spring, summer, autumn, winter). */
 export const KURO_SEASON = [1.0, 1.25, 1.15, 0.8];
 export const TIDE_PERIOD = 44712; // 12.42 h

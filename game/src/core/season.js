@@ -7,7 +7,7 @@ import { SEASON_SCRIPT, SPECIES, MOODS, MOODS_FAR, OFFSHORE, OPEN_SEA, PORT, SAT
 import { hashFloat, hashString } from './rng.js';
 import { makeDayConditions, STRUCTURES, FEATURES, BANKS, areaNameAt, depthAt, isLand, nanatsuXY } from './sea.js';
 import { abundanceOf, bigShareOf } from './almanac.js';
-import { calendarOf } from './calendar.js';
+import { calendarOf, scaleDays } from './calendar.js';
 
 // 七つ曽根's peaks (第4期): the places the grounds below are tied to
 const NP = (i) => nanatsuXY(...[[-3900, 200], [-2600, -300], [-1300, 250], [0, -150], [1300, 300], [2600, -250], [3900, 100]][i]);
@@ -366,7 +366,7 @@ export function blueSchools(seed, d) {
     let start = 0;
     let ep = null;
     for (let i = 0; i < 2000; i++) {
-      const len = 2 + Math.floor(hashFloat(seed, gi, i, 521) * 4);
+      const len = scaleDays(2) + Math.floor(hashFloat(seed, gi, i, 521) * scaleDays(4));
       if (d < start + len) {
         ep = { i, present: hashFloat(seed, gi, i, 522) < 0.4 * gsk };
         break;
@@ -436,7 +436,7 @@ export function squidSchools(seed, d) {
     let start = 0;
     let ep = null;
     for (let i = 0; i < 2000; i++) {
-      const len = 3 + Math.floor(hashFloat(seed, gi, i, 601) * 5);
+      const len = scaleDays(3) + Math.floor(hashFloat(seed, gi, i, 601) * scaleDays(5));
       if (d < start + len) {
         ep = { i, present: hashFloat(seed, gi, i, 602) < 0.6 };
         break;
@@ -527,6 +527,8 @@ export const AMADAI_GROUNDS = [
 
 /** A multi-day stay: which episode covers day d, and is the fish there? */
 function episode(seed, key, d, minLen, spread, pPresent) {
+  minLen = scaleDays(minLen); // stays are written for 15-day seasons
+  spread = scaleDays(spread);
   let start = 0;
   for (let i = 0; i < 2000; i++) {
     const len = minLen + Math.floor(hashFloat(seed, key, i, 801) * spread);
@@ -715,7 +717,7 @@ const zoneIndex = (id) => SAWARA_ZONES.findIndex((z) => z.id === id);
 function ajiEpisode(seed, hi, d) {
   let start = 1;
   for (let i = 0; i < 2000; i++) {
-    const len = 3 + Math.floor(hashFloat(seed, hi, i, 101) * 6);
+    const len = scaleDays(3) + Math.floor(hashFloat(seed, hi, i, 101) * scaleDays(6));
     if (d < start + len) {
       const present = hashFloat(seed, hi, i, 102) < HABITATS[hi].weight * 0.55 + 0.15;
       return { i, start, len, present, last: d === start + len - 1 };
@@ -729,7 +731,7 @@ function ajiEpisode(seed, hi, d) {
 function sawaraWave(seed, d) {
   let start = 1;
   for (let i = 0; i < 2000; i++) {
-    const len = 2 + Math.floor(hashFloat(seed, i, 201) * 5);
+    const len = scaleDays(2) + Math.floor(hashFloat(seed, i, 201) * scaleDays(5));
     if (d < start + len) return { i, present: hashFloat(seed, i, 202) < 0.55 };
     start += len;
   }
@@ -804,7 +806,7 @@ export function sawaraSchool(seed, d, zoneId, n, k) {
 function madaiEpisode(seed, gi, d) {
   let start = 0;
   for (let i = 0; i < 2000; i++) {
-    const len = 4 + Math.floor(hashFloat(seed, gi, i, 401) * 7);
+    const len = scaleDays(4) + Math.floor(hashFloat(seed, gi, i, 401) * scaleDays(7));
     if (d < start + len) return { i, present: hashFloat(seed, gi, i, 402) < MADAI_GROUNDS[gi].weight, last: d === start + len - 1 };
     start += len;
   }
@@ -851,7 +853,7 @@ function madaiSchools(seed, d) {
       if (!nokkomi) return;
       // 乗っ込み: a bigger gathering with more large fish
       const n = (130 + hashFloat(seed, gi, d, 405) * 80) * (0.9 + 0.2 * hashFloat(seed, gi, d, 406));
-      const s = madaiSchool(seed, d, g.id, Math.round(n), 1000 + Math.floor(d / 6));
+      const s = madaiSchool(seed, d, g.id, Math.round(n), 1000 + Math.floor(d / scaleDays(6)));
       s.counts = splitCounts(Math.round(n), 0.3, 0.2);
       s.nokkomi = true; // the gathering stands well off the bottom in the mornings
       out.push(s);
