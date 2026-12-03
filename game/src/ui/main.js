@@ -2348,6 +2348,7 @@ let viewH = window.innerHeight;
 function readViewport() {
   viewW = window.innerWidth;
   viewH = window.innerHeight;
+  app.isPhone = viewW <= 900 || viewH <= 520; // (the same test as the CSS's phone media query)
 }
 window.addEventListener('resize', readViewport);
 window.addEventListener('orientationchange', readViewport);

@@ -239,16 +239,16 @@ function skillCard(profile) {
   const os = skillForLevel(ox.level);
   const bar = (x) => `<div class="bar"><i style="width:${x.max ? 100 : Math.round((x.into / x.need) * 100)}%"></i></div><p class="note" style="margin:0 0 8px">${x.max ? '最大レベル' : `次のレベルまで ${x.need - x.into} 経験`}</p>`;
   return `<div class="card"><h2>漁師の腕前</h2>
-    <dl class="kv"><dt>${esc(METHODS.handline.name)}</dt><dd><b>Lv ${hx.level}</b></dd></dl>${bar(hx)}
-    <details class="skill-d"><summary>手際の数字</summary><dl class="kv"><dt>餌付け・準備</dt><dd>${sk.rebait.toFixed(1)}秒</dd><dt>取り込み</dt><dd>${sk.unhook.toFixed(1)}秒/尾</dd><dt>巻上げ</dt><dd>${cyc.retrieveSpeed.toFixed(2)}m/秒</dd><dt>手返し目安</dt><dd>${sec(cyc.total)}/回</dd></dl></details>
-    <dl class="kv" style="margin-top:10px"><dt>${esc(METHODS.troll.name)}</dt><dd><b>Lv ${tx.level}</b></dd></dl>${bar(tx)}
-    <details class="skill-d"><summary>手際の数字</summary><dl class="kv"><dt>仕掛けの投入</dt><dd>${ts.deploy.toFixed(0)}秒</dd><dt>やり取り</dt><dd>${ts.fight.toFixed(0)}秒</dd><dt>手繰り</dt><dd>${ts.haul.toFixed(2)}m/秒</dd><dt>1本あたりの手返し</dt><dd>${sec(tc.total)}</dd></dl></details>
-    <dl class="kv" style="margin-top:10px"><dt>${esc(METHODS.longline.name)}</dt><dd><b>Lv ${lx.level}</b></dd></dl>${bar(lx)}
-    <details class="skill-d"><summary>手際の数字</summary><dl class="kv"><dt>投縄（約${lineM}m）</dt><dd>${sec(lineM / ls.setSpeed)}</dd><dt>揚げ縄（魚なし）</dt><dd>${sec(lineM / ls.haul)}</dd><dt>取り込み</dt><dd>${ls.unhook.toFixed(0)}秒/枚</dd></dl></details>
-    <dl class="kv" style="margin-top:10px"><dt>${esc(METHODS.negyo.name)}</dt><dd><b>Lv ${nx.level}</b></dd></dl>${bar(nx)}
-    <details class="skill-d"><summary>手際の数字</summary><dl class="kv"><dt>根掛かり（Lv1を100として）</dt><dd>${Math.round(ns.snagMul * 100)}</dd><dt>仕掛けの付け直し</dt><dd>${ns.rerig.toFixed(0)}秒</dd><dt>餌付け・準備</dt><dd>${ns.rebait.toFixed(1)}秒</dd></dl></details>
-    <dl class="kv" style="margin-top:10px"><dt>${esc(METHODS.oyogase.name)}</dt><dd><b>Lv ${ox.level}</b></dd></dl>${bar(ox)}
-    <details class="skill-d"><summary>手際の数字</summary><dl class="kv"><dt>やり取り（6kgの青物）</dt><dd>${os.fight.toFixed(0)}秒</dd><dt>活きアジを付ける</dt><dd>${os.rebait.toFixed(1)}秒</dd></dl></details>
+    <div class="skill-grid"><div class="skill-row"><dl class="kv"><dt>${esc(METHODS.handline.name)}</dt><dd><b>Lv ${hx.level}</b></dd></dl>${bar(hx)}
+    <details class="skill-d"><summary>手際の数字</summary><dl class="kv"><dt>餌付け・準備</dt><dd>${sk.rebait.toFixed(1)}秒</dd><dt>取り込み</dt><dd>${sk.unhook.toFixed(1)}秒/尾</dd><dt>巻上げ</dt><dd>${cyc.retrieveSpeed.toFixed(2)}m/秒</dd><dt>手返し目安</dt><dd>${sec(cyc.total)}/回</dd></dl></details></div>
+    <div class="skill-row"><dl class="kv" style="margin-top:10px"><dt>${esc(METHODS.troll.name)}</dt><dd><b>Lv ${tx.level}</b></dd></dl>${bar(tx)}
+    <details class="skill-d"><summary>手際の数字</summary><dl class="kv"><dt>仕掛けの投入</dt><dd>${ts.deploy.toFixed(0)}秒</dd><dt>やり取り</dt><dd>${ts.fight.toFixed(0)}秒</dd><dt>手繰り</dt><dd>${ts.haul.toFixed(2)}m/秒</dd><dt>1本あたりの手返し</dt><dd>${sec(tc.total)}</dd></dl></details></div>
+    <div class="skill-row"><dl class="kv" style="margin-top:10px"><dt>${esc(METHODS.longline.name)}</dt><dd><b>Lv ${lx.level}</b></dd></dl>${bar(lx)}
+    <details class="skill-d"><summary>手際の数字</summary><dl class="kv"><dt>投縄（約${lineM}m）</dt><dd>${sec(lineM / ls.setSpeed)}</dd><dt>揚げ縄（魚なし）</dt><dd>${sec(lineM / ls.haul)}</dd><dt>取り込み</dt><dd>${ls.unhook.toFixed(0)}秒/枚</dd></dl></details></div>
+    <div class="skill-row"><dl class="kv" style="margin-top:10px"><dt>${esc(METHODS.negyo.name)}</dt><dd><b>Lv ${nx.level}</b></dd></dl>${bar(nx)}
+    <details class="skill-d"><summary>手際の数字</summary><dl class="kv"><dt>根掛かり（Lv1を100として）</dt><dd>${Math.round(ns.snagMul * 100)}</dd><dt>仕掛けの付け直し</dt><dd>${ns.rerig.toFixed(0)}秒</dd><dt>餌付け・準備</dt><dd>${ns.rebait.toFixed(1)}秒</dd></dl></details></div>
+    <div class="skill-row"><dl class="kv" style="margin-top:10px"><dt>${esc(METHODS.oyogase.name)}</dt><dd><b>Lv ${ox.level}</b></dd></dl>${bar(ox)}
+    <details class="skill-d"><summary>手際の数字</summary><dl class="kv"><dt>やり取り（6kgの青物）</dt><dd>${os.fight.toFixed(0)}秒</dd><dt>活きアジを付ける</dt><dd>${os.rebait.toFixed(1)}秒</dd></dl></details></div></div>
     <p class="note">手返し目安：一本釣りは水深30mで3本針すべてに掛かったとき、曳縄は1本掛かってから仕掛けを出し直すまで。延縄は張る・揚げるのが速いほど、同じ時間に多く浸けられます。魚が少ない場所では腕前の差は小さくなります。</p></div>`;
 }
 
@@ -279,7 +279,7 @@ function boatCard(profile) {
   const goal = next.map((it) => `<p class="note">次の設備：${esc(it.name)}（${money(itemPrice(profile, it))}）${profile.funds >= itemPrice(profile, it) ? '<span class="tag good">購入可能</span>' : ` まであと${money(itemPrice(profile, it) - profile.funds)}`}</p>`).join('');
   const cheapest = boatOffers(profile).map((o) => boatPrice(profile, o) - tradeInOf(profile, model.id)).sort((a, b) => a - b)[0];
   const boatGoal = cheapest != null ? `<p class="note">船の買い替え：下取り後 ${money(cheapest)} から${profile.funds >= cheapest ? '<span class="tag good">検討できる</span>' : ''}</p>` : '';
-  return `<div class="card"><h2>船・装備</h2>
+  return `<div class="card boat"><h2>船・装備</h2>
     <dl class="kv"><dt>船名</dt><dd>${esc(profile.boat.name)}</dd><dt>船体</dt><dd>${esc(model.name)}（${model.length}m）</dd><dt>魚倉</dt><dd>${model.holdKg}kg</dd><dt>全速</dt><dd>${(model.speeds[model.steps.full] * 1.944).toFixed(0)}ノット</dd><dt>行ける範囲</dt><dd>${esc(model.range ? model.range.label : '')}</dd>${slots}</dl>
     ${goal}${boatGoal}<div class="actions"><button type="button" class="btn" data-act="equip">装備</button><button type="button" class="btn" data-act="market">船の買い替え</button></div></div>`;
 }
@@ -458,10 +458,10 @@ export function portScreen(app) {
       <div class="brief-chart"><canvas id="portChart" width="380" height="380"></canvas>
         <p class="note">● 水揚げ ◎ 魚探の反応 △ 目撃 × 反応なし（仲間が観測した地点・時刻。今の魚の位置ではありません）　A〜D 候補${(p.marks || []).length ? '　黄色は自分の印（▲現在地 ■魚探 ◆左右 ✚ソナー）' : ''}</p>
         <div class="actions"><button type="button" class="btn small" data-act="marks">自分の印の一覧（${(p.marks || []).length}）</button></div></div>
-      <div class="cands">${cands.map((c, i) => candidateCard(c, today, p, !!(app.forecast && app.forecast.weather && app.forecast.weather.storm), i === 0)).join('')}</div>
+      <div class="cands">${cands.map((c, i) => candidateCard(c, today, p, !!(app.forecast && app.forecast.weather && app.forecast.weather.storm), i === 0 && !app.isPhone)).join('')}</div>
     </div>
     ${app.forecast && app.forecast.weather && app.forecast.weather.storm ? `<div class="card storm"><h2>時化のため出漁中止</h2><p>風が強く海が荒れています（${app.forecast.windSpeed.toFixed(0)}m/s前後）。仲間も今日は出ません。港で休んで明日に備えます。</p>
-      <div class="actions"><button type="button" class="btn primary" data-act="restDay">今日は休む（翌朝へ）</button><button type="button" class="btn" data-act="help">手引き</button></div></div>` : `${crewChoice(app)}${nightChoice(app)}
+      <div class="actions"><button type="button" class="btn primary" data-act="restDay">今日は休む（翌朝へ）</button><button type="button" class="btn" data-act="help">手引き</button></div></div>` : `${app.isPhone ? `<details class="depart-opts"><summary>出港の設定（甲板員・夕方から）</summary>${crewChoice(app)}${nightChoice(app)}</details>` : `${crewChoice(app)}${nightChoice(app)}`}
     <div class="actions"><button type="button" class="btn" data-act="depart">狙いを決めずに出港</button><button type="button" class="btn" data-act="restDay">今日は休む（翌朝へ）</button><button type="button" class="btn" data-act="help">手引き</button>${fullscreenButton()}</div>`}
   </div>
   `)}
