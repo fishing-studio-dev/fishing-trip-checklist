@@ -657,6 +657,7 @@ function cmd(name, arg = null) {
       break;
     case 'throttleSet':
       r = setHelm(v, { throttle: arg });
+      closeThrottleMenu();
       break;
     case 'method': {
       const avail = availableMethods(v);
@@ -1866,6 +1867,9 @@ document.addEventListener('click', (e) => {
     case 'more':
       toggle(act);
       break;
+    case 'throttleMenu':
+      toggleThrottleMenu();
+      break;
     default:
       cmd(act, b.dataset.step != null ? Number(b.dataset.step) : null);
   }
@@ -2137,6 +2141,37 @@ function renderChips(el, items) {
 }
 
 // ---- 前進・後進のレバー（R15）: drag the knob or tap a notch; up is ahead, down is astern ----
+/** 縦持ちの「段」の一覧（PLAN_R11 段1）: opens above the 段 button, a tap on a step sets the lever there (the same throttleSet), a press outside closes it. */
+function closeThrottleMenu() {
+  const m = $('throttleMenu');
+  if (m) m.hidden = true;
+}
+function toggleThrottleMenu() {
+  const m = $('throttleMenu');
+  const v = app.voyage;
+  if (!v || !m) return;
+  if (!m.hidden) {
+    closeThrottleMenu();
+    return;
+  }
+  const model = BOATS[v.modelId];
+  const n = model.throttleNames.length;
+  m.innerHTML = model.throttleNames
+    .map((name, i) => ({ name, i }))
+    .reverse()
+    .map(({ name, i }) => `<button type="button" role="menuitem" class="${i === v.boat.throttle ? 'on' : ''}${i === model.steps.stop ? ' neutral' : ''}" data-act="throttleSet" data-step="${i}">${i === model.steps.stop ? '中立' : name}</button>`)
+    .join('');
+  m.hidden = false;
+  const r = $('throttleName').getBoundingClientRect();
+  const h = m.getBoundingClientRect().height || n * 44;
+  m.style.left = `${Math.max(4, Math.min(window.innerWidth - m.getBoundingClientRect().width - 4, r.left + r.width / 2 - m.getBoundingClientRect().width / 2))}px`;
+  m.style.top = `${Math.max(4, r.top - h - 6)}px`;
+}
+document.addEventListener('pointerdown', (ev) => {
+  const m = $('throttleMenu');
+  if (m && !m.hidden && !ev.target.closest('#throttleMenu') && !ev.target.closest('#throttleName')) closeThrottleMenu();
+}, true);
+
 let leverModel = null;
 function buildLever(model) {
   if (leverModel === model.id) return;
@@ -2221,6 +2256,7 @@ function updateHudStatic() {
   if (!v || app.screen !== 'sea') return;
   const model = BOATS[v.modelId];
   $('throttleLabel').textContent = model.throttleNames[v.boat.throttle];
+  $('throttleName').textContent = v.boat.throttle === model.steps.stop ? '中立' : model.throttleNames[v.boat.throttle];
   updateHelmGauges(v, model);
   const op = $('btnOp');
   if (isLonglining(v)) {
@@ -2270,9 +2306,9 @@ function updateHudStatic() {
   $('sounderOpen').hidden = app.sounderOpen || instOn;
   $('chartPanel').classList.toggle('big', app.chartBig);
   $('chartFoot').hidden = !app.chartBig;
-  if (!app.chartBig) $('chartTitle').textContent = '海図（GPSプロッター）';
+  if (!app.chartBig) $('chartTitle').textContent = app.narrowHeads && app.narrowHeads.chart ? '海図' : '海図（GPSプロッター）';
   $('chartToggle').textContent = app.chartBig ? '閉じる' : '拡大';
-  $('sounderTitle').textContent = EQUIPMENT[v.equip.sounderId].name;
+  $('sounderTitle').textContent = app.narrowHeads && app.narrowHeads.sounder ? '魚探' : EQUIPMENT[v.equip.sounderId].name;
   $('btnSonar').hidden = !v.sonar || instOn; // the instrument layout always shows the sonar
   $('sonarPanel').hidden = !(v.sonar && (app.sonarOpen || instOn));
   if (v.sonar) $('sonarRange').textContent = `${v.sonar.range}m`;
@@ -2314,6 +2350,12 @@ function hudMode() {
 /** Lay the HUD out; the operation panel keeps where it was scrolled (the layout resets its size, which would send it to the top). */
 function layoutHud() {
   readViewport(); // a layout pass is the one place that may ask the browser for the size
+  // a narrow window head (under 220 px) writes the short names (PLAN_R11 段1); measured from the last layout, here only
+  const nh = { chart: $('chartPanel').offsetWidth > 0 && $('chartPanel').offsetWidth < 220, sounder: $('sounderPanel').offsetWidth > 0 && $('sounderPanel').offsetWidth < 220 };
+  if (!app.narrowHeads || app.narrowHeads.chart !== nh.chart || app.narrowHeads.sounder !== nh.sounder) {
+    app.narrowHeads = nh;
+    if (app.voyage && app.screen === 'sea') updateHudStatic();
+  }
   const op = $('opPanel');
   const top = op.scrollTop;
   layoutHudNow();
@@ -3592,7 +3634,7 @@ function frame(now) {
       $('chartHome').hidden = !(app.chartPan && app.chartBig && app.chartSpanIdx !== 0);
       // on phones the status chips step aside: the time and depth go in the chart's title
       const ph = hudMode();
-      const t = ph.land || ph.port ? `海図 ${fmtClock(v.world.time)}・水深${v.obs.cols.length ? v.obs.cols[v.obs.cols.length - 1].bottom.toFixed(0) : '--'}m・${areaNameAt(v.boat.x, v.boat.y)}` : '海図（GPSプロッター）';
+      const t = ph.land || ph.port ? `海図 ${fmtClock(v.world.time)}・水深${v.obs.cols.length ? v.obs.cols[v.obs.cols.length - 1].bottom.toFixed(0) : '--'}m・${areaNameAt(v.boat.x, v.boat.y)}` : app.narrowHeads && app.narrowHeads.chart ? '海図' : '海図（GPSプロッター）';
       if ($('chartTitle').textContent !== t) $('chartTitle').textContent = t;
     }
     if (now - chartAt >= 100) chartAt = now; // (at most 10 looks a second; most of them paint nothing: the map layer only moves)

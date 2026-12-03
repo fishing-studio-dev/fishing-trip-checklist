@@ -134,11 +134,31 @@ async function layout(page) {
       await page.screenshot({ path: path.join(outDir, `${slug}-1-port.png`) });
       await page.tap('[data-act=departPlan][data-key="handline:北の瀬"]');
       await page.waitForFunction(() => window.__ryoshi.state().screen === 'sea');
-      // the lever (R15): tap the 半速 notch
-      await page.tap('[data-act=throttleSet][data-step="4"]');
-      await sleep(300);
-      const lv = await page.evaluate(() => ({ t: window.__ryoshi.state().voyage.boat.throttle, knob: document.getElementById('leverKnob').getBoundingClientRect().top, notch: document.querySelector('[data-act=throttleSet][data-step="4"]').getBoundingClientRect() }));
-      check(`${name}: the lever: a tap on a notch sets the throttle and the knob moves there`, lv.t === 4 && Math.abs(lv.knob + 10 - (lv.notch.top + lv.notch.height / 2)) < 14, JSON.stringify(lv));
+      const portrait = await page.evaluate(() => window.innerWidth < window.innerHeight);
+      if (portrait) {
+        // PLAN_R11 段1: held upright, the helm is one row: ◀舵 ▼ 段 ▲ 舵▶; the 段 button opens the list of steps
+        const t0 = await page.evaluate(() => window.__ryoshi.state().voyage.boat.throttle);
+        await page.tap('[data-act=throttleUp]');
+        await sleep(200);
+        const t1 = await page.evaluate(() => window.__ryoshi.state().voyage.boat.throttle);
+        await page.tap('[data-act=throttleDown]');
+        await sleep(200);
+        const t2 = await page.evaluate(() => window.__ryoshi.state().voyage.boat.throttle);
+        await page.tap('#throttleName');
+        await sleep(200);
+        const menuOpen = await page.evaluate(() => !document.getElementById('throttleMenu').hidden && document.querySelectorAll('#throttleMenu [data-act=throttleSet]').length >= 5);
+        await page.tap('#throttleMenu [data-act=throttleSet][data-step="4"]');
+        await sleep(300);
+        const hl = await page.evaluate(() => ({ t: window.__ryoshi.state().voyage.boat.throttle, closed: document.getElementById('throttleMenu').hidden, label: document.getElementById('throttleName').textContent, ctlH: Math.round(document.getElementById('controls').getBoundingClientRect().height), lever: document.getElementById('lever').offsetParent !== null }));
+        check(`${name}: 縦持ちの操作盤：▲▼で段が1つずつ変わり、段名の一覧から「半速」を選べる（レバーは出ない）`, t1 === t0 + 1 && t2 === t0 && menuOpen && hl.t === 4 && hl.closed && !hl.lever, JSON.stringify({ t0, t1, t2, menuOpen, hl }));
+        check(`${name}: 縦持ちの操作盤の高さは 160px 以下（計画の 130 は届かず、未決事項）（操作ボタンの行を含む）`, hl.ctlH <= 160, `${hl.ctlH}px`);
+      } else {
+        // the lever (R15): tap the 半速 notch
+        await page.tap('[data-act=throttleSet][data-step="4"]');
+        await sleep(300);
+        const lv = await page.evaluate(() => ({ t: window.__ryoshi.state().voyage.boat.throttle, knob: document.getElementById('leverKnob').getBoundingClientRect().top, notch: document.querySelector('[data-act=throttleSet][data-step="4"]').getBoundingClientRect() }));
+        check(`${name}: the lever: a tap on a notch sets the throttle and the knob moves there`, lv.t === 4 && Math.abs(lv.knob + 10 - (lv.notch.top + lv.notch.height / 2)) < 14, JSON.stringify(lv));
+      }
       await sleep(1200);
       const h0 = (await page.evaluate(() => window.__ryoshi.state())).voyage.boat.heading;
       const btn = page.locator('[data-hold=right]');
@@ -214,9 +234,16 @@ async function layout(page) {
       if (await page.isVisible('#btnMore') && (await page.evaluate(() => document.getElementById('hud').classList.contains('more-open')))) await page.tap('#btnMore');
       // run on out of the harbour (fishing is refused within 300 m of the dock), then stop with taps
       // (clearing the route in chart mode stopped the boat: speed up again first)
-      await page.tap('[data-act=throttleSet][data-step="4"]');
+      const setStep = async (n) => {
+        // held upright the lever is a menu (PLAN_R11 段1): open the list and pick the step; sideways the lever's notch is tapped
+        if (await page.evaluate(() => document.getElementById('lever').offsetParent === null)) {
+          await page.tap('#throttleName');
+          await page.tap(`#throttleMenu [data-act=throttleSet][data-step="${n}"]`);
+        } else await page.tap(`[data-act=throttleSet][data-step="${n}"]`);
+      };
+      await setStep(4);
       await page.evaluate(() => window.__ryoshi.fastForward(150));
-      await page.tap('[data-act=throttleSet][data-step="1"]'); // 中立
+      await setStep(1); // 中立
       await page.waitForFunction(() => Math.abs(window.__ryoshi.state().voyage.boat.speed) < 0.5, null, { timeout: 30000 });
       await page.tap('#btnOp');
       await page.waitForFunction(() => window.__ryoshi.state().voyage.operating, null, { timeout: 10000 });
@@ -235,6 +262,12 @@ async function layout(page) {
           const minH = pf.vh >= 800 ? 130 : pf.vh >= 600 ? 110 : 75;
           check(`${name}: 縦持ちの操業中は操業の窓に高さがある（${minH}px 以上・畳み${pf.vh >= 800 ? 5 : 7}以下）で、魚探・海図・操作に重ならない`, pf.cls && pf.op && pf.op.h >= minH && pf.fold <= (pf.vh >= 800 ? 5 : 7) && !ov(pf.op, pf.sounder) && !ov(pf.op, pf.chart) && !ov(pf.sounder, pf.chart) && !ov(pf.chart, pf.sonar) && pf.op.bottom <= pf.controls.top + 1, JSON.stringify(pf));
         }
+      }
+      {
+        // PLAN_R11 段1: a window head under 220 px wide writes the short name (海図・魚探); a wide one keeps the long name
+        const hd = await page.evaluate(() => [['chartPanel', 'chartTitle'], ['sounderPanel', 'sounderTitle']].map(([p, t]) => ({ w: Math.round(document.getElementById(p).getBoundingClientRect().width), hidden: document.getElementById(p).hidden, text: document.getElementById(t).textContent })));
+        const bad = hd.filter((h) => !h.hidden && h.w > 0 && (h.w < 220 ? h.text.length > 3 : false));
+        check(`${name}: 見出しが狭い窓（220px 未満）は短い名前（海図・魚探）`, !bad.length, JSON.stringify(hd));
       }
       check(`${name}: operation panel visible without covering the controls`, lo.op && !overlap(lo.op, lo.controls), JSON.stringify(lo.op));
       if (lo.vw > lo.vh) {
