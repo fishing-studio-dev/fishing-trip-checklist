@@ -604,10 +604,17 @@ table.market td.down { color: #7fd3ff; }
 
 /* ---- 縦持ちのシステムボタン（R9 段5b）: 常に出すのは［×1］［停止］と［その他］だけ。ほかは「その他」の中（語の途中で折り返さない） */
 .hud-controls .ctl { white-space: nowrap; }
-#hud.phone-port #sysGroup > :not(#btnSpeed):not(#btnPause) { display: none; }
-#hud.phone-port #sysGroup { flex-wrap: nowrap; }
-#hud.phone-port.more-open #sysGroup { display: flex; flex-wrap: wrap; position: fixed; right: 8px; bottom: 126px; max-width: 300px; justify-content: flex-end; z-index: 8; padding: 6px; border-radius: 10px; background: var(--panel-solid, #0a1a2b); border: 1px solid var(--line); box-shadow: 0 4px 12px rgba(0,0,0,.5); }
-#hud.phone-port.more-open #sysGroup > :not(#btnSpeed):not(#btnPause) { display: inline-flex; }
+#hud.phone-port #sysGroup { display: none; }
+/* 縦持ちの操作盤は2行（PLAN_R11 段1b）: 舵の行／操作ボタン＋［その他］。早送り・停止は［その他］の一覧の中 */
+#hud.phone-port .hud-controls { flex-wrap: wrap; justify-content: center; }
+#hud.phone-port #helmGroup { flex: 1 0 100%; justify-content: center; }
+#hud.phone-port .cmds { flex: 1 1 auto; flex-wrap: nowrap; min-width: 0; }
+#hud.phone-port .cmds .ctl, #hud.phone-port #btnMore { font-size: 13px; padding: 4px 6px; min-width: 0; }
+#hud.phone-port #btnMethod { max-width: 76px; overflow: hidden; text-overflow: ellipsis; }
+#hud.phone-port #btnMore { flex: none; min-height: 40px; }
+@media (max-width: 360px) { #hud.phone-port .cmds .ctl, #hud.phone-port #btnMore { font-size: 12px; padding: 4px 4px; } #hud.phone-port #btnMethod { max-width: 62px; } #hud.phone-port .cmds { gap: 2px; } }
+#hud.phone-port.more-open #sysGroup { display: flex; flex-wrap: wrap; position: fixed; right: 8px; bottom: calc(var(--ctl-h, 100px) + 12px); max-width: 300px; justify-content: flex-end; z-index: 8; padding: 6px; border-radius: 10px; background: var(--panel-solid, #0a1a2b); border: 1px solid var(--line); box-shadow: 0 4px 12px rgba(0,0,0,.5); }
+#hud.phone-port.more-open #sysGroup > * { display: inline-flex; }
 #hud.phone-port.more-open #sysGroup > [hidden] { display: none; }
 #hud.phone-port .more-btn { align-self: center; }
 

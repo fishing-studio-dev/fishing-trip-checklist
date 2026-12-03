@@ -2263,7 +2263,7 @@ function updateHudStatic() {
     op.innerHTML = v.op.kind === 'set' ? '投縄中…' : '揚げ縄中…';
     op.disabled = true;
   } else if (isOperating(v)) {
-    op.innerHTML = v.op.state === 'stopping' ? '回収中…' : '回収・終了<kbd>Space</kbd>';
+    op.innerHTML = v.op.state === 'stopping' ? '回収中…' : `${hudMode().port ? '終了' : '回収・終了'}<kbd>Space</kbd>`; // (short upright, so the row of buttons stays on one line)
     op.disabled = v.op.state === 'stopping';
   } else if (v.method === 'longline') {
     op.innerHTML = lineInWater(v) ? '揚げ縄<kbd>Space</kbd>' : '投縄開始<kbd>Space</kbd>';
@@ -2412,6 +2412,7 @@ function layoutHudNow() {
   for (const el of [op, msgs, top]) el.style.top = el.style.bottom = el.style.maxHeight = el.style.left = el.style.width = '';
   const appR = $('app').getBoundingClientRect();
   const ctl = $('controls').getBoundingClientRect();
+  $('hud').style.setProperty('--ctl-h', `${Math.round(ctl.height)}px`); // (the 「その他」 list opens just above the controls)
   const rel = (y) => y - appR.top;
   const aboveControls = appR.bottom - ctl.top + 6;
   if (!land && !port) {
@@ -2593,8 +2594,8 @@ function layoutPortraitFish(appR, ctl) {
   const y0 = gap + topH + gap;
   const H = Math.max(120, ctl.top - appR.top - gap - y0 - gdH - wbH);
   const W = appR.width - gap * 2;
-  const sH = Math.round(H * 0.3 - gap);
-  const oH = Math.round(H * 0.42 - gap);
+  const sH = Math.round(H * 0.28 - gap);
+  const oH = Math.round(H * 0.48 - gap); // (the operation window gets the most: PLAN_R11 段1b)
   const bH = H - sH - oH - gap * 2;
   const head = (el) => (el.querySelector('.panel-head') ? el.querySelector('.panel-head').getBoundingClientRect().height : 22);
   const put = (el, l, t, w, h) => {

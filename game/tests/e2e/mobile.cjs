@@ -151,7 +151,29 @@ async function layout(page) {
         await sleep(300);
         const hl = await page.evaluate(() => ({ t: window.__ryoshi.state().voyage.boat.throttle, closed: document.getElementById('throttleMenu').hidden, label: document.getElementById('throttleName').textContent, ctlH: Math.round(document.getElementById('controls').getBoundingClientRect().height), lever: document.getElementById('lever').offsetParent !== null }));
         check(`${name}: 縦持ちの操作盤：▲▼で段が1つずつ変わり、段名の一覧から「半速」を選べる（レバーは出ない）`, t1 === t0 + 1 && t2 === t0 && menuOpen && hl.t === 4 && hl.closed && !hl.lever, JSON.stringify({ t0, t1, t2, menuOpen, hl }));
-        check(`${name}: 縦持ちの操作盤の高さは 160px 以下（計画の 130 は届かず、未決事項）（操作ボタンの行を含む）`, hl.ctlH <= 160, `${hl.ctlH}px`);
+        check(`${name}: 縦持ちの操作盤の高さは 110px 以下（2行）（操作ボタンの行を含む）`, hl.ctlH <= 110, `${hl.ctlH}px`);
+        const row = await page.evaluate(() => {
+          const vis = [...document.querySelectorAll('#controls .cmds .ctl, #btnMore')].filter((b) => b.offsetParent !== null).map((b) => Math.round(b.getBoundingClientRect().top));
+          return { tops: vis, scrollW: document.documentElement.scrollWidth, vw: window.innerWidth };
+        });
+        check(`${name}: 縦持ちの操作ボタンの行が折り返さず、横にはみ出さない`, row.tops.length >= 5 && Math.max(...row.tops) - Math.min(...row.tops) <= 2 && row.scrollW <= row.vw, JSON.stringify(row));
+        // 早送り・停止は［その他］の一覧の中
+        if (!(await page.evaluate(() => document.getElementById('hud').classList.contains('more-open')))) await page.tap('#btnMore');
+        await sleep(200);
+        const mo = await page.evaluate(() => { const g = (id) => document.getElementById(id).getBoundingClientRect(); return { speed: document.getElementById('btnSpeed').offsetParent !== null, pause: document.getElementById('btnPause').offsetParent !== null, listBottom: g('sysGroup').bottom, ctlTop: g('controls').top, idx: window.__ryoshi.app.speedIdx }; });
+        await page.tap('[data-act=speed]');
+        await sleep(200);
+        const idx2 = await page.evaluate(() => window.__ryoshi.app.speedIdx);
+        await page.tap('#btnMore');
+        await page.tap('[data-act=pause]');
+        await sleep(200);
+        const p1 = await page.evaluate(() => window.__ryoshi.app.paused);
+        await page.tap('#btnMore');
+        await page.tap('[data-act=pause]');
+        await sleep(200);
+        const p2 = await page.evaluate(() => window.__ryoshi.app.paused);
+        await page.evaluate(() => { window.__ryoshi.app.speedIdx = 0; });
+        check(`${name}: ［その他］の一覧に［早送り］［停止］があり、押すと効く（一覧は操作盤の上）`, mo.speed && mo.pause && mo.listBottom <= mo.ctlTop + 1 && idx2 !== mo.idx && p1 === true && p2 === false, JSON.stringify({ mo, idx2, p1, p2 }));
       } else {
         // the lever (R15): tap the 半速 notch
         await page.tap('[data-act=throttleSet][data-step="4"]');
@@ -259,8 +281,10 @@ async function layout(page) {
         });
         if (pf.port) {
           const ov = (a, b) => a && b && a.left < b.right - 2 && b.left < a.right - 2 && a.top < b.bottom - 2 && b.top < a.bottom - 2;
-          const minH = pf.vh >= 800 ? 130 : pf.vh >= 600 ? 110 : 75;
+          const minH = pf.vh >= 800 ? 130 : pf.vh >= 600 ? 180 : 120;
           check(`${name}: 縦持ちの操業中は操業の窓に高さがある（${minH}px 以上・畳み${pf.vh >= 800 ? 5 : 7}以下）で、魚探・海図・操作に重ならない`, pf.cls && pf.op && pf.op.h >= minH && pf.fold <= (pf.vh >= 800 ? 5 : 7) && !ov(pf.op, pf.sounder) && !ov(pf.op, pf.chart) && !ov(pf.sounder, pf.chart) && !ov(pf.chart, pf.sonar) && pf.op.bottom <= pf.controls.top + 1, JSON.stringify(pf));
+          const opRow = await page.evaluate(() => { const t = [...document.querySelectorAll('#controls .cmds .ctl, #btnMore')].filter((b) => b.offsetParent !== null).map((b) => Math.round(b.getBoundingClientRect().top)); return { tops: t, h: Math.round(document.getElementById('controls').getBoundingClientRect().height) }; });
+          check(`${name}: 縦持ちの操業中も、操作ボタンの行は折り返さず、操作盤は 110px 以下`, opRow.tops.length >= 5 && Math.max(...opRow.tops) - Math.min(...opRow.tops) <= 2 && opRow.h <= 110, JSON.stringify(opRow));
         }
       }
       {
@@ -337,7 +361,8 @@ async function layout(page) {
         const stillOpen = await page.evaluate(() => document.getElementById('hud').classList.contains('more-open'));
         check(`${name}: 「その他」の項目（早送り）を押すとメニューが閉じる`, !stillOpen);
         await page.tap('#btnMore');
-        await page.tap('#chart');
+        // (held upright the list opens over the small chart on a short screen, so tap the status chips instead)
+        await page.tap((await page.evaluate(() => window.innerWidth < window.innerHeight)) ? '#hudTop' : '#chart');
         await sleep(150);
         const open2 = await page.evaluate(() => document.getElementById('hud').classList.contains('more-open'));
         check(`${name}: 「その他」の外を押すとメニューが閉じる`, !open2);
