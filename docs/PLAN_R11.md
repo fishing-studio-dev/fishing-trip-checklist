@@ -14,6 +14,39 @@
 3. **スマホの配置変更は「区画の入れ替え」と「仕切り」だけ**（UX §5.2。指で窓を自由に動かすと、海図のタップや長押しと取り違えるため）。対象は JS が置いている2つの並べ方：縦持ちの操業中（`layoutPortraitFish`：上・中・下左・下右の4区画）と、横持ちの計器を並べた表示（`layoutInstruments`：左から海図・魚探・ソナー・操業の列）。
 4. **港を1画面に**：スマホでは「今日の漁」を2列（左に小さい海図 最大 200px、右に候補の1行ずつ）にし、候補の根拠は**全部閉じて**始める（押すと開く、開くのは1件だけ）。甲板員・イカ釣りの選択は「出港の設定」の折りたたみに入れる。仲間のページは欄の中でスクロール（ページはスクロールしない）。海と季節・船・設定は、カードの中身を折りたたみ（見出しだけ見せる）にする。
 
+5. **（2026-12-03 追加・ユーザー）舞台（3Dの海）は配置の場所を取らない**。ユーザー「舞台の部分はあってもなくても OK なんで、確実にこの場所を取らないようにしてください…背面はこのままの状態で、舞台を置くんだったら任意でタブを出して、好きな場所に配置する」。PC の並べ方の表から `stage` を消す（窓は真ん中にも自由に置け、重なりの警告・並べ直しの対象にもならない）。3D は今までどおり画面全体の一番背面。任意の窓「海の様子」（`sea`）を足す：配置の編集で［海の様子の窓を出す］を押すと出て、ほかの窓と同じに動かせる・大きさを変えられる・保存される。窓の中身は透明（枠と見出しだけ）で、背面の 3D のカメラの中心をその窓の真ん中にずらす（`camera.setViewOffset`。3D を2回描かない）。窓がないときのカメラは今のまま。
+6. **（2026-12-03 追加・ユーザー）操業の窓には、どんなに狭くても仕掛けごとの行を残す**。ユーザー「以前のように各仕掛けごとにどういう状況かがわかるように入れてください」。折りたたみ（R9 段6）で `.op-rig` を隠すのをやめる。狭いときは手順の列（`ol.steps`）だけを隠し、代わりに今の手順の名前（例「巻き上げ」）を1語で出して、1行（仕掛けの名前・今の手順・様子）にする。
+
+## 段0：舞台を配置から外す・「海の様子」の窓・仕掛けごとの行 — Sonnet 5.5・high
+
+1. `src/ui/layout.js`
+   - `DEFAULT_LAYOUTS.pc` から `stage` を消し、真ん中の空きを少し狭める（数字は％、[x, y, w, h]）：
+     - `search: { chart:[0,0,32,56], sonar:[0,56,32,44], msgs:[32,80,32,20], sounder:[64,0,36,60], op:[64,60,36,40] }`
+     - `fish: { chart:[0,0,28,50], sonar:[0,50,28,50], msgs:[28,82,34,18], sounder:[62,0,38,52], op:[62,52,38,48] }`
+     - `chartBig`：今のまま（`stage` はもともとない）。
+     - `watch: { msgs:[0,92,76,8], sounder:[76,0,24,70], op:[76,70,24,30] }`（左の大きな空きはそのまま背面の 3D が見える）。
+   - 先頭のコメントの「`stage` is the place of the 3D sea」を消し、「the 3D sea is always behind everything; the optional `sea` window only frames it」に。
+   - `export const OPTIONAL_PANELS = { sea: [32, 0, 32, 60] };`（出したときの最初の場所）。`loadLayout`：保存に `sea` があれば（4つの有限の数・幅と高さ > 2）、既定になくても `base.sea` に入れる。保存に `stage` があっても今までどおり捨てる（既定にないので）。
+   - `MIN_SIZE` に `sea: [200, 140]`。
+2. `index.html`：`#hud` の中（`#msgs` の前）に
+   `<section id="seaPanel" class="panel sea-panel" hidden><div class="panel-head"><span>海の様子</span></div><div class="sea-body"></div></section>`
+3. `styles.css`：`.sea-panel { background: transparent; border: 2px solid rgba(255,255,255,.35); box-shadow: none; pointer-events: none; }`、`.sea-panel .panel-head { background: rgba(10,20,30,.55); pointer-events: auto; }`、`.sea-body { flex: 1; }`。`#hud.editing .sea-panel { pointer-events: auto; }`。（ほかの窓の `.panel` の背景の決まりに負けないよう、セレクタは `#hud .sea-panel` にする。）
+4. `src/ui/main.js`
+   - `layoutWorkspacePC`：`present` を `[]` から始める（`'stage'` を消す）。`lay0.sea`（編集中は `layoutEdit.panels.sea`）があれば `present.push('sea')`。置く窓の表（2か所の `[['chart','chartPanel'], …]`）に `['sea','seaPanel']` を足す。`$('seaPanel').hidden = !boxes.sea`。
+   - 3D のカメラ：`boxes.sea` があるとき、その窓の真ん中（`#app` の中の px：`cx = wsX + b.left + b.width/2`、`cy = y0 + b.top + b.height/2`）を `app.seaCenter = {x, y}` に、ないとき `app.seaCenter = null`。`scene3d.js` に `setCenter(c)` を足して export：`c` があれば `camera.setViewOffset(W, H, W/2 - c.x, H/2 - c.y, W, H)`（W・H は `resize` と同じ canvas の大きさ）、`null` なら `camera.clearViewOffset()`。`resize()` の中でも今の中心で掛け直す。`layoutWorkspacePC` の終わりで `scene && scene.setCenter(app.seaCenter)`。PC 以外（スマホの並べ方）では `scene.setCenter(null)`。
+   - 3D を止める条件：`atSea && app.chartBig` を `atSea && app.chartBig && !app.seaCenter` にする（海図を大きくしていても「海の様子」の窓があれば描く）。
+   - 案内（`#guide`）の位置：`boxes.stage` を使っている所を、作業場の上端から 4px（`gd.style.top = y0 + 4 + "px"`）に。
+   - 編集：`EDIT_PANELS` に `sea: 'seaPanel'`。編集の帯のボタンに `<button type="button" class="btn small" data-act="layoutSea">海の様子の窓を出す</button>`（あれば文字は「海の様子の窓をしまう」）。`layoutSea`：`layoutEdit.panels.sea` があれば消す、なければ `OPTIONAL_PANELS.sea.slice()` を入れる。ボタンの文字を直し、`layoutDirty = true; layoutHud();`。`layoutReset` は既定（`sea` なし）に戻る（今のまま）。保存は今の `saveLayout` がそのまま `sea` を書く。
+   - 重なり：`overlapsOf`・`packLayout` は今のまま（`sea` もほかの窓と同じ扱い。`stage` がないので真ん中に置いても警告は出ない）。
+5. 操業の窓の仕掛けごとの行（`stepRow`）：`ol.steps` の後ろに `<b class="rig-now">${steps[at] ? steps[at][1] : ''}</b>` を足す。
+   - `styles.css`：`.rig-now { display: none; font-size: 12px; color: var(--accent); }`。f4 の決まりから `.hud-op.f4 .op-rig` を消す（`#tanaBox` だけ残す）。f2 に `.hud-op.f2 .rig-now { display: inline; }` と `.hud-op.f2 .op-rig { grid-template-columns: auto auto 1fr; margin: 2px 0; }`、`.hud-op.f2 .rig-detail { grid-column: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }` を足す（1行：仕掛けの名前・今の手順・様子）。
+   - `foldOpPanel` の説明のコメントを「the rows of each rig never fold away (they go to one line)」に直す。
+6. 確認
+   - `tests/layout.test.js`：既定のどの並べ方にも `stage` がない。保存に `stage` があっても読んだ結果にない。保存に `sea` があれば読んだ結果にある。`sea` と `op` が重なると `overlapsOf` が拾う。
+   - e2e（`e2e/playthrough.cjs` の PC の配置の確認の所）：編集を始めて、窓を真ん中（x 40％）に動かして保存しても「重なっている窓があります」が出ない。［海の様子の窓を出す］→ `#seaPanel` が見える → 保存 → 編集の外でも見える・`window.__ryoshi` から `app.seaCenter` が窓の真ん中（±2px）。［既定に戻す］→ 保存で消える。
+   - e2e（操業中、手釣りで仕掛けが2本の船）：`#opPanel` に f1〜f7 を順に付けて、どれでも `.op-rig` の数が仕掛けの数と同じで全部見える（`offsetParent !== null`）。f2 以上で `.rig-now` が見え、文字が空でない。
+   - lint・test・e2e・mobile（スマホでは `#seaPanel` が出ないこと）。simgolden は変わらないこと（UI だけの変更）。
+
 ## 段1：縦持ちの操作盤を1段に・窓の外枠 — Sonnet 5.5・high
 
 1. `index.html`：`#helmGroup` に、縦持ち用の［▼］［段名］［▲］を足す（`<button class="ctl port-only" data-act="throttleDown">▼</button>` など。段名のボタンは `id="throttleName" data-act="throttleMenu"`）。
@@ -46,6 +79,7 @@
 
 | 段 | 内容 | モデル | 考える深さ |
 | --- | --- | --- | --- |
+| 0 | 舞台を配置から外す・海の様子の窓・仕掛けごとの行 | Sonnet 5.5 | high |
 | 1 | 縦持ちの操作盤を1段に・窓の外枠 | Sonnet 5.5 | high |
 | 2 | スマホの配置変更（区画の入れ替えと仕切り） | Sonnet 5.5 | high |
 | 3 | 港を1画面に（スマホ） | Sonnet 5.5 | high |
