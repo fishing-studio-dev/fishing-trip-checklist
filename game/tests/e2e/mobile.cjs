@@ -301,7 +301,82 @@ async function layout(page) {
         check(`${name}: landscape: chart, sounder${lo.sonar ? ', sonar' : ''} and the panel side by side, none under the lever or the controls`, lo.chart && lo.sounder && apart && cols.every((c) => !overlap(c, lo.lever) && !overlap(c, lo.controls) && c.right <= lo.vw + 1), JSON.stringify({ cols, lever: lo.lever }));
       }
       check(`${name}: the chart stays on screen while fishing, clear of the sounder, panel and controls`, lo.chart && lo.chart.left >= 0 && lo.chart.top >= 0 && !overlap(lo.chart, lo.sounder) && !overlap(lo.chart, lo.op) && !overlap(lo.chart, lo.controls), JSON.stringify({ chart: lo.chart, op: lo.op }));
+      {
+        // PLAN_R11 段2: 配置を変える on a phone: slots swap, dividers move, 保存 keeps it, 既定に戻す gives it back
+        const portrait = lo.vw < lo.vh;
+        const rc = (id) => page.evaluate((i) => { const e = document.getElementById(i); if (!e || e.hidden || e.offsetParent === null) return null; const b = e.getBoundingClientRect(); return { left: b.left, top: b.top, right: b.right, bottom: b.bottom, w: b.width, h: b.height }; }, id);
+        const openEdit = async () => {
+          if (await page.isVisible('#btnMore')) {
+            if (!(await page.evaluate(() => document.getElementById('hud').classList.contains('more-open')))) await page.tap('#btnMore');
+          }
+          await page.tap('#btnLayout');
+          await sleep(300);
+        };
+        const dragDiv = async (id, dx, dy) => {
+          const bb = await page.locator(`.slot-div[data-id="${id}"]`).boundingBox();
+          const cx = bb.x + bb.width / 2;
+          const cy = bb.y + bb.height / 2;
+          await page.mouse.move(cx, cy);
+          await page.mouse.down();
+          await page.mouse.move(cx + dx, cy + dy, { steps: 6 });
+          await page.mouse.up();
+          await sleep(250);
+        };
+        const names = portrait ? ['sounderPanel', 'opPanel', 'chartPanel'] : ['chartPanel', 'sounderPanel', 'opPanel'];
+        const before = {};
+        for (const n of names) before[n] = await rc(n);
+        await openEdit();
+        const ed = await page.evaluate(() => ({ bar: !!document.getElementById('editBar'), paused: window.__ryoshi.app.paused, slots: document.querySelectorAll('.slot-edit').length, divs: document.querySelectorAll('.slot-div').length }));
+        check(`${name}: 配置を変える（スマホ）：海が止まり、区画の選択と仕切りが出る`, ed.bar && ed.paused && ed.slots >= 3 && ed.divs >= 2, JSON.stringify(ed));
+        await page.screenshot({ path: path.join(outDir, `${slug}-7-layout-edit.png`) });
+        let changed;
+        if (portrait) {
+          await page.tap('[data-slotpick="top"][data-name="chart"]');
+          await sleep(300);
+          const sw = { chart: await rc('chartPanel'), sounder: await rc('sounderPanel') };
+          check(`${name}: 上の区画を「海図」にすると海図と魚探が入れ替わる`, sw.chart && sw.sounder && sw.chart.top < sw.sounder.top - 5 && Math.abs(sw.chart.top - before.sounderPanel.top) <= 2, JSON.stringify({ sw, before: before.sounderPanel }));
+          const h0 = sw.chart.h;
+          await dragDiv('rows0', 0, 40);
+          const h1 = (await rc('chartPanel')).h;
+          check(`${name}: 仕切りを下へ 40px 動かすと上の区画が広がる`, h1 > h0 + 20 && h1 < h0 + 60, `${h0.toFixed(0)} → ${h1.toFixed(0)}`);
+          changed = { chart: await rc('chartPanel'), op: await rc('opPanel'), sounder: await rc('sounderPanel') };
+        } else {
+          await page.tap('[data-slotpick="0"][data-name="op"]');
+          await sleep(300);
+          const sw = { chart: await rc('chartPanel'), op: await rc('opPanel') };
+          check(`${name}: 横持ち：先頭の列を「操業」にすると操業と海図の列が入れ替わる`, sw.chart && sw.op && sw.op.left < sw.chart.left, JSON.stringify(sw));
+          const w0 = (await rc('opPanel')).w;
+          await dragDiv('c0', 30, 0);
+          const w1 = (await rc('opPanel')).w;
+          check(`${name}: 横持ち：仕切りを右へ 30px 動かすと先頭の列が広がる`, w1 > w0 + 15 && w1 < w0 + 45, `${w0.toFixed(0)} → ${w1.toFixed(0)}`);
+          changed = { chart: await rc('chartPanel'), op: await rc('opPanel'), sounder: await rc('sounderPanel') };
+        }
+        await page.tap('[data-act=layoutSave]');
+        await sleep(400);
+        const kept = await page.evaluate((k) => ({ editing: !!document.getElementById('editBar'), paused: window.__ryoshi.app.paused, saved: localStorage.getItem(k) }), portrait ? 'ryoshi-game:layout:port:fish' : 'ryoshi-game:layout:land:inst');
+        const afterSave = { chart: await rc('chartPanel'), op: await rc('opPanel'), sounder: await rc('sounderPanel') };
+        const same = (a, b) => a && b && Math.abs(a.left - b.left) <= 2 && Math.abs(a.top - b.top) <= 2 && Math.abs(a.w - b.w) <= 2 && Math.abs(a.h - b.h) <= 2;
+        const parts = [afterSave.chart, afterSave.op, afterSave.sounder].filter(Boolean);
+        const apart2 = parts.every((a, i) => parts.every((b, j) => i === j || !overlap(a, b)));
+        check(`${name}: 保存すると編集が終わって海が動き、窓の位置が保存どおりで、重ならない`, !kept.editing && !kept.paused && !!kept.saved && same(changed.chart, afterSave.chart) && same(changed.op, afterSave.op) && apart2, JSON.stringify({ kept: { ...kept, saved: String(kept.saved).slice(0, 80) }, changed, afterSave }));
+        await openEdit();
+        await page.tap('[data-act=layoutReset]');
+        await sleep(300);
+        await page.tap('[data-act=layoutSave]');
+        await sleep(400);
+        const back = {};
+        for (const n of names) back[n] = await rc(n);
+        check(`${name}: 既定に戻すと元の並びに戻る`, names.every((n) => same(before[n], back[n])), JSON.stringify({ before, back }));
+        await page.evaluate(() => { for (const k of ['ryoshi-game:layout:port:fish', 'ryoshi-game:layout:land:inst']) localStorage.removeItem(k); });
+        // 編集をやめると何も変わらない
+        await openEdit();
+        await page.tap('[data-act=layoutCancel]');
+        await sleep(300);
+        const cancelled = await page.evaluate(() => ({ editing: !!document.getElementById('editBar'), paused: window.__ryoshi.app.paused, layer: !!document.getElementById('phoneEditLayer') }));
+        check(`${name}: 配置の編集をやめると帯と選択が消えて海が動く`, !cancelled.editing && !cancelled.paused && !cancelled.layer, JSON.stringify(cancelled));
+      }
       // the instrument panels must not blink: once they were hidden by one pass and shown by the next
+      await sleep(1500); // (let the screen settle after the edit above: the chips can change height once when the sea runs again)
       const blink = await page.evaluate(() => new Promise((res) => {
         const seen = {};
         const t0 = window.performance.now();

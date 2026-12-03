@@ -151,3 +151,90 @@ export function packLayout(panels) {
 
 /** The smallest a window may be (CSS px): chart 200×160, sounder 180×140, sonar 160×160, operation 220×150, messages 220×56, sea 200×140. */
 export const MIN_SIZE = { chart: [200, 160], sounder: [180, 140], sonar: [160, 160], op: [220, 150], msgs: [220, 56], sea: [200, 140] };
+
+// ---- phones (PLAN_R11 段2): only the slots can be swapped and the dividers moved (no free dragging) ----
+export const PHONE_KINDS = {
+  // held upright while fishing: top / middle / bottom-left / bottom-right; rows = share of the room for the top and middle rows; split = bottom-left's share of the width
+  portFish: { key: 'ryoshi-game:layout:port:fish', def: { v: 1, slots: { top: 'sounder', mid: 'op', bl: 'chart', br: 'sonar' }, rows: [0.28, 0.48], split: 0.5 } },
+  // held sideways with the instruments in columns; widths = null is the built-in sizing (the numbers of before), otherwise shares of the width
+  landInst: { key: 'ryoshi-game:layout:land:inst', def: { v: 1, cols: ['chart', 'sounder', 'sonar', 'op'], widths: null } },
+};
+export const PHONE_PANELS = ['chart', 'sounder', 'sonar', 'op'];
+/** The share a row / column may take: 10% to 70% (and, in px, never under 60). */
+export const PHONE_SHARE = [0.1, 0.7];
+
+const samePanels = (a) => Array.isArray(a) && a.length === 4 && PHONE_PANELS.every((n) => a.includes(n));
+
+export function defaultPhoneLayout(kind) {
+  return JSON.parse(JSON.stringify(PHONE_KINDS[kind].def));
+}
+
+/** A saved phone layout, checked; the default when nothing is saved or it cannot be read (an unreadable one is left where it is). */
+export function loadPhoneLayout(kind, storage = globalThis.localStorage) {
+  const base = defaultPhoneLayout(kind);
+  try {
+    const raw = storage && storage.getItem(PHONE_KINDS[kind].key);
+    if (!raw) return base;
+    const o = JSON.parse(raw);
+    if (!o || o.v !== 1) return base;
+    const [lo, hi] = PHONE_SHARE;
+    const share = (n) => Number.isFinite(n) && n >= lo - 1e-6 && n <= hi + 1e-6;
+    if (kind === 'portFish') {
+      const slots = o.slots && typeof o.slots === 'object' ? o.slots : null;
+      if (!slots || !samePanels(['top', 'mid', 'bl', 'br'].map((k) => slots[k]))) return base;
+      if (!Array.isArray(o.rows) || o.rows.length !== 2 || !o.rows.every(share) || o.rows[0] + o.rows[1] > 0.85 + 1e-6) return base;
+      if (!share(o.split)) return base;
+      return { v: 1, slots: { top: slots.top, mid: slots.mid, bl: slots.bl, br: slots.br }, rows: o.rows.slice(), split: o.split };
+    }
+    if (!samePanels(o.cols)) return base;
+    if (o.widths != null) {
+      if (!Array.isArray(o.widths) || o.widths.length !== 4 || !o.widths.every((n) => Number.isFinite(n) && n >= 0.08 && n <= 0.7)) return base;
+      const sum = o.widths.reduce((a, b) => a + b, 0);
+      return { v: 1, cols: o.cols.slice(), widths: o.widths.map((n) => n / sum) };
+    }
+    return { v: 1, cols: o.cols.slice(), widths: null };
+  } catch {
+    return base;
+  }
+}
+
+export function savePhoneLayout(kind, layout, storage = globalThis.localStorage) {
+  try {
+    storage.setItem(PHONE_KINDS[kind].key, JSON.stringify(layout));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function resetPhoneLayout(kind, storage = globalThis.localStorage) {
+  try {
+    storage.removeItem(PHONE_KINDS[kind].key);
+  } catch {
+    /* storage may be blocked */
+  }
+}
+
+/** Put `name` into a slot (or column) by swapping with whoever is there now. `list` is an array (cols) or an object (slots); returns a new one. */
+export function swapInto(list, where, name) {
+  if (Array.isArray(list)) {
+    const out = list.slice();
+    const from = out.indexOf(name);
+    if (from < 0 || where < 0 || where >= out.length) return out;
+    [out[from], out[where]] = [out[where], out[from]];
+    return out;
+  }
+  const out = { ...list };
+  const from = Object.keys(out).find((k) => out[k] === name);
+  if (!from || !(where in out)) return out;
+  out[from] = out[where];
+  out[where] = name;
+  return out;
+}
+
+/** Move a divider: the share is kept within 10–70% and within `room` (the most it may be, in shares), and no row/column under `minPx` of `total` px. */
+export function clampShare(share, total, room = PHONE_SHARE[1], minPx = 60) {
+  const lo = Math.max(PHONE_SHARE[0], total > 0 ? minPx / total : 0);
+  const hi = Math.min(PHONE_SHARE[1], room);
+  return Math.max(lo, Math.min(Math.max(lo, hi), share));
+}

@@ -741,3 +741,21 @@ table.market td.down { color: #7fd3ff; }
 #hud .sea-panel .panel-head { background: rgba(10,20,30,.55); pointer-events: auto; }
 .sea-body { flex: 1; }
 #hud.editing .sea-panel { pointer-events: auto; }
+
+/* ---- スマホの配置変更（PLAN_R11 段2）: 区画の選択と仕切り ---- */
+#phoneEditLayer { position: absolute; inset: 0; z-index: 7; pointer-events: none; }
+.slot-edit { position: absolute; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: rgba(8, 20, 32, .55); outline: 2px dashed var(--accent); outline-offset: -2px; border-radius: 8px; pointer-events: auto; touch-action: none; }
+.slot-pick { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: var(--sub); }
+.slot-opts { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; max-width: 100%; }
+.slot-opt { min-height: 34px; min-width: 40px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: rgba(255,255,255,.08); color: var(--ink); font-size: 13px; }
+.slot-opt.on { background: var(--accent); color: var(--accent-ink); font-weight: 700; border-color: var(--accent); }
+.slot-div { position: absolute; z-index: 2; pointer-events: auto; touch-action: none; display: flex; align-items: center; justify-content: center; }
+.slot-div.y { cursor: row-resize; }
+.slot-div.x { cursor: col-resize; }
+.slot-div i { display: block; background: var(--accent); border-radius: 3px; }
+.slot-div.y i { width: 100%; height: 4px; }
+.slot-div.x i { height: 100%; width: 4px; }
+.slot-div::after { content: ''; position: absolute; width: 36px; height: 14px; border-radius: 7px; background: var(--accent); opacity: .9; }
+.slot-div.x::after { width: 14px; height: 36px; }
+.edit-bar.phone { left: 4px; right: 4px; top: auto; bottom: 4px; transform: none; padding: 6px 8px; gap: 6px; } /* (at the bottom, over the controls: they are not needed while editing, and the slots stay clear) */
+.edit-bar.phone .note { flex: 1 1 100%; font-size: 11px; }

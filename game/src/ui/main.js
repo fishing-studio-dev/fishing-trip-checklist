@@ -19,7 +19,7 @@ import { trollLineLabel } from '../core/troll.js';
 import { linePhaseLabel, recentPace } from '../core/fishing.js';
 import { boatModel } from '../core/voyage.js';
 import { packText } from '../core/pack.js';
-import { presetFor, loadLayout, saveLayout, defaultLayout, fillLayout, boxesOf, overlapsOf, packLayout, MIN_SIZE, resetLayouts, OPTIONAL_PANELS } from './layout.js';
+import { presetFor, loadLayout, saveLayout, defaultLayout, fillLayout, boxesOf, overlapsOf, packLayout, MIN_SIZE, resetLayouts, OPTIONAL_PANELS, loadPhoneLayout, savePhoneLayout, resetPhoneLayout, defaultPhoneLayout, swapInto, clampShare } from './layout.js';
 import { predictDrift, driftStartFor, driftVelocity, driftOffTide } from '../core/boat.js';
 import { DRIFT_AID } from '../core/data.js';
 import { difficultyOf } from '../core/market.js';
@@ -1658,7 +1658,8 @@ document.addEventListener('click', (e) => {
       startLayoutEdit();
       break;
     case 'layoutCancel':
-      endLayoutEdit();
+      if (phoneEdit) endPhoneEdit();
+      else endLayoutEdit();
       break;
     case 'layoutSea': {
       if (!layoutEdit) break;
@@ -1671,6 +1672,14 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'layoutReset': {
+      if (phoneEdit) {
+        resetPhoneLayout(phoneEdit.kind);
+        phoneEdit.lay = defaultPhoneLayout(phoneEdit.kind);
+        layoutDirty = true;
+        layoutHud();
+        toast('既定の並べ方に戻しました（保存を押すと決まります）');
+        break;
+      }
       if (!layoutEdit) break;
       try {
         window.localStorage.removeItem(`ryoshi-game:layout:pc:${layoutEdit.preset}`);
@@ -1684,6 +1693,13 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'layoutSave': {
+      if (phoneEdit) {
+        const kind = phoneEdit.kind;
+        savePhoneLayout(kind, phoneEdit.lay);
+        endPhoneEdit();
+        toast('窓の配置を保存しました');
+        break;
+      }
       if (!layoutEdit) break;
       if (overlapsOf(layoutEdit.panels).length) {
         modal(`<div class="card"><h2>重なっている窓があります</h2><p>窓どうしが重なっています。重ならないように並べ直しますか？（［このまま］を選んでも、あとから触った窓が手前に出ます）</p><div class="actions"><button type="button" class="btn primary" data-act="layoutPack">並べ直す</button><button type="button" class="btn" data-act="layoutKeep">このまま</button><button type="button" class="btn" data-act="closeModal">戻る</button></div></div>`);
@@ -2350,6 +2366,8 @@ function hudMode() {
 /** Lay the HUD out; the operation panel keeps where it was scrolled (the layout resets its size, which would send it to the top). */
 function layoutHud() {
   readViewport(); // a layout pass is the one place that may ask the browser for the size
+  phoneSpec = null;
+  if (phoneEdit && phoneKindNow() !== phoneEdit.kind) endPhoneEdit(); // (turned the phone, or the view changed: the edit ends)
   // a narrow window head (under 220 px) writes the short names (PLAN_R11 段1); measured from the last layout, here only
   const nh = { chart: $('chartPanel').offsetWidth > 0 && $('chartPanel').offsetWidth < 220, sounder: $('sounderPanel').offsetWidth > 0 && $('sounderPanel').offsetWidth < 220 };
   if (!app.narrowHeads || app.narrowHeads.chart !== nh.chart || app.narrowHeads.sounder !== nh.sounder) {
@@ -2385,7 +2403,7 @@ function layoutHudNow() {
   $('btnSeaView').hidden = !land;
   // 横持ち: the less used buttons fold away behind 「その他」
   $('btnMore').hidden = !(land || port);
-  $('btnLayout').hidden = land || port;
+  $('btnLayout').hidden = land || port ? !phoneKindNow() : false;
   $('btnWatch').hidden = land || port;
   $('btnWatch').classList.toggle('active', !!app.watch && !land && !port);
   hud.classList.toggle('more-open', (land || port) && !!app.moreOpen);
@@ -2594,9 +2612,8 @@ function layoutPortraitFish(appR, ctl) {
   const y0 = gap + topH + gap;
   const H = Math.max(120, ctl.top - appR.top - gap - y0 - gdH - wbH);
   const W = appR.width - gap * 2;
-  const sH = Math.round(H * 0.28 - gap);
-  const oH = Math.round(H * 0.48 - gap); // (the operation window gets the most: PLAN_R11 段1b)
-  const bH = H - sH - oH - gap * 2;
+  // the player's slots and shares (PLAN_R11 段2); the defaults are the numbers of before: sounder 28%, operation 48%, chart | sonar below
+  const lay = phoneEdit && phoneEdit.kind === 'portFish' ? phoneEdit.lay : loadPhoneLayout('portFish');
   const head = (el) => (el.querySelector('.panel-head') ? el.querySelector('.panel-head').getBoundingClientRect().height : 22);
   const put = (el, l, t, w, h) => {
     el.style.left = `${l}px`;
@@ -2606,49 +2623,209 @@ function layoutPortraitFish(appR, ctl) {
     el.style.right = el.style.bottom = 'auto';
     el.style.maxHeight = 'none';
   };
-  const sd = $('sounderPanel');
-  const sn = $('sonarPanel');
-  const cp = $('chartPanel');
-  cp.hidden = false;
-  let y = y0;
-  if (!sd.hidden) {
-    put(sd, gap, y, W, sH);
-    for (const c of [$('sounder'), $('sideview')]) {
-      c.style.width = `${W - 12}px`;
-      c.style.height = `${Math.max(40, sH - head(sd) - 12)}px`;
+  const who = { sounder: $('sounderPanel'), op, chart: $('chartPanel'), sonar: $('sonarPanel') };
+  who.chart.hidden = false;
+  const fit = (name, w, h) => {
+    const el = who[name];
+    if (name === 'sounder') {
+      for (const c of [$('sounder'), $('sideview')]) {
+        c.style.width = `${w - 12}px`;
+        c.style.height = `${Math.max(40, h - head(el) - 12)}px`;
+      }
+    } else if (name === 'chart') {
+      $('chart').style.width = `${w - 12}px`;
+      $('chart').style.height = `${Math.max(40, h - head(el) - 12)}px`;
+    } else if (name === 'sonar') {
+      const side = Math.max(40, Math.min(w - 12, h - head(el) - 12));
+      $('sonar').style.width = `${side}px`;
+      $('sonar').style.height = `${side}px`;
     }
-    y += sH + gap;
+  };
+  const shown = (name) => !who[name].hidden;
+  const spec = { kind: 'portFish', slots: [], dividers: [], geom: { appLeft: appR.left, appTop: appR.top, y0, H, W, gap } };
+  let y = y0;
+  const topShown = shown(lay.slots.top);
+  const midShown = shown(lay.slots.mid);
+  if (topShown) {
+    const h = Math.max(60, Math.round(H * lay.rows[0] - gap));
+    put(who[lay.slots.top], gap, y, W, h);
+    fit(lay.slots.top, W, h);
+    spec.slots.push({ slot: 'top', name: lay.slots.top, l: gap, t: y, w: W, h });
+    y += h + gap;
+    spec.dividers.push({ id: 'rows0', axis: 'y', pos: y - gap / 2, l: gap, t: y - gap / 2, w: W, h: 0 });
   }
-  if (!op.hidden) {
-    put(op, gap, y, W, oH);
-    y += oH + gap;
+  if (midShown) {
+    const h = Math.max(60, Math.round(H * lay.rows[1] - gap));
+    put(who[lay.slots.mid], gap, y, W, h);
+    fit(lay.slots.mid, W, h);
+    spec.slots.push({ slot: 'mid', name: lay.slots.mid, l: gap, t: y, w: W, h });
+    y += h + gap;
+    spec.dividers.push({ id: 'rows1', axis: 'y', pos: y - gap / 2, l: gap, t: y - gap / 2, w: W, h: 0 });
   }
   const rowH = Math.max(60, ctl.top - appR.top - gap - y - gdH - wbH);
-  const showSn = !sn.hidden;
-  const cW = showSn ? Math.round((W - gap) / 2) : W;
-  put(cp, gap, y, cW, rowH);
-  $('chart').style.width = `${cW - 12}px`;
-  $('chart').style.height = `${Math.max(40, rowH - head(cp) - 12)}px`;
-  if (showSn) {
-    put(sn, gap + cW + gap, y, W - cW - gap, rowH);
-    const side = Math.max(40, Math.min(W - cW - gap - 12, rowH - head(sn) - 12));
-    $('sonar').style.width = `${side}px`;
-    $('sonar').style.height = `${side}px`;
+  const blOn = shown(lay.slots.bl);
+  const brOn = shown(lay.slots.br);
+  const bothOn = blOn && brOn;
+  const cW = bothOn ? Math.round((W - gap) * lay.split) : W;
+  if (blOn) {
+    put(who[lay.slots.bl], gap, y, cW, rowH);
+    fit(lay.slots.bl, cW, rowH);
+    spec.slots.push({ slot: 'bl', name: lay.slots.bl, l: gap, t: y, w: cW, h: rowH });
   }
-  void bH;
+  if (brOn) {
+    const x = bothOn ? gap + cW + gap : gap;
+    const w = bothOn ? W - cW - gap : W;
+    put(who[lay.slots.br], x, y, w, rowH);
+    fit(lay.slots.br, w, rowH);
+    spec.slots.push({ slot: 'br', name: lay.slots.br, l: x, t: y, w, h: rowH });
+  }
+  if (bothOn) spec.dividers.push({ id: 'split', axis: 'x', pos: gap + cW + gap / 2, l: gap + cW + gap / 2, t: y, w: 0, h: rowH });
+  // (the dividers between rows only show when the row above them is there)
+  spec.geom.topShown = topShown;
+  phoneSpec = spec;
+  drawPhoneEdit();
 }
 
 // ---------------------------------------------------------------- 配置を変える (PC, PLAN_R9 段8)
 // The sea stops; each window gets a frame and a grip. Drag a window by its title (or anywhere on the messages and the operation
 // panel), resize it by the grip; positions snap to an 8 px grid and stay inside the workspace; one that is too small is held at its
 // minimum. 保存 keeps it for this preset (探す／釣る／海図を大きく); a layout with windows over each other asks first.
+/**
+ * スマホの配置変更（PLAN_R11 段2）: only the slots can be swapped and the dividers moved (no free dragging, which would be mixed up with the
+ * chart's taps and long presses). The two views the JS places by hand: 縦持ちの操業中 (portFish) and 横持ちの計器 (landInst).
+ */
+let phoneEdit = null; // {kind, lay, wasPaused}
+let phoneSpec = null; // what the last layout placed: {kind, slots:[{slot, name, l, t, w, h}], dividers:[{id, axis, pos, l, t, w, h}], geom}
+let phoneDrag = null;
+const PHONE_NAMES = { chart: '海図', sounder: '魚探', sonar: 'ソナー', op: '操業' };
+
+/** Which hand-placed phone view is on screen now (null when none is). */
+function phoneKindNow() {
+  const hm = hudMode();
+  if (hm.port && hm.opMode && !app.chartBig) return 'portFish';
+  if (hm.inst && !app.chartBig) return 'landInst';
+  return null;
+}
+
+function startPhoneEdit(kind) {
+  phoneEdit = { kind, lay: loadPhoneLayout(kind), wasPaused: app.paused };
+  app.paused = true;
+  $('hud').classList.add('phone-editing');
+  const bar = document.createElement('div');
+  bar.id = 'editBar';
+  bar.className = 'edit-bar phone';
+  bar.innerHTML = `<b>配置を変える</b><span class="note">区画の選択で入れ替え・仕切りをドラッグ。海は止まっています。</span>
+    <button type="button" class="btn small primary" data-act="layoutSave">保存</button><button type="button" class="btn small" data-act="layoutReset">既定に戻す</button><button type="button" class="btn small" data-act="layoutCancel">やめる</button>`;
+  document.body.appendChild(bar);
+  layoutDirty = true;
+  layoutHud();
+}
+
+function endPhoneEdit() {
+  if (!phoneEdit) return;
+  app.paused = phoneEdit.wasPaused;
+  phoneEdit = null;
+  phoneDrag = null;
+  $('hud').classList.remove('phone-editing');
+  const bar = $('editBar');
+  if (bar) bar.remove();
+  const layer = $('phoneEditLayer');
+  if (layer) layer.remove();
+  layoutDirty = true;
+  layoutHud();
+}
+
+/** Draw the slot choosers and the dividers over what the last layout placed (only while editing). */
+function drawPhoneEdit() {
+  let layer = $('phoneEditLayer');
+  if (!phoneEdit || !phoneSpec || phoneSpec.kind !== phoneEdit.kind) {
+    if (layer) layer.remove();
+    return;
+  }
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.id = 'phoneEditLayer';
+    $('hud').appendChild(layer);
+  }
+  const g = phoneSpec.geom;
+  const presentNames = phoneSpec.slots.map((sl) => sl.name);
+  let html = '';
+  for (const sl of phoneSpec.slots) {
+    const opts = presentNames
+      .map((n) => `<button type="button" class="slot-opt${n === sl.name ? ' on' : ''}" data-slotpick="${sl.slot}" data-name="${n}">${PHONE_NAMES[n]}</button>`)
+      .join('');
+    html += `<div class="slot-edit" style="left:${sl.l}px;top:${sl.t}px;width:${sl.w}px;height:${sl.h}px"><div class="slot-pick">${sl.h >= 110 ? '<span>この区画に出す</span>' : ''}<div class="slot-opts">${opts}</div></div></div>`;
+  }
+  for (const d of phoneSpec.dividers) {
+    if (d.axis === 'y') html += `<div class="slot-div y" data-id="${d.id}" style="left:${d.l}px;top:${d.pos - 12}px;width:${d.w}px;height:24px"><i></i></div>`;
+    else html += `<div class="slot-div x" data-id="${d.id}" style="left:${d.pos - 12}px;top:${d.t}px;width:24px;height:${d.h}px"><i></i></div>`;
+  }
+  layer.innerHTML = html;
+  void g;
+}
+
+document.addEventListener('pointerdown', (ev) => {
+  if (!phoneEdit) return;
+  const d = ev.target.closest && ev.target.closest('.slot-div');
+  if (!d) return;
+  ev.preventDefault();
+  phoneDrag = { id: d.dataset.id };
+  // the built-in column widths become the player's own at the first move (the shares of what is on screen)
+  if (phoneEdit.kind === 'landInst' && !phoneEdit.lay.widths && phoneSpec) {
+    const w = [0.1, 0.1, 0.1, 0.1];
+    for (const c of phoneSpec.geom.present) w[c.i] = c.w / phoneSpec.geom.avail;
+    phoneEdit.lay.widths = w;
+  }
+});
+document.addEventListener('pointermove', (ev) => {
+  if (!phoneDrag || !phoneEdit || !phoneSpec) return;
+  const g = phoneSpec.geom;
+  const lay = phoneEdit.lay;
+  const id = phoneDrag.id;
+  if (phoneEdit.kind === 'portFish') {
+    const yy = ev.clientY - g.appTop - g.y0 + g.gap / 2;
+    if (id === 'rows0') lay.rows[0] = clampShare(yy / g.H, g.H, 0.85 - lay.rows[1]);
+    else if (id === 'rows1') {
+      const base = g.topShown ? lay.rows[0] : 0;
+      lay.rows[1] = clampShare(yy / g.H - base, g.H, 0.85 - base);
+    } else if (id === 'split') lay.split = clampShare((ev.clientX - g.appLeft - g.gap * 1.5) / (g.W - g.gap), g.W - g.gap, 0.7);
+  } else {
+    const dv = phoneSpec.dividers.find((x) => x.id === id);
+    if (!dv) return;
+    const sa = phoneSpec.slots.find((x) => x.slot === String(dv.a));
+    const sum = lay.widths[dv.a] + lay.widths[dv.b];
+    const px = ev.clientX - g.appLeft - sa.l - g.gap / 2;
+    const minShare = Math.max(0.1, 60 / g.avail);
+    lay.widths[dv.a] = Math.max(minShare, Math.min(sum - minShare, px / g.avail));
+    lay.widths[dv.b] = sum - lay.widths[dv.a];
+  }
+  layoutDirty = true;
+  layoutHud();
+});
+for (const evName of ['pointerup', 'pointercancel']) document.addEventListener(evName, () => { phoneDrag = null; });
+// choosing what a slot shows: the chosen window swaps places with the one that is there now
+document.addEventListener('click', (ev) => {
+  const b = phoneEdit && ev.target.closest && ev.target.closest('[data-slotpick]');
+  if (!b) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  const lay = phoneEdit.lay;
+  if (phoneEdit.kind === 'portFish') lay.slots = swapInto(lay.slots, b.dataset.slotpick, b.dataset.name);
+  else lay.cols = swapInto(lay.cols, Number(b.dataset.slotpick), b.dataset.name);
+  layoutDirty = true;
+  layoutHud();
+}, true);
+
 let layoutEdit = null; // {preset, panels: {name: [x, y, w, h] in %}, wasPaused}
 const EDIT_PANELS = { chart: 'chartPanel', sonar: 'sonarPanel', sounder: 'sounderPanel', op: 'opPanel', msgs: 'msgs', sea: 'seaPanel' };
 
 function startLayoutEdit() {
   const hm = hudMode();
+  if (phoneEdit) return;
   if (hm.land || hm.port) {
-    toast('窓の配置を変えるのは、いまは PC の画面だけです');
+    const kind = phoneKindNow();
+    if (!kind || !app.voyage || app.screen !== 'sea') toast('配置を変えられるのは、操業中の縦持ちと、計器を並べた横持ちの画面です');
+    else startPhoneEdit(kind);
     return;
   }
   if (layoutEdit || !app.voyage || app.screen !== 'sea') return;
@@ -2744,7 +2921,8 @@ document.addEventListener('click', (ev) => {
   }
 }, true);
 document.addEventListener('keydown', (ev) => {
-  if (layoutEdit && ev.key === 'Escape') endLayoutEdit();
+  if (phoneEdit && ev.key === 'Escape') endPhoneEdit();
+  else if (layoutEdit && ev.key === 'Escape') endLayoutEdit();
   else if (app.watch && ev.key === 'Escape') {
     app.watch = false;
     layoutDirty = true;
@@ -2865,46 +3043,73 @@ function layoutInstruments(appR, ctl) {
   const H = Math.max(80, ctlTop - y0 - gap - gdH);
   const W = right - gap;
   const sonar = !$('sonarPanel').hidden;
-  const opW = Math.max(150, Math.round(W * (sonar ? 0.22 : 0.27)));
   const head = 20;
-  const chartW = Math.round(Math.min(H, W * (sonar ? 0.25 : 0.32)));
-  const sonarW = sonar ? Math.round(Math.min(H - head + 12, W * 0.24)) : 0;
-  const sounderW = W - chartW - sonarW - opW - gap * (sonar ? 3 : 2);
-  let x = gap;
-  const place = (el, w) => {
-    el.style.left = `${x}px`;
-    el.style.top = `${y0}px`;
-    el.style.width = `${w}px`;
-    el.style.height = `${H}px`;
-    el.style.right = el.style.bottom = 'auto';
-    x += w + gap;
-  };
-  place($('chartPanel'), chartW);
-  $('chart').style.width = `${chartW - 12}px`;
-  $('chart').style.height = `${H - head - 12}px`;
-  place($('sounderPanel'), sounderW);
-  for (const c of [$('sounder'), $('sideview')]) {
-    c.style.width = `${sounderW - 12}px`;
-    c.style.height = `${H - head - 12}px`;
+  // the player's order of columns and widths (PLAN_R11 段2); no saved widths = the built-in sizing of before
+  const lay = phoneEdit && phoneEdit.kind === 'landInst' ? phoneEdit.lay : loadPhoneLayout('landInst');
+  const who = { chart: $('chartPanel'), sounder: $('sounderPanel'), sonar: $('sonarPanel'), op };
+  const present = lay.cols.map((name, i) => ({ name, i })).filter(({ name }) => name === 'op' || !who[name].hidden);
+  const avail = W - gap * (present.length - 1);
+  const px = {};
+  if (lay.widths) {
+    const sum = present.reduce((acc, { i }) => acc + lay.widths[i], 0);
+    let used = 0;
+    present.forEach(({ name, i }, k) => {
+      px[name] = k === present.length - 1 ? avail - used : Math.max(60, Math.round((avail * lay.widths[i]) / sum));
+      used += px[name];
+    });
+  } else {
+    const opW = Math.max(150, Math.round(W * (sonar ? 0.22 : 0.27)));
+    const chartW = Math.round(Math.min(H, W * (sonar ? 0.25 : 0.32)));
+    const sonarW = sonar ? Math.round(Math.min(H - head + 12, W * 0.24)) : 0;
+    px.chart = chartW;
+    px.sonar = sonarW;
+    px.op = opW;
+    px.sounder = W - chartW - sonarW - opW - gap * (sonar ? 3 : 2);
   }
-  if (sonar) {
-    place($('sonarPanel'), sonarW);
-    const side = Math.min(sonarW - 12, H - head - 12);
-    $('sonar').style.width = `${side}px`;
-    $('sonar').style.height = `${side}px`;
-  }
-  // the operation panel (or what to do next) above the latest messages, in the last column
+  const spec = { kind: 'landInst', slots: [], dividers: [], geom: { appLeft: appR.left, appTop: appR.top, y0, H, W, gap, avail, present: present.map((c) => ({ name: c.name, i: c.i, w: px[c.name] })) } };
   const msgH = msgs.childElementCount ? Math.min(64, msgs.getBoundingClientRect().height || 40) : 0;
-  op.style.left = `${x}px`;
-  op.style.right = 'auto';
-  op.style.width = `${opW}px`;
-  op.style.top = `${y0}px`;
-  op.style.bottom = 'auto';
-  op.style.maxHeight = `${H - msgH - gap}px`;
-  msgs.style.left = `${x}px`;
-  msgs.style.width = `${opW}px`;
-  msgs.style.top = 'auto';
-  msgs.style.bottom = `${appR.bottom - ctl.top + gap}px`;
+  let x = gap;
+  present.forEach(({ name, i }, k) => {
+    const w = px[name];
+    const el = who[name];
+    spec.slots.push({ slot: String(i), name, l: x, t: y0, w, h: H });
+    if (name === 'op') {
+      // the operation panel (or what to do next) above the latest messages, in its column
+      el.style.left = `${x}px`;
+      el.style.right = 'auto';
+      el.style.width = `${w}px`;
+      el.style.top = `${y0}px`;
+      el.style.bottom = 'auto';
+      el.style.maxHeight = `${H - msgH - gap}px`;
+      msgs.style.left = `${x}px`;
+      msgs.style.width = `${w}px`;
+      msgs.style.top = 'auto';
+      msgs.style.bottom = `${appR.bottom - ctl.top + gap}px`;
+    } else {
+      el.style.left = `${x}px`;
+      el.style.top = `${y0}px`;
+      el.style.width = `${w}px`;
+      el.style.height = `${H}px`;
+      el.style.right = el.style.bottom = 'auto';
+      if (name === 'chart') {
+        $('chart').style.width = `${w - 12}px`;
+        $('chart').style.height = `${H - head - 12}px`;
+      } else if (name === 'sounder') {
+        for (const c of [$('sounder'), $('sideview')]) {
+          c.style.width = `${w - 12}px`;
+          c.style.height = `${H - head - 12}px`;
+        }
+      } else if (name === 'sonar') {
+        const side = Math.min(w - 12, H - head - 12);
+        $('sonar').style.width = `${side}px`;
+        $('sonar').style.height = `${side}px`;
+      }
+    }
+    x += w + gap;
+    if (k < present.length - 1) spec.dividers.push({ id: `c${k}`, axis: 'x', pos: x - gap / 2, l: x - gap / 2, t: y0, w: 0, h: H, a: i, b: present[k + 1].i });
+  });
+  phoneSpec = spec;
+  drawPhoneEdit();
 }
 
 const STEPS = {

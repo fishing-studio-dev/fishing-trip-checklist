@@ -1,7 +1,7 @@
 // 窓の並べ方 (PLAN_R9 段5): default layouts do not overlap, a missing window's place goes to its neighbour, saved layouts are read safely.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { OPTIONAL_PANELS, DEFAULT_LAYOUTS, PRESETS, defaultLayout, fillLayout, boxesOf, presetFor, loadLayout, saveLayout, resetLayouts, overlapsOf, packLayout } from '../src/ui/layout.js';
+import { loadPhoneLayout, savePhoneLayout, resetPhoneLayout, defaultPhoneLayout, swapInto, clampShare, PHONE_KINDS, OPTIONAL_PANELS, DEFAULT_LAYOUTS, PRESETS, defaultLayout, fillLayout, boxesOf, presetFor, loadLayout, saveLayout, resetLayouts, overlapsOf, packLayout } from '../src/ui/layout.js';
 
 const overlap = (a, b) => a[0] < b[0] + b[2] - 1e-6 && b[0] < a[0] + a[2] - 1e-6 && a[1] < b[1] + b[3] - 1e-6 && b[1] < a[1] + a[3] - 1e-6;
 const memory = () => {
@@ -96,4 +96,44 @@ test('the 3D sea takes no place: no default has a stage; a saved stage is droppe
   assert.deepEqual(loadLayout('pc', 'search', m).sea, OPTIONAL_PANELS.sea);
   const l = { ...defaultLayout('pc', 'search'), sea: [64, 60, 20, 30] };
   assert.ok(overlapsOf(l).some((p) => p.includes('sea') && p.includes('op')));
+});
+
+test('phone layouts (PLAN_R11 段2): defaults, a safe load, saving, swapping and clamping', () => {
+  const m = memory();
+  assert.deepEqual(loadPhoneLayout('portFish', m), defaultPhoneLayout('portFish'));
+  assert.deepEqual(loadPhoneLayout('landInst', m).cols, ['chart', 'sounder', 'sonar', 'op']);
+  const lay = defaultPhoneLayout('portFish');
+  lay.slots = swapInto(lay.slots, 'top', 'chart');
+  lay.rows = [0.35, 0.4];
+  lay.split = 0.4;
+  assert.ok(savePhoneLayout('portFish', lay, m));
+  assert.deepEqual(loadPhoneLayout('portFish', m), lay);
+  assert.equal(lay.slots.top, 'chart');
+  assert.equal(lay.slots.bl, 'sounder');
+  // a saved layout that is not valid (a window twice, shares out of range, too much room) gives way to the default and is not deleted
+  for (const bad of [
+    { v: 1, slots: { top: 'chart', mid: 'chart', bl: 'sonar', br: 'op' }, rows: [0.3, 0.4], split: 0.5 },
+    { v: 1, slots: { top: 'sounder', mid: 'op', bl: 'chart', br: 'sonar' }, rows: [0.05, 0.4], split: 0.5 },
+    { v: 1, slots: { top: 'sounder', mid: 'op', bl: 'chart', br: 'sonar' }, rows: [0.6, 0.6], split: 0.5 },
+    { v: 1, slots: { top: 'sounder', mid: 'op', bl: 'chart', br: 'sonar' }, rows: [0.3, 0.4], split: 0.9 },
+  ]) {
+    m.setItem(PHONE_KINDS.portFish.key, JSON.stringify(bad));
+    assert.deepEqual(loadPhoneLayout('portFish', m), defaultPhoneLayout('portFish'));
+    assert.equal(m.getItem(PHONE_KINDS.portFish.key), JSON.stringify(bad));
+  }
+  m.setItem(PHONE_KINDS.portFish.key, '{not json');
+  assert.deepEqual(loadPhoneLayout('portFish', m), defaultPhoneLayout('portFish'));
+  assert.equal(m.getItem(PHONE_KINDS.portFish.key), '{not json');
+  resetPhoneLayout('portFish', m);
+  assert.equal(m.getItem(PHONE_KINDS.portFish.key), null);
+  // columns: an order and widths that are normalised
+  assert.ok(savePhoneLayout('landInst', { v: 1, cols: ['op', 'chart', 'sounder', 'sonar'], widths: [0.2, 0.2, 0.4, 0.2] }, m));
+  const c = loadPhoneLayout('landInst', m);
+  assert.deepEqual(c.cols, ['op', 'chart', 'sounder', 'sonar']);
+  assert.ok(Math.abs(c.widths.reduce((a, b) => a + b, 0) - 1) < 1e-9);
+  assert.deepEqual(swapInto(['chart', 'sounder', 'sonar', 'op'], 0, 'op'), ['op', 'sounder', 'sonar', 'chart']);
+  assert.equal(clampShare(0.9, 600), 0.7);
+  assert.equal(clampShare(0.01, 600), 0.1);
+  assert.equal(clampShare(0.01, 300), 0.2); // (60 px of 300)
+  assert.equal(clampShare(0.6, 600, 0.45), 0.45);
 });
