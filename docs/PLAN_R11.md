@@ -56,6 +56,23 @@
 4. 見出し：`@media (pointer: coarse) { .panel-head { min-height: 32px; font-size: 12px } }`。海図・魚探の見出しの文字は、見出しの幅が 220px 未満なら短い名前（`chartTitle`・`sounderTitle` を書くところで幅を見る。幅は `layoutHud` のときに測って `app.narrowHeads` に覚える）。
 5. 確認（`mobile.cjs`）：縦持ちで操作盤（`#controls`）の高さが 130px 以下。▲▼で段が変わる（`voyage.boat.throttle`）。段名を押して一覧から「半速」を選ぶと半速になる。縦持ちの操業中の窓の高さ：iPhone 13 ≧ 180px・SE ≧ 120px（案内が出ていても）。今ある縦持ちの確認（舵の押し続け・レバーのタップ）は、新しいボタンに合わせて直す（レバーの確認は横持ちだけで行う）。
 
+## 段1b：縦持ちの操作盤を2行に（未決事項1の答え：案A） — Sonnet 5.5・high
+
+Opus の決定（2026-12-03）：**案A**。ユーザーの返信「a」を案Aの選択とみなした。縦持ちの操作盤は「舵の行」と「操作ボタン＋［その他］の行」の2行にする。［早送り］［停止］は［その他］の一覧に入れる（早さは状況帯の「時間 ×N」で見える。停止は1手増えるが、操業は自動なので急いで止める場面は少ない）。横持ち・PC は今のまま。
+
+1. `styles.css`（縦持ちだけ。セレクタは `#hud.phone-port`）
+   - `#hud.phone-port #helmGroup { flex: 1 0 100%; justify-content: center; }`（舵の行は1行を占める）
+   - `#hud.phone-port #sysGroup { display: none; }`（今の `> :not(#btnSpeed):not(#btnPause) { display:none }` と `#sysGroup { flex-wrap: nowrap }` の2行を消して、これに置き換える）
+   - `#hud.phone-port .hud-controls { flex-wrap: wrap; }`、`#hud.phone-port .cmds { flex: 1 1 auto; flex-wrap: nowrap; min-width: 0; }`、`#hud.phone-port .cmds .ctl, #hud.phone-port #btnMore { font-size: 13px; padding: 4px 6px; min-width: 0; }`、`#hud.phone-port #btnMethod { max-width: 76px; overflow: hidden; text-overflow: ellipsis; }`、`#hud.phone-port #btnMore { flex: none; min-height: 40px; }`
+   - その他の一覧：今の `#hud.phone-port.more-open #sysGroup { … bottom: 126px; … }` の `bottom` を `calc(var(--ctl-h, 100px) + 12px)` に。`#hud.phone-port.more-open #sysGroup > :not(#btnSpeed):not(#btnPause) { display: inline-flex; }` は `#hud.phone-port.more-open #sysGroup > * { display: inline-flex; }` に（早送り・停止も一覧に並ぶ）。`> [hidden] { display:none }` は残す。
+2. `main.js`：`layoutHud` の縦持ちの所で、`#controls` の高さ（既に `ctl` で測っている）を `$('hud').style.setProperty('--ctl-h', Math.round(ctl.height) + 'px')`。縦持ちでは `btnSpeed` の文字を `早送り×N`（今のまま）、`btnPause` は今のまま（一覧の中で読める）。
+3. 確認（`mobile.cjs`）
+   - 縦持ちの操作盤の高さ：**110px 以下**（段1の「160px 以下」を置き換える）。操作ボタンの行のボタン（見えているもの）の上端がそろっている（±2px、折り返さない）。横にはみ出さない（`scrollWidth <= innerWidth`）。iPhone SE でも。
+   - ［その他］→ 一覧に［早送り］と［停止］がある → ［早送り］を押すと `app.speedIdx` が変わる → ［その他］→［停止］で `app.paused` が true、もう一度で false。一覧の下端が操作盤の上端より上。
+   - 縦持ちの操業の窓（案内が出ていても）：**iPhone 13 ≧ 180px、SE ≧ 120px**（今の `minH` の 110／75 を 180／120 に。Pixel 7 の 130 は今のまま）。
+   - 今ある縦持ちの確認（早送りを押す所：`#btnMore` → `[data-act=speed]` の流れ）が通ること。
+4. lint・test・e2e（PC は変わらないこと）・mobile。STATUS・DECISIONS（C294）・VALIDATION。
+
 ## 段2：スマホの配置変更（区画の入れ替えと仕切り） — Sonnet 5.5・high
 
 1. `layout.js` に、スマホ用の保存の形：`ryoshi-game:layout:port:fish` = `{v:1, slots:{top:'sounder', mid:'op', bl:'chart', br:'sonar'}, rows:[0.30, 0.42], split:0.5}`、`ryoshi-game:layout:land:inst` = `{v:1, cols:['chart','sounder','sonar','op'], widths:[0.25,0.30,0.20,0.25]}`。`loadPhoneLayout`／`savePhoneLayout`（読めないときは既定、消さない）。既定は今の数字。
@@ -82,6 +99,7 @@
 | --- | --- | --- | --- |
 | 0 | 舞台を配置から外す・海の様子の窓・仕掛けごとの行 | Sonnet 5.5 | high |
 | 1 | 縦持ちの操作盤を1段に・窓の外枠 | Sonnet 5.5 | high |
+| 1b | 縦持ちの操作盤を2行に（案A） | Sonnet 5.5 | high |
 | 2 | スマホの配置変更（区画の入れ替えと仕切り） | Sonnet 5.5 | high |
 | 3 | 港を1画面に（スマホ） | Sonnet 5.5 | high |
 | 4 | 通しの確認・記録・公開 | Sonnet 5.5 | medium |
@@ -92,3 +110,4 @@
    - 今の結果：操業の窓の高さ iPhone 13 = 151px（計画の目標 ≧180）、SE = 110px（目標 ≧120）、Pixel 7 = 224px。案内が出ているときの値。元の 124／83 からは上がったが、目標には届かない。
    - 決めてほしいこと（Opus）：③の行をどうするか。案 A：［その他］を操作ボタンの行の6つ目にして、［早送り］［停止］を「その他」の一覧に入れる（操作盤は約 100px になるが、停止が1手増える）。案 B：［早送り］［停止］を操作ボタンの行に入れ、「印」「入港」を「その他」へ。案 C：今のまま（156px）にして、窓の高さの目標を下げる。
    - 確認の数字は今の値（160px 以下）にしてある。段1のそれ以外（▲▼・段名の一覧・見出しの短い名前）は済んだ。
+   - **答え（Opus・2026-12-03）：案A。ユーザーの返信「a」による。手順は段1b。**
