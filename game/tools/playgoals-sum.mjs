@@ -30,6 +30,6 @@ const os = rows.flatMap((r) => r.offStop || []);
 if (nr.length && or.length) {
   const E2 = med(or) / Math.max(0.01, med(nr));
   const F2 = q90(os) / Math.max(0.01, q90(ns));
-  console.log(`E'' 釣っている1時間あたり kg の中央値 沖 ${med(or).toFixed(1)} ÷ 近海 ${med(nr).toFixed(1)} = ${E2.toFixed(2)}（≧1.3）${ok(E2 >= 1.3)}`);
-  console.log(`F'' 止まり1回の1時間あたり kg の上位10% 沖 ${q90(os).toFixed(1)} ÷ 近海 ${q90(ns).toFixed(1)} = ${F2.toFixed(2)}（≧1.5）${ok(F2 >= 1.5)}`);
+  console.log(`E'' 釣っている1時間あたり kg の中央値 沖 ${med(or).toFixed(1)} ÷ 近海 ${med(nr).toFixed(1)} = ${E2.toFixed(2)}（≧1.2）${ok(E2 >= 1.2)}`);
+  console.log(`F'' 止まり1回の1時間あたり kg の上位10% 沖 ${q90(os).toFixed(1)} ÷ 近海 ${q90(ns).toFixed(1)} = ${F2.toFixed(2)}（≧1.3）${ok(F2 >= 1.3)}`);
 }

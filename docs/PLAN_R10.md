@@ -59,7 +59,7 @@
 - E''（ふつうの日）は 1.24 で、「沖のほうが少し良い」は既に出ている。ユーザーの言う「沖ほど爆発力」は F'' の側。
 - 新しい目標：**E'' ≧ 1.2、F'' ≧ 1.3**（3 seed まとめ）。
 
-1. `src/core/data.js` の `OFFSHORE.sizeShift` 0.5 → **0.85**。
+1. `src/core/data.js` の `OFFSHORE.sizeShift` 0.5 → **0.85**（実際は 0.85 で F'' が 1.2955 と目標にわずかに届かず、0.95 を採った：`docs/VALIDATION.md`）。
 2. `tools/playgoals.mjs`・`tools/playgoals-sum.mjs` の目標の表示を E''≧1.2・F''≧1.3 に。
 3. 測る：`for s in 77 5 123; do node tools/playgoals.mjs $s | tail -1; done | node tools/playgoals-sum.mjs` で E''≧1.2・F''≧1.3（段1では 1.24・1.30）。
 4. 守るもの：`node tools/econone.mjs handline 10,11,12,13 1 skiff_1` が 31,000〜43,000G、`node tools/simbench.mjs`（3回の中央値）≦0.20ms。外れたら sizeShift を 0.75 にして測り直す（1回だけ）。それでも外れたら 0.5 に戻して未決事項に。

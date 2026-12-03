@@ -55,7 +55,7 @@ const offStop = off.flatMap((r) => r.stopRate);
 const nearStop = near.stopRate;
 const E2 = med(offRate) / Math.max(0.01, med(nearRate));
 const F2 = q90(offStop) / Math.max(0.01, q90(nearStop));
-console.log(`E'' 釣っている1時間あたり kg の中央値 沖 ${med(offRate).toFixed(1)} ÷ 近海 ${med(nearRate).toFixed(1)} = ${E2.toFixed(2)}（≧1.3）  F'' 止まり1回の1時間あたり kg の上位10% 沖 ${q90(offStop).toFixed(1)} ÷ 近海 ${q90(nearStop).toFixed(1)} = ${F2.toFixed(2)}（≧1.5）`);
+console.log(`E'' 釣っている1時間あたり kg の中央値 沖 ${med(offRate).toFixed(1)} ÷ 近海 ${med(nearRate).toFixed(1)} = ${E2.toFixed(2)}（≧1.2）  F'' 止まり1回の1時間あたり kg の上位10% 沖 ${q90(offStop).toFixed(1)} ÷ 近海 ${q90(nearStop).toFixed(1)} = ${F2.toFixed(2)}（≧1.3）`);
 const E = med(offDaily) / Math.max(0.01, med(nearDaily));
 const F = q90(offDaily) / Math.max(0.01, q90(nearDaily));
 const spreadOff = q90(offDaily) / Math.max(0.01, med(offDaily));

@@ -1130,7 +1130,7 @@ export const OFFSHORE = {
   nearR: 4000,
   farR: 9000,
   farBase: 4.5, // an ordinary day: the far schools are this much bigger
-  sizeShift: 0.5, // out there, this share of the small fish are the next size up
+  sizeShift: 0.95, // out there, this share of the small fish are the next size up
   windMin: 6.5, // m/s: from here the far grounds are rough
   windFar: 0.85,
   modes: [
