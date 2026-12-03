@@ -42,7 +42,8 @@
    - `styles.css`：`.rig-now { display: none; font-size: 12px; color: var(--accent); }`。f4 の決まりから `.hud-op.f4 .op-rig` を消す（`#tanaBox` だけ残す）。f2 に `.hud-op.f2 .rig-now { display: inline; }` と `.hud-op.f2 .op-rig { grid-template-columns: auto auto 1fr; margin: 2px 0; }`、`.hud-op.f2 .rig-detail { grid-column: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }` を足す（1行：仕掛けの名前・今の手順・様子）。
    - `foldOpPanel` の説明のコメントを「the rows of each rig never fold away (they go to one line)」に直す。
 6. 確認
-   - `tests/layout.test.js`：既定のどの並べ方にも `stage` がない。保存に `stage` があっても読んだ結果にない。保存に `sea` があれば読んだ結果にある。`sea` と `op` が重なると `overlapsOf` が拾う。
+   - `tests/layout.test.js` の今のテストを新しい既定に合わせて直す：`fillLayout` の present から `'stage'` を消す。`f.chart` は `[0, 0, 32, 100]`、`g.sounder` は `[64, 0, 36, 100]`、`g.stage` の行は消す（`h` は今のまま）。`boxesOf` のテストの present からも `'stage'` を消す。
+   - `tests/layout.test.js` に足す：既定のどの並べ方にも `stage` がない。保存に `stage` があっても読んだ結果にない。保存に `sea` があれば読んだ結果にある。`sea` と `op` が重なると `overlapsOf` が拾う。
    - e2e（`e2e/playthrough.cjs` の PC の配置の確認の所）：編集を始めて、窓を真ん中（x 40％）に動かして保存しても「重なっている窓があります」が出ない。［海の様子の窓を出す］→ `#seaPanel` が見える → 保存 → 編集の外でも見える・`window.__ryoshi` から `app.seaCenter` が窓の真ん中（±2px）。［既定に戻す］→ 保存で消える。
    - e2e（操業中、手釣りで仕掛けが2本の船）：`#opPanel` に f1〜f7 を順に付けて、どれでも `.op-rig` の数が仕掛けの数と同じで全部見える（`offsetParent !== null`）。f2 以上で `.rig-now` が見え、文字が空でない。
    - lint・test・e2e・mobile（スマホでは `#seaPanel` が出ないこと）。simgolden は変わらないこと（UI だけの変更）。
