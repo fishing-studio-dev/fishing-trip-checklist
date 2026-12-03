@@ -2429,6 +2429,7 @@ function layoutHudNow() {
   for (const el of [op, msgs, top]) el.style.top = el.style.bottom = el.style.maxHeight = el.style.left = el.style.width = '';
   top.style.right = top.style.transform = top.style.maxWidth = top.style.minWidth = '';
   top.classList.remove('over');
+  $('sounderOpen').style.top = $('sounderOpen').style.right = '';
   $('boatHandle').hidden = !layoutEdit;
   const appR = $('app').getBoundingClientRect();
   const ctl = $('controls').getBoundingClientRect();
@@ -2991,8 +2992,18 @@ function layoutWorkspacePC(appR, ctl) {
   // while editing, the boxes being edited are shown as they are (they started from what was on screen, with the same gaps)
   const lay = layoutEdit ? layoutEdit.panels : fillLayout(lay0, present);
   let boxes = boxesOf(lay, wsW, wsH, 8);
-  if (!placeChips(appR, wsX, y0, boxes)) {
-    y0 = Math.ceil(top.getBoundingClientRect().bottom - appR.top) + 6;
+  const wide = placeChips(appR, wsX, y0, boxes);
+  // 「魚探を開く」 (the sounder closed) sits just under the chips: the window that fills the sounder's place may reach the top
+  const tr = top.getBoundingClientRect();
+  let chipsBottom = tr.bottom - appR.top;
+  const so = $('sounderOpen');
+  if (!so.hidden) {
+    so.style.top = `${Math.round(chipsBottom + 4)}px`;
+    so.style.right = `${Math.max(8, Math.round(appR.right - tr.right))}px`;
+    chipsBottom += so.offsetHeight + 4;
+  }
+  if (!wide) {
+    y0 = Math.ceil(chipsBottom) + 6;
     wsH = Math.max(200, y1 - y0);
     boxes = boxesOf(lay, wsW, wsH, 8);
   }
@@ -3017,7 +3028,6 @@ function layoutWorkspacePC(appR, ctl) {
   app.seaCenter = boat ? { x: wsX + (boat[0] / 100) * wsW, y: y0 + (boat[1] / 100) * wsH } : null;
   if (scene) scene.setCenter(app.seaCenter);
   placeBoatHandle();
-  const chipsBottom = top.getBoundingClientRect().bottom - appR.top;
   // the pictures fill their windows (the big chart's canvas follows its own flex box)
   if (boxes.chart && !app.chartBig) {
     $('chart').style.width = `${boxes.chart.width - 12}px`;

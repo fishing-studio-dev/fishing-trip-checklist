@@ -267,7 +267,7 @@ async function runFlow(browser, port, vp) {
       else if (r === false) ok = false;
     } catch (e) {
       ok = false;
-      detail = `例外: ${String(e.message).split('\n')[0].slice(0, 220)}`;
+      detail = `例外: ${String(e.message).split('\n').filter((l, i) => i === 0 || /waiting for locator|intercepts/.test(l)).slice(0, 3).join(' | ').slice(0, 400)}`;
       if (failShots < 4) {
         failShots++;
         detail += ` / ${await shot(`fail-${name.replace(/[^\w\u3040-\u30ff\u4e00-\u9fff]+/g, '_').slice(0, 20)}`)}`;
@@ -337,8 +337,15 @@ async function runFlow(browser, port, vp) {
     }
     return (await st()).voyage.method === id;
   }
+  /** Set the throttle step: the lever's notch where the lever is shown, else (縦持ち) the list under the step's name. */
+  async function setThrottle(step) {
+    const notch = `.lever-notch[data-step="${step}"]`;
+    if (await visible(notch)) return act(notch, { scroll: false });
+    await act('#throttleName', { scroll: false });
+    return act(`[role=menuitem][data-act=throttleSet][data-step="${step}"]`, { scroll: false });
+  }
   async function stopBoat() {
-    await act('[data-act=throttleSet][data-step="1"]', { scroll: false });
+    await setThrottle(1);
     for (let i = 0; i < 30 && Math.abs((await st()).voyage.boat.speed) > 0.4; i++) await ff(5);
   }
   async function opStarted(pred) {
@@ -982,7 +989,7 @@ async function runFlow(browser, port, vp) {
     await step('泳がせ釣り 開始/停止', async () => fishMethod('oyogase', { run: 300, redrift: false }));
     await step('曳縄 開始/停止', async () => {
       if (!(await setMethod('troll'))) return { ok: false, detail: '曳縄に切り替えられない' };
-      await act('[data-act=throttleSet][data-step="4"]', { scroll: false });
+      await setThrottle(4);
       await ff(30);
       await act('#btnOp', { scroll: false });
       const s1 = await opStarted((s) => s.voyage.trolling);
