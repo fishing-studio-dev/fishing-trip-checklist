@@ -163,7 +163,7 @@ test('青物の手順: the panel says whether the boat is on the reef face the s
 });
 
 import { BOATS, EQUIPMENT } from '../src/core/data.js';
-import { validateProfile, migrateProfile10to11, migrateProfile11to12, migrateProfile12to13, migrateProfile13to14, PROFILE_SCHEMA } from '../src/core/profile.js';
+import { validateProfile, migrateProfile10to11, migrateProfile11to12, migrateProfile12to13, migrateProfile13to14, migrateProfile14to15, PROFILE_SCHEMA } from '../src/core/profile.js';
 import { purchaseEquipment } from '../src/core/economy.js';
 
 function cruiserWith(bow) {
@@ -234,7 +234,7 @@ test('format 11: a medium boat from an older save gets the two bow holders, empt
   p10.schema = 10;
   delete p10.boat.slots.bow_starboard_reel;
   delete p10.boat.slots.bow_port_reel;
-  const q = migrateProfile13to14(migrateProfile12to13(migrateProfile11to12(migrateProfile10to11(p10))));
+  const q = migrateProfile14to15(migrateProfile13to14(migrateProfile12to13(migrateProfile11to12(migrateProfile10to11(p10)))));
   assert.equal(q.schema, PROFILE_SCHEMA);
   assert.equal(q.boat.slots.bow_starboard_reel, null);
   assert.equal(q.boat.slots.bow_port_reel, null);

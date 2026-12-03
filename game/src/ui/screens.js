@@ -4,7 +4,7 @@ import { xpProgress, cycleEstimate, trollCycleEstimate, levelFromXp } from '../c
 import { purchasePreview, boatOffers, planBoatPurchase } from '../core/economy.js';
 import { itemPrice, boatPrice, tradeInOf, extraLinePrice, sellPrice, marketBoard, difficultyOf } from '../core/market.js';
 import { forecastText, fmtClock, fmtClockNight, tideCurve, tideOfDay } from '../core/sea.js';
-import { calendarOf, dayTimes } from '../core/calendar.js';
+import { calendarOf, dayTimes, SEASON_DAYS, YEAR_DAYS } from '../core/calendar.js';
 import { ordersOffered, activeOrders } from '../core/orders.js';
 import { yearSummary } from '../core/review.js';
 import { MARK_KINDS, markTitle, savedToday } from '../core/marks.js';
@@ -84,7 +84,7 @@ export function fullscreenButton() {
 export function titleScreen({ storageNote, fullMap = false }) {
   return `<div class="sheet">
   <h1>漁師ゲーム <span class="tag">試作</span></h1>
-  <p class="lead">玄界灘を思わせる海で、小さな和船から始める漁師暮らし。仲間の話・自分の日誌・今日の海況から狙いを決め、魚探を頼りに群れとポイントを探す。釣る作業は自動で、腕（手際）と装備で同じ時間により多く獲れるようになる。決まったゴールはなく、1年60日（季節ごとに15日）を何年でも続けられます。</p>
+  <p class="lead">玄界灘を思わせる海で、小さな和船から始める漁師暮らし。仲間の話・自分の日誌・今日の海況から狙いを決め、魚探を頼りに群れとポイントを探す。釣る作業は自動で、腕（手際）と装備で同じ時間により多く獲れるようになる。決まったゴールはなく、季節を何年でも続けられます（季節の長さは新しく始めるときに選べます。今までは1年60日・季節ごとに15日）。</p>
   <div class="grid">
     <div class="card"><h2>できること</h2><ul>
       <li>7つの漁法：一本釣り・根魚釣り・泳がせ釣り・ジギング・曳縄・延縄（最大3本）・イカ釣り</li>
@@ -285,7 +285,7 @@ function boatCard(profile, phone = false) {
 }
 
 /** 潮回りの帯: the next `n` days' tide names (大潮・中潮・小潮・長潮・若潮), today highlighted. */
-export function tideCalendarHtml(day, n = 15) {
+export function tideCalendarHtml(day, n = SEASON_DAYS) {
   const cells = [];
   for (let i = 0; i < n; i++) {
     const d = day + i;
@@ -293,7 +293,7 @@ export function tideCalendarHtml(day, n = 15) {
     const cal = calendarOf(d);
     cells.push(`<li class="tide-day${i === 0 ? ' today' : ''} tide-${amp >= 1 ? 'big' : amp >= 0.6 ? 'mid' : 'low'}"><span class="d">${esc(cal.dateLabel)}</span><b>${esc(name)}</b>${i === 0 ? '<span class="tag">今日</span>' : ''}</li>`);
   }
-  return `<ul class="tide-cal">${cells.join('')}</ul><p class="note">潮回りは月の満ち欠けで15日周期。大潮は潮がよく動き、小潮・長潮・若潮は動きが小さい日です（潮汐表の時刻と潮回りは正確）。</p>`;
+  return `<ul class="tide-cal">${cells.join('')}</ul><p class="note">${SEASON_DAYS === 15 ? '潮回りは月の満ち欠けで15日周期。' : `潮回りは${SEASON_DAYS}日で一回りします（季節の長さに合わせた並び）。`}大潮は潮がよく動き、小潮・長潮・若潮は動きが小さい日です（潮汐表の時刻と潮回りは正確）。</p>`;
 }
 
 /** The season at a glance (public knowledge: the calendar, the water, what is in season), with tabs: 季節・潮回り・タイドグラフ. */
@@ -304,7 +304,7 @@ function seasonCard(app, today) {
   const fresh = a.calendar.firstOfSeason ? `<p class="season-new">${esc(a.calendar.seasonName)}になりました。${esc(a.turnNote)}</p>` : '';
   const tabBtn = (id, label) => `<button type="button" class="tab${tab === id ? ' on' : ''}" role="tab" aria-selected="${tab === id}" data-act="seasonTab" data-v="${id}">${label}</button>`;
   let body;
-  if (tab === 'tides') body = tideCalendarHtml(today, 15);
+  if (tab === 'tides') body = tideCalendarHtml(today, SEASON_DAYS);
   else if (tab === 'graph') {
     body = fc && fc.sun ? `${tideGraphSvg(fc, app.nightTrip ? fc.sun.night.depart : fc.sun.depart, app.nightTrip ? fc.sun.night.end : fc.sun.end)}<p class="note">今日の出港から帰港までの潮の高さ（線）と流れの強さ（棒）。</p>` : '<p class="note">予報がありません。</p>';
   } else {
@@ -316,7 +316,7 @@ function seasonCard(app, today) {
     ${a.leaving.length ? `<dt>そろそろ終わり</dt><dd>${a.leaving.map((f) => esc(f.name)).join('・')}</dd>` : ''}</dl>
     <p class="note">旬は一般的な目安です。その年の水温や日によって外れることがあります。</p>`;
   }
-  return `<div class="card season season-${a.calendar.season}" id="seasonCard"><h2>${esc(a.calendar.seasonName)}　<small>${esc(a.calendar.dateLabel)}・${a.calendar.year}年目 ${esc(a.calendar.seasonName)}の${a.calendar.dayOfSeason}日目（全15日）</small></h2>
+  return `<div class="card season season-${a.calendar.season}" id="seasonCard"><h2>${esc(a.calendar.seasonName)}　<small>${esc(a.calendar.dateLabel)}・${a.calendar.year}年目 ${esc(a.calendar.seasonName)}の${a.calendar.dayOfSeason}日目（全${SEASON_DAYS}日）</small></h2>
     <div class="tabs" role="tablist">${tabBtn('season', '季節')}${tabBtn('tides', '潮回り')}${tabBtn('graph', 'タイドグラフ')}</div>
     ${body}</div>`;
 }
@@ -856,7 +856,13 @@ export function difficultyModal(force = false) {
       <div class="actions"><button type="button" class="btn ${d.id === 'normal' ? 'primary' : ''}" data-act="startDiff" data-diff="${d.id}"${force ? ' data-force="1"' : ''}>「${esc(d.name)}」で始める</button></div></div>`)
     .join('');
   return `<div class="card quote"><h2>難易度を選ぶ</h2><p>海・魚・天気はどれも同じで、違うのはお金（魚の値段・経費・装備の値段・始めの資金）だけです。あとから変えることはできません。</p>
-    <div class="diff-grid">${opts}</div><div class="actions"><button type="button" class="btn" data-act="closeModal">やめる</button></div></div>`;
+    <div class="diff-grid">${opts}</div>
+    <div class="card season-pick"><h2>季節の長さ（試し中）</h2>
+      <label class="season-opt"><input type="radio" name="seasonDays" value="15" checked> 15日（今まで・1年60日）</label>
+      <label class="season-opt"><input type="radio" name="seasonDays" value="6"> 6日（1年24日）</label>
+      <label class="season-opt"><input type="radio" name="seasonDays" value="5"> 5日（1年20日）</label>
+      <p class="note">短いほど季節が早く巡ります。いま試しているところで、あとで1つに決めます。</p></div>
+    <div class="actions"><button type="button" class="btn" data-act="closeModal">やめる</button></div></div>`;
 }
 
 /** Port, before the very first voyage: what the day looks like, in three lines. */
@@ -1099,8 +1105,8 @@ export function ledgerScreen(app) {
     .slice(0, 30)
     .map((l) => `<tr><td>${l.day}日目${l.night ? '<span class="tag">夕方</span>' : ''}</td><td>${esc(Object.keys(l.byMethod || {}).map((m) => (METHODS[m] ? METHODS[m].name : m)).join('・') || '—')}</td><td class="num">${money(l.sales)}</td><td class="num">${money(l.costs.fuel)}</td><td class="num">${money(l.costs.base + l.costs.crew)}</td><td class="num ${l.net < 0 ? 'neg' : ''}">${money(l.net)}</td></tr>`)
     .join('');
-  const lastYear = Math.floor((p.day - 1) / 60) + 1;
-  const years = Array.from({ length: lastYear }, (_, i) => i + 1).filter((y) => lines.some((l) => Math.floor((l.day - 1) / 60) + 1 === y));
+  const lastYear = Math.floor((p.day - 1) / YEAR_DAYS) + 1;
+  const years = Array.from({ length: lastYear }, (_, i) => i + 1).filter((y) => lines.some((l) => Math.floor((l.day - 1) / YEAR_DAYS) + 1 === y));
   const yearBtns = years.length ? `<div class="actions">${years.map((y) => `<button type="button" class="btn small" data-act="yearReview" data-year="${y}">${y}年目の振り返り${y === lastYear ? '（途中まで）' : ''}</button>`).join('')}</div>` : '';
   return `<div class="sheet wide"><h1>収支</h1>${yearBtns}
   <div class="lg-tiles">${tiles.map(([k, v, sub]) => `<div class="card lg-tile"><div class="lg-k">${esc(k)}</div><div class="lg-v">${v}</div><div class="note">${esc(sub)}</div></div>`).join('')}</div>

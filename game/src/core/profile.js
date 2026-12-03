@@ -4,9 +4,9 @@ import { START_PROFILE, BOATS, EQUIPMENT, METHODS, DIFFICULTY, fits } from './da
 import { emptyBathy } from './bathy.js';
 import { yearOf, YEAR_DAYS } from './calendar.js';
 
-export const PROFILE_SCHEMA = 14;
+export const PROFILE_SCHEMA = 15;
 
-export function createProfile({ worldSeed, now = new Date().toISOString(), difficulty = 'normal' } = {}) {
+export function createProfile({ worldSeed, now = new Date().toISOString(), difficulty = 'normal', seasonDays = 15 } = {}) {
   const seed = worldSeed != null ? worldSeed >>> 0 : (Math.floor(Math.random() * 0xffffffff) >>> 0);
   let seq = 0;
   const inst = (itemId) => ({ uid: `eq${++seq}`, itemId });
@@ -17,6 +17,7 @@ export function createProfile({ worldSeed, now = new Date().toISOString(), diffi
     createdAt: now,
     worldSeed: seed,
     difficulty: DIFFICULTY[difficulty] ? difficulty : 'normal', // 難易度（R05）: fixed for this save
+    seasonDays: validSeasonDays(seasonDays), // 季節の長さ（PLAN_R13）: 15 (the original), 6 or 5 game days; fixed for this save
     funds: (DIFFICULTY[difficulty] || DIFFICULTY.normal).startFunds,
     day: 0, // number of days started
     methods: { handline: { xp: 0 }, troll: { xp: 0 }, longline: { xp: 0 }, negyo: { xp: 0 }, oyogase: { xp: 0 }, ika: { xp: 0 }, jigging: { xp: 0 }, otoshikomi: { xp: 0 } },
@@ -43,11 +44,27 @@ export function createProfile({ worldSeed, now = new Date().toISOString(), diffi
   };
 }
 
+/** 季節の長さ: only 15, 6 or 5 are accepted; anything else is 15. */
+export function validSeasonDays(n) {
+  return n === 6 || n === 5 ? n : 15;
+}
+
 /**
  * Schema 9 -> 10 (第2期・段4): the difficulty of a save made before it is 「ふつう」;
  * no orders yet; the records start from the catch logged so far (count and kg,
  * no biggest — fish had no weight of their own before); no year reviewed.
  */
+/**
+ * Schema 14 -> 15 (PLAN_R13): a save made before the length of a season could be chosen keeps the calendar it
+ * always had (15 days a season, 60 a year). Its dates are not rewritten.
+ */
+export function migrateProfile14to15(p14) {
+  const p = clone(p14);
+  p.schema = 15;
+  p.seasonDays = 15;
+  return p;
+}
+
 /**
  * Schema 13 -> 14 (PLAN_R8): the marks of the last voyage wait in `lastDayMarks` to be sorted after landing; in an
  * older save nothing waits, and the marks it has stay as they are (a mark without `keep` is kept for good).
@@ -300,6 +317,7 @@ export function validateProfile(p) {
   if (!Array.isArray(p.ledger)) errs.push('収支の記録がありません');
   if (typeof p.extraLines !== 'number' || p.extraLines < 0 || p.extraLines > 2) errs.push('延縄の縄の数が不正です');
   if (!DIFFICULTY[p.difficulty]) errs.push('難易度が不正です');
+  if (p.seasonDays !== validSeasonDays(p.seasonDays)) errs.push('季節の長さが不正です');
   if (!Array.isArray(p.orders) || !p.records || typeof p.records !== 'object' || !p.years || typeof p.years.reviewed !== 'number') errs.push('注文・図鑑・振り返りの記録が不正です');
   if (!Array.isArray(p.storage)) errs.push('storage が配列ではありません');
   else for (const s of p.storage) if (!s || !EQUIPMENT[s.itemId]) errs.push('倉庫に未知の装備');

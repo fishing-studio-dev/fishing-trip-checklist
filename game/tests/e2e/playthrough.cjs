@@ -1704,6 +1704,27 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     check('案内 playthrough', false, e.message);
   }
 
+  // ---------------------------------------------------------------- 季節の長さ（PLAN_R13 段4）: a fresh browser starts a 5-day-season game; everything else above ran on 15 days
+  try {
+    const sctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+    const sp = await sctx.newPage();
+    sp.on('pageerror', (e) => errors.push(`season: ${e.message}`));
+    await sp.goto(`http://localhost:${port}/?dev=1&seed=77`);
+    await sp.click('[data-act=newGame]');
+    const def15 = await sp.evaluate(() => document.querySelector('input[name=seasonDays]:checked').value);
+    const modalText = await sp.textContent('#modal').catch(() => '');
+    await sp.check('input[name=seasonDays][value="5"]');
+    await sp.click('[data-act=startDiff][data-diff=normal]');
+    await sp.waitForSelector('#portChart');
+    const cd = await sp.evaluate(() => window.__ryoshi.calendarDays());
+    const seasonText = await sp.textContent('#seasonCard');
+    const saved = await sp.evaluate(() => JSON.parse(localStorage.getItem('ryoshi-game:save:main')));
+    check('季節の長さ：新しく始める画面は15日が既定で、「5日」を選ぶと暦が5日になる（港に（全5日）・4月上旬、セーブに5）', def15 === '15' && /季節の長さ（試し中）/.test(modalText) && cd === 5 && /（全5日）/.test(seasonText) && /4月上旬/.test(seasonText) && saved.data && saved.data.seasonDays === 5, `${def15} ${cd} ${seasonText.slice(0, 60)}`);
+    await sctx.close();
+  } catch (e) {
+    check('季節の長さ playthrough', false, e.message);
+  }
+
   check('no page errors or console errors', errors.length === 0, errors.slice(0, 5).join(' | '));
   await browser.close();
   server.kill();

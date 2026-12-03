@@ -5,6 +5,7 @@
 // the game. It only reads data; it never touches the simulation.
 import { SPECIES, SEASONALITY, FEEDING, METHODS, EQUIPMENT, LONGLINE_LINES, PEERS, ORDERS } from '../core/data.js';
 import { WATER_TEMP_MONTHLY } from '../core/sea.js';
+import { SEASON_DAYS, YEAR_DAYS } from '../core/calendar.js';
 import { ECHO_EXAMPLES } from './echoExamples.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -143,7 +144,7 @@ export const MANUAL_CHAPTERS = [
     <li><b>港</b>：季節の札・仲間の話・自分の日誌・今日の予報を見て、狙い（候補A〜D）を選ぶか、決めずに出港。休んでもかまいません。</li>
     <li><b>海</b>：魚探・ソナー・海図・海面の手掛かりで群れや根を探し、止まって（または走りながら）操業開始。</li>
     <li><b>帰港</b>：<b>H</b>（帰港ボタン）で「<b>走って帰る</b>」（魚探・ソナーで探しながら）か「<b>すぐ港へ</b>」（走る時間を省き、走ったのと同じ時間・燃料がかかったことにして港へ）を選びます。港に着くと自動で水揚げ・精算・保存。日暮れが近づくと自動で（走って）帰ります。</li></ol>
-    <p>終わりはありません。1年は60日（春・夏・秋・冬が15日ずつ）で、季節がめぐるたびに海と魚が変わります。</p>
+    <p>終わりはありません。1年は${YEAR_DAYS}日（春・夏・秋・冬が${SEASON_DAYS}日ずつ。季節の長さは新しく始めるときに選べます）で、季節がめぐるたびに海と魚が変わります。</p>
     <p class="note">この手引きはいつでも開けます（港の「手引き」、海の上の「？」）。</p>`,
   },
   {
@@ -210,7 +211,7 @@ export const MANUAL_CHAPTERS = [
   {
     id: 'season',
     title: '季節と旬',
-    body: () => `<p>1年は60日、季節は海に合わせて<b>春＝4〜6月・夏＝7〜9月・秋＝10〜12月・冬＝1〜3月</b>（各15日）。ゲームの1日は暦の約6日に当たります。港の<b>季節の札</b>に日付・水温・日の出と日の入り・旬の魚が出ます。</p>${tempFigure()}
+    body: () => `<p>1年は${YEAR_DAYS}日、季節は海に合わせて<b>春＝4〜6月・夏＝7〜9月・秋＝10〜12月・冬＝1〜3月</b>（各${SEASON_DAYS}日。季節の長さは新しく始めるときに選べます）。ゲームの1日は暦の約${Math.round(365 / YEAR_DAYS)}日に当たります。港の<b>季節の札</b>に日付・水温・日の出と日の入り・旬の魚が出ます。</p>${tempFigure()}
     <ul><li>出港は日の出の1時間前、日没の30分前に帰港を始めます。夏は長く、冬は短い1日です。</li>
     <li>冬は北西の季節風で荒れる日が多く、夏の終わりには台風のうねり、春は朝霧。荒れても出られますが、流されやすく作業が遅くなります。休むのは自由です。</li></ul>
     <h3>旬の目安</h3>${seasonTable()}`,

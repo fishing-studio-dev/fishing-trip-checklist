@@ -232,6 +232,13 @@
 
 **確かめ**：`npm run lint`・`npm test`・`npm run build:page`・`npm run e2e`・`node tests/e2e/mobile.cjs`。STATUS・DECISIONS・VALIDATION を書く。アーティファクトを同じ URL で公開し直し、**ユーザーに 5日と6日を試してもらう**（どちらに決めるかはユーザー。決まったら既定をその値にし、選ぶ所を消すのは PLAN_R14 の最初の段で）。
 
+**実施メモ（段4、Sonnet 5.5、2026-12-03）**
+- 計画どおり。セーブ版15（`migrateProfile14to15`、`createProfile({ seasonDays })`、不正値は15）、画面の「季節の長さ（試し中）」、`configureCalendar` の呼び出し、文言、e2e 1件。
+- **`configureCalendar` の呼び出し場所**：`main.js` の `commit()` の先頭（新規作成・試遊用セーブ・自分の進行に戻す・日付を選ぶ・読み込みはすべてここを通る）と、起動時の読み込み直後（海の上から再開する前）。`app.profile =` はこの2か所だけ。`window.__ryoshi.calendarDays` も出した。
+- 計画にない直し：潮回りのタブの日数と説明、タイトル・手引き・「日付を選ぶ」の直書き、収支の `/ 60`（`YEAR_DAYS`）。試遊用セーブを版15で作り直し。C320〜C323。
+- 確かめ：lint・テスト 354件・build:page・e2e 170/170・mobile 156/156。
+- 次：ユーザーが5日と6日を試す。アーティファクトの公開し直しはユーザーが行う。
+
 ## 段と担当
 
 | 段 | 中身 | モデル | 考える深さ |

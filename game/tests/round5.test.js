@@ -235,7 +235,7 @@ test('情報：新しい地名が候補の対象と手引きに出て、遠い�
 });
 
 // ---- 段4：セーブ版13 ----
-import { createProfile, validateProfile, migrateProfile12to13, migrateProfile13to14, PROFILE_SCHEMA } from '../src/core/profile.js';
+import { createProfile, validateProfile, migrateProfile12to13, migrateProfile13to14, migrateProfile14to15, PROFILE_SCHEMA } from '../src/core/profile.js';
 import { loadSave, memoryStorage, KEYS, SAVE_SCHEMA } from '../src/core/save.js';
 import { hashString } from '../src/core/rng.js';
 
@@ -252,15 +252,15 @@ function v12Save(withBathy) {
 }
 
 test('セーブ版13：版12のセーブを読むと、前の水深図は bathyR4 に残り、bathy は空。印・資金・日誌は同じ', () => {
-  assert.equal(SAVE_SCHEMA, 14);
-  assert.equal(PROFILE_SCHEMA, 14);
+  assert.equal(SAVE_SCHEMA, 15);
+  assert.equal(PROFILE_SCHEMA, 15);
   const raw = v12Save(true);
   const st = memoryStorage({ [KEYS.main]: raw });
   const r = loadSave(st);
   assert.equal(r.status, 'ok');
   assert.equal(r.migratedFrom, 12);
   const p = r.profile;
-  assert.equal(p.schema, 14); // (read all the way up to the current format)
+  assert.equal(p.schema, 15); // (read all the way up to the current format)
   assert.deepEqual(p.lastDayMarks, []);
   assert.deepEqual(p.bathyR4, { res: 10, tiles: { '10:20': 'AAAA' } });
   assert.deepEqual(p.bathy.tiles, {});
@@ -276,12 +276,45 @@ test('セーブ版13：版12のセーブを読むと、前の水深図は bathyR
 test('セーブ版13：水深図が空だった版12は bathyR4 を作らない。移行は元を変えない', () => {
   const env = JSON.parse(v12Save(false));
   const before = JSON.stringify(env.data);
-  const p = migrateProfile13to14(migrateProfile12to13(env.data));
+  const p = migrateProfile14to15(migrateProfile13to14(migrateProfile12to13(env.data)));
   assert.equal(p.bathyR4, undefined);
   assert.equal(JSON.stringify(env.data), before, 'input not mutated');
   assert.deepEqual(validateProfile(p), []);
   // a save already in the current format is read as it is
   const st = memoryStorage({ [KEYS.main]: v12Save(true) });
   const first = loadSave(st).profile;
-  assert.equal(loadSave(memoryStorage({ [KEYS.main]: JSON.stringify({ format: 'ryoshi-game-save', schemaVersion: 14, app: 'M14', revision: 5, savedAt: 'x', checksum: hashString(JSON.stringify(first)), data: first }) })).migratedFrom, null);
+  assert.equal(loadSave(memoryStorage({ [KEYS.main]: JSON.stringify({ format: 'ryoshi-game-save', schemaVersion: 15, app: 'M14', revision: 5, savedAt: 'x', checksum: hashString(JSON.stringify(first)), data: first }) })).migratedFrom, null);
+});
+
+// ---- PLAN_R13 段4: 季節の長さ（セーブ版15）
+import { writeSave, makeEnvelope } from '../src/core/save.js';
+import { migrateProfile14to15 as m14to15 } from '../src/core/profile.js';
+
+test('セーブ版15：版14のセーブは seasonDays=15 になり、日付は変わらない。移行は元を変えない', () => {
+  const p14 = { ...createProfile({ worldSeed: 5 }), schema: 14, day: 37 };
+  delete p14.seasonDays;
+  const before = JSON.stringify(p14);
+  const p = m14to15(p14);
+  assert.equal(p.schema, 15);
+  assert.equal(p.seasonDays, 15);
+  assert.equal(p.day, 37);
+  assert.equal(JSON.stringify(p14), before, 'input not mutated');
+  assert.deepEqual(validateProfile(p), []);
+});
+
+test('季節の長さ：createProfile は 15・6・5 だけ受け付け（既定15）、読み込み時の不正な値は15になる', () => {
+  assert.equal(createProfile({ worldSeed: 1 }).seasonDays, 15);
+  assert.equal(createProfile({ worldSeed: 1, seasonDays: 6 }).seasonDays, 6);
+  assert.equal(createProfile({ worldSeed: 1, seasonDays: 5 }).seasonDays, 5);
+  assert.equal(createProfile({ worldSeed: 1, seasonDays: 7 }).seasonDays, 15);
+  // saved and read back as it is
+  const st = memoryStorage();
+  writeSave(st, createProfile({ worldSeed: 1, seasonDays: 5 }), 0);
+  assert.equal(loadSave(st).profile.seasonDays, 5);
+  // a hand-edited value is read as 15
+  const bad = { ...createProfile({ worldSeed: 1 }), seasonDays: 9 };
+  const st2 = memoryStorage({ [KEYS.main]: JSON.stringify(makeEnvelope(bad, 1)) });
+  const r = loadSave(st2);
+  assert.equal(r.status, 'ok');
+  assert.equal(r.profile.seasonDays, 15);
 });

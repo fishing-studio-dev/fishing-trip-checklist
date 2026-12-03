@@ -25,7 +25,7 @@ import { DRIFT_AID } from '../core/data.js';
 import { difficultyOf } from '../core/market.js';
 import { fmtClock, fmtClockNight, compass8, areaNameAt, currentAt, makeDayConditions, forecastOf, visibilityAt } from '../core/sea.js';
 import { levelFromXp } from '../core/progress.js';
-import { calendarOf, dayTimes } from '../core/calendar.js';
+import { calendarOf, dayTimes, configureCalendar, calendarDays, SEASON_DAYS, YEAR_DAYS } from '../core/calendar.js';
 import { schoolCenter, tidePhase } from '../core/world.js';
 import { buildStaticMap, drawChart, drawBriefingChart, drawReviewChart, chartToWorld, worldToChart, chartViewOf, chartStats, chartClusterAt, chartLayoutChanged, chartClustersOf, bathyCanvas, CHART_SPANS, SMALL_SPANS } from './chart.js';
 import { drawSideView } from './sideView.js';
@@ -128,6 +128,7 @@ const app = {
 
 function commit(profile, reason) {
   app.profile = profile;
+  configureCalendar(profile.seasonDays || 15); // 季節の長さ: new game, 試遊用セーブ, back to the own save, imports all pass here
   const r = writeSave(store, profile, app.revision);
   if (r.ok) {
     app.revision = r.revision;
@@ -299,9 +300,9 @@ function chartReports(reports, today) {
 }
 
 // ---------------------------------------------------------------- actions
-function newGame(difficulty = 'normal') {
+function newGame(difficulty = 'normal', seasonDays = 15) {
   const seed = DEV && params.get('seed') ? Number(params.get('seed')) : undefined;
-  const p = createProfile({ worldSeed: seed, difficulty });
+  const p = createProfile({ worldSeed: seed, difficulty, seasonDays });
   app.revision = 0;
   commit(p, '新規作成');
   app.notice = '';
@@ -1401,11 +1402,13 @@ document.addEventListener('click', (e) => {
       // 難易度（R05）: chosen once, at the start
       modal(S.difficultyModal());
       break;
-    case 'startDiff':
+    case 'startDiff': {
+      const pick = document.querySelector('input[name=seasonDays]:checked'); // read before the modal is closed
       modal(null);
       if (b.dataset.force) preserveRawMain();
-      newGame(b.dataset.diff);
+      newGame(b.dataset.diff, pick ? Number(pick.value) : 15);
       break;
+    }
     case 'newGameConfirm':
       modal(`<div class="card"><h2>新しく始める</h2><p>新しい進行で始めます。読めなかった元のデータは削除せず残します。</p><div class="actions"><button type="button" class="btn warn" data-act="newGameForce">新しく始める</button><button type="button" class="btn" data-act="closeModal">やめる</button></div></div>`);
       break;
@@ -2003,11 +2006,11 @@ function datePick() {
   const c = calendarOf(app.profile.day + 1);
   const yr = (c.year);
   const opt = (v, label, sel) => `<option value="${v}"${sel ? ' selected' : ''}>${label}</option>`;
-  modal(`<div class="card"><h2>日付を選ぶ</h2><p>1年は60日（春・夏・秋・冬が15日ずつ）。選んだ日の朝の港から始めます。海・魚・潮は、その日の暦で決まります。</p>
+  modal(`<div class="card"><h2>日付を選ぶ</h2><p>1年は${YEAR_DAYS}日（春・夏・秋・冬が${SEASON_DAYS}日ずつ）。選んだ日の朝の港から始めます。海・魚・潮は、その日の暦で決まります。</p>
   <div class="actions" style="gap:8px;flex-wrap:wrap">
     <label>年 <select id="dpYear">${Array.from({ length: 20 }, (_, i) => opt(i + 1, `${i + 1}年目`, i + 1 === yr)).join('')}</select></label>
     <label>季節 <select id="dpSeason">${['春（4〜6月）', '夏（7〜9月）', '秋（10〜12月）', '冬（1〜3月）'].map((n, i) => opt(i, n, i === c.seasonIndex)).join('')}</select></label>
-    <label>季節の何日目 <select id="dpDay">${Array.from({ length: 15 }, (_, i) => opt(i + 1, `${i + 1}日目`, i + 1 === c.dayOfSeason)).join('')}</select></label>
+    <label>季節の何日目 <select id="dpDay">${Array.from({ length: SEASON_DAYS }, (_, i) => opt(i + 1, `${i + 1}日目`, i + 1 === c.dayOfSeason)).join('')}</select></label>
   </div>
   ${app.inPlaytest ? '' : '<p class="note">今の自分の進行は別に残します。「自分の進行に戻す」でいつでも戻せます（選んだ日で進めた分はなくなります）。</p>'}
   <div class="actions"><button type="button" class="btn primary" data-act="datePickConfirm">この日にする</button><button type="button" class="btn" data-act="closeModal">やめる</button></div></div>`);
@@ -2018,7 +2021,7 @@ function datePickConfirm() {
   const s = Number($('dpSeason').value);
   const d = Number($('dpDay').value);
   if (![y, s, d].every(Number.isFinite)) return;
-  const day = (y - 1) * 60 + s * 15 + d;
+  const day = (y - 1) * YEAR_DAYS + s * SEASON_DAYS + d;
   modal(null);
   enterDay(day, `${calendarOf(day).label}（${day}日目）に切り替えました。自分の進行は別に残してあります（「自分の進行に戻す」で戻せます）。`);
 }
@@ -4073,6 +4076,7 @@ async function boot() {
     show('title');
   } else if (res.status === 'ok' || res.status === 'recovered') {
     app.profile = res.profile;
+    configureCalendar(app.profile.seasonDays || 15); // before any voyage is rebuilt
     app.revision = res.revision;
     app.saveStatus = { ok: true, at: res.savedAt, reason: '読み込み' };
     const notes = [];
@@ -4131,6 +4135,7 @@ function finishBoot() {
 function devApi() {
   return {
     app,
+    calendarDays,
     renderInfo: () => (scene && scene.info ? scene.info() : null),
     state() {
       const v = app.voyage;

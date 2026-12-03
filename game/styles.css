@@ -911,3 +911,9 @@ table.market td.down { color: #7fd3ff; }
 /* PLAN_R12: where the boat is shown in the 3D sea is moved in the layout edit (the mark, or anywhere with no window) */
 .boat-handle { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 2px dashed var(--accent); background: rgba(10,26,43,.6); color: var(--accent); font-weight: 700; display: flex; align-items: center; justify-content: center; z-index: 8; cursor: grab; touch-action: none; }
 .boat-handle[hidden] { display: none; }
+
+/* 新しく始める: 季節の長さ（試し中） */
+.season-pick { margin: 8px 0; }
+.season-pick h2 { margin: 0 0 6px; font-size: 15px; }
+.season-opt { display: block; margin: 4px 0; font-size: 14px; cursor: pointer; }
+.season-opt input { margin-right: 6px; }
