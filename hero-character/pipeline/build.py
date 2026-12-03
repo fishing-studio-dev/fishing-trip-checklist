@@ -262,18 +262,19 @@ def main() -> None:
     p = bc.make_parser(__doc__)
     p.add_argument("--out", required=True, help="書き出す VRM のパス")
     p.add_argument("--report", help="ビルド結果 JSON の出力先")
+    p.add_argument("--source", help="読み込む VRM（省略時は spec の [source] vrm）")
     p.add_argument("--save-blend", help="確認用 .blend の保存先（任意）")
     args = p.parse_args(bc.script_argv())
     t0 = time.time()
 
     spec = bc.load_spec(args.spec)
-    src = bc.resolve(spec["source"]["vrm"])
+    src = bc.resolve(args.source or spec["source"]["vrm"])
     bc.reset_scene()
     addon = bc.ensure_vrm_addon()
     arm = bc.import_vrm(src)
     ver = bc.vrm_spec_version(arm)
     if ver != "1.0":
-        bc.fail(f"VRM {ver} が読み込まれました。VRoid Studio から VRM 1.0 で書き出し直してください。")
+        bc.fail(f"VRM {ver} が読み込まれました。VRM 1.0 で書き出し直してください。")
 
     for o in [arm, *bc.skinned_meshes(arm)]:
         m = o.matrix_world

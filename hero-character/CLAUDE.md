@@ -1,19 +1,22 @@
-# 主人公キャラ制作（ルート A: VRoid 土台 × Claude Code）
+# 主人公キャラ制作（Claude がゼロから生成 × 数値仕様 × レビューシート）
 
-夏休みゲーム（Web / three.js）の主人公を、アニメ調・VRM 1.0 で完成させるプロジェクト。
+夏休みゲーム（Web / three.js）の主人公を、アニメ調・4〜5 頭身・VRM 1.0 で完成させるプロジェクト。
+本人は 3D 制作をしない（本人「私は作れません」）。Claude が作り、本人が見て評価・指示する。
 
 ## 役割分担（最重要）
-- **ユーザー**: デザインの決定、VRoid Studio での造形（顔・目・眉・口・髪・衣装・色）、見た目の最終判断、承認
-- **Claude**: 仕様書の数値化、ビルド、計測、体型の数値調整（`[adjust]`）、予算の確認、Web 検証、報告
-- Claude は**顔・髪・衣装の形を作らない／直さない**。必要なら VRoid での具体的な操作を提案する
+- **ユーザー**: デザインの決定、レビューシートを見ての評価と修正指示、見た目の最終判断、承認
+- **Claude**: 造形のすべて（`pipeline/generate.py` と `pipeline/genlib/` で体・頭・顔の絵・髪・服を生成）、
+  仕様書の数値化、ビルド、計測、Web 検証、報告
+- 見た目の好みは推測で決めない。複数案があるときは画像を見せて選んでもらう
 
 ## 唯一の正
-- 形・比率・予算・許容誤差は `spec/character.toml` だけが正。値を変えるときは必ず spec を先に編集する
-- モデルは毎回 `source/vroid/hero.vrm` からゼロで再ビルドする（Blender のシーンを手で直さない）
+- 形・比率・色・予算・許容誤差は `spec/character.toml` だけが正。値を変えるときは必ず spec を先に編集する
+- 寸法の既定値と形の作り方は `pipeline/genlib/`（character.py / hair.py / face.py）。spec で上書きできる値は spec で直す
+- モデルは毎回 spec からゼロで生成する（Blender のシーンや書き出した VRM を手で直さない）
 - 保護パス（フックで編集禁止）: `source/` `golden/` `spec/locked.toml` `renders/` `export/` `parts/locked/`
 
 ## コマンド
-- 一式実行: `uv run python pipeline/run.py`（ビルド→計測・描画→判定→レビューシート。不合格は終了コード 1）
+- 一式実行: `uv run python pipeline/run.py`（生成→ビルド→計測・描画→Web 撮影→判定→レビューシート。不合格は終了コード 1）
 - ロック領域の変更を了承済み: `uv run python pipeline/run.py --allow body_front`
 - 判定だけやり直す: `uv run python pipeline/check.py vNNN`
 - 煙テスト: `"$BLENDER_EXE" -b --factory-startup --python-exit-code 1 -P pipeline/smoke_test.py`
@@ -34,8 +37,9 @@
 - `[adjust]` はポーズ→全シェイプキーに焼き込み→レストポーズ確定→床合わせ。最後に骨格とメッシュの整合性を検査する
 - 顔アップは頭の高さで正規化して撮るので、頭の大きさだけ変えても face のロックは崩れない
 - VRM に gltfpack / gltf-transform をかけない（VRMC_* 拡張が消える）
-- Blender のトゥーン設定は glTF に出ない。最終的な見た目は three.js（three-vrm の MToon）で確認する
-- VRoid の表情はシェイプキー。表情を持つメッシュをデシメートしない（ポリゴン削減は VRoid の書き出し設定で）
+- 最終的な見た目は three.js（three-vrm の MToon）。レビューシート 7 段目（WEB VIEW）が実物。Blender の描画（Workbench）は計測用で、顔の板の四角がうっすら見えるのは描画の都合
+- 顔は「頭に貼った板（デカール）＋アトラス画像」。表情はシェイプキーで板を出す／隠す／動かす（genlib/face.py の EXPRESSIONS）
+- 顔の肌は影を弱めた材質（Skin）、顔の絵は影色にも同じ画像を使う（影の中で線が白く飛ぶのを防ぐ）
 
 ## 繰り返し直されたこと（2 回以上指摘されたら 1 行で追記）
 -

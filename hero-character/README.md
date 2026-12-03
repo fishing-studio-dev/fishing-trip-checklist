@@ -1,30 +1,31 @@
-# 主人公キャラ制作パイプライン（VRoid 土台 × Claude Code × Blender）
+# 主人公キャラ制作パイプライン（Claude が生成 × 数値仕様 × Blender）
 
-夏休みゲーム（Web / three.js）の主人公を、アニメ調・VRM 1.0 で完成させるための作業場です。
-調査レポート（`../reports/AI Blender キャラ制作ワークフロー.md`）のルート A を実装しています。
+夏休みゲーム（Web / three.js）の主人公を、アニメ調・4〜5 頭身・VRM 1.0 で完成させるための作業場です。
+**3D 制作はすべて Claude が行い、あなたはレビューシートを見て評価と修正指示をするだけ**です。
 
 ## しくみ（1 枚で）
 
 ```
-あなた: VRoid Studio で顔・髪・衣装を作る ──▶ source/vroid/hero.vrm（VRM 1.0）
-                                                     │
-spec/character.toml（目標値・予算・数値調整）────────┤
-                                                     ▼
+spec/character.toml（目標値・色・髪型・顔の部品・予算）
+        │
+        ▼
 uv run python pipeline/run.py
-  1. build.py          VRM 読込 → [adjust] を表情ごと焼き込み → 床合わせ → 整合性検査 → export/hero_vNNN.vrm
+  0. generate.py       spec から主人公をゼロで生成（genlib/: 体・服 character.py / 髪 hair.py / 顔の絵と表情 face.py）
+  1. build.py          VRM 読込 → [adjust] 焼き込み → 床合わせ → 整合性検査 → export/hero_vNNN.vrm
   2. review_render.py  書き出し VRM を読み直して計測 → 固定カメラで描画（全身 4 面・顔 2 面・表情 3 種）
-  3. check.py          目標値・予算・表情・ロック領域（golden との画素差）を判定 → 調整値を提案
-  4. compose_sheet.py  1 枚のレビューシート renders/vNNN/review.png と review.md
-                                                     ▼
-あなた: シートを見て、番号と数値で修正依頼（docs/feedback-template.md）
-Claude: /revise で spec の差分に言い換え → 承認 → 再ビルド → 前後比較で報告
+  3. Web 撮影          three.js + three-vrm（実際のゲームと同じ表示）で 4 面と表情を撮影
+  4. check.py          目標値・予算・表情・ロック領域（golden との画素差）を判定
+  5. compose_sheet.py  1 枚のレビューシート renders/vNNN/review.png と review.md
+        ▼
+あなた: シートを見て、番号と言葉で修正依頼（docs/feedback-template.md）
+Claude: /revise で spec の差分に言い換え → 承認 → 再生成 → 前後比較で報告
 あなた: /approve で承認版を golden に固定（以後その領域は変わったら不合格）
-                                                     ▼
-cd web && npm run validate && npx playwright test   three.js + three-vrm で最終確認
 ```
 
-役割分担: **形とデザインはあなた（VRoid）、数値・検証・書き出しは Claude**。
-Claude に顔を彫らせない設計にしたのは、それが過去の失敗の主因だったためです（レポート参照）。
+- 比率（身長・頭身・目の高さ・脚の長さ・肩幅）は目標値から直接作り、計測で別に確かめます。
+- 顔は立体を彫らず、絵（`renders/vNNN/tex_face.png`）を顔に貼ります。表情は絵の出し入れです。
+- 体型は筒（輪の連なり）、頭は変形した球、髪は先の尖った毛束の組み合わせで、すべて数値で直せます。
+- VRoid など外部で作った VRM を土台にしたい場合は `[source] mode = "vrm"` に切り替えます（旧ルート A）。
 
 ---
 
@@ -99,15 +100,12 @@ claude
 | 段階 | 誰が | やること | 合格の目安 |
 |---|---|---|---|
 | S0 | あなた | 上のセットアップと煙テスト | 1-4・1-6 が合格 |
-| S1 | 一緒に | `/spec-interview` で頭身・目の高さ・予算などを数値化 | `spec/character.toml` の「# 仮」が消える |
-| S2 | あなた | 三面図（正面・側面・背面、同縮尺、A ポーズ）を `reference/` に置く | 頭頂・顎・股・足裏の線が 3 枚でそろう |
-| S3 | あなた | VRoid で土台を作り、VRM 1.0 で `source/vroid/hero.vrm` に書き出す | VRoid 上で顔を承認 |
-| S4 | Claude | `/build-review` で初回のビルドと計測 | review.png と判定表が出る |
-| S5 | 一緒に | `/revise` で体型の数値調整（[adjust]） | 身長・頭身・股関節が許容範囲 |
-| S6 | あなた | 予算超過なら VRoid の書き出し設定で削減し、書き出し直す | 三角形・マテリアル・サイズが予算内 |
-| S7 | あなた | 顔・髪・衣装の修正は VRoid で行い、書き出し直す → `/build-review` | 表情・3/4・背面で破綻なし |
-| S8 | Claude | `/export-web` で three.js 上の検証 | validate エラー 0、テスト全合格 |
-| S9 | あなた | `/approve vNNN face,body_front ...` | タグから同じ VRM を再生成できる |
+| S1 | Claude | v001 を生成（済み: 4.5 頭身・身長 1.30 m・半袖 T シャツと半ズボンの少年） | 判定 PASS |
+| S2 | あなた | レビューシート（特に 7 段目の WEB VIEW）を見て、直したい点を 1〜3 件伝える | — |
+| S3 | Claude | `/revise` で spec か genlib の差分にし、承認後に再生成して前後比較 | 依頼どおり・他は不変 |
+| S4 | 繰り返し | 顔 → 髪 → 体型 → 服 の順に固めていく | 表情・3/4・背面で破綻なし |
+| S5 | あなた | 気に入った部位を `/approve vNNN face,...` で固定 | 以後その部位は勝手に変わらない |
+| S6 | Claude | `/export-web` で three.js 上の最終検証 | validate エラー 0、テスト全合格 |
 
 修正の依頼は `docs/feedback-template.md` の形で、1 回 1〜3 件にします。
 同じ修正が 2 回うまくいかなければ、Claude は止まって要約を出します。そのときは `/clear` して新しいセッションで要約から始めます。
@@ -135,7 +133,7 @@ claude
 
 ---
 
-## 3. VRoid Studio での書き出し
+## 3. （mode = "vrm" のとき）VRoid Studio での書き出し
 
 - 書き出し形式は **VRM 1.0**（0.x はパイプラインが拒否します）
 - 保存先は `source/vroid/hero.vrm`（上書き保存で OK。履歴は git に残ります）

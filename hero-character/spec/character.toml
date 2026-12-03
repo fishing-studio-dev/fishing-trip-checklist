@@ -10,20 +10,23 @@
 [meta]
 id = "hero"
 name = "夏休みの主人公（仮）"
+display_name = "Hero"
 
 [source]
-# VRoid Studio から「VRM 1.0」で書き出したファイル（読み取り専用・フックで保護）
+# generate = Claude の生成スクリプト（pipeline/generate.py）でゼロから作る（現在の方式）
+# vrm      = 下の vrm ファイル（VRoid などで作った VRM 1.0）を土台にする
+mode = "generate"
 vrm = "source/vroid/hero.vrm"
 
 # ---------------------------------------------------------------------
 # 目標値（target）: 計測値と照合して合否を出す
 # ---------------------------------------------------------------------
 [target]
-height_m = 1.45                 # 仮: 足裏〜頭頂（髪を含まない）の身長 [m]
-head_count = 6.0                # 仮: 頭身 = 身長 ÷ 頭の高さ（顎〜頭頂、髪を含まない）
-eye_center = 0.45               # 仮: 目の中心の高さ（顎=0, 頭頂=1）。アニメ顔は 0.4〜0.5 が目安
-hip_joint = 0.50                # 仮: 股関節の高さ ÷ 身長（足の長さの指標）
-shoulder_width_heads = 1.45     # 仮: 左右の上腕の付け根の間隔 ÷ 頭の高さ
+height_m = 1.30                 # 仮: 足裏〜頭頂（髪を含まない）の身長 [m]
+head_count = 4.5                # 頭身 = 身長 ÷ 頭の高さ（顎〜頭頂、髪を含まない）。本人決定「4〜5頭身」
+eye_center = 0.40               # 仮: 目の中心の高さ（顎=0, 頭頂=1）。低頭身は低めが幼く見える
+hip_joint = 0.40                # 仮: 股関節の高さ ÷ 身長（足の長さの指標）
+shoulder_width_heads = 0.95     # 仮: 左右の上腕の付け根の間隔 ÷ 頭の高さ
 
 [tolerance]
 height_m = 0.01
@@ -48,7 +51,48 @@ file_mb_max = 15                # 仮: VRM ファイルサイズの上限 [MB]�
 required = ["happy", "angry", "sad", "relaxed", "surprised", "aa", "ih", "ou", "ee", "oh", "blink"]
 
 # ---------------------------------------------------------------------
-# 数値調整（adjust）: build.py が VRoid 書き出しに毎回ゼロから適用する
+# 見た目（design）: mode = "generate" のとき generate.py が使う
+# 寸法は「頭の高さ = 1」とした比。書いていない項目は既定値
+# （既定値の一覧: pipeline/genlib/character.py の BODY_DEFAULTS / HEAD_DEFAULTS、
+#   pipeline/genlib/face.py の FACE_DEFAULTS）
+# ---------------------------------------------------------------------
+[design]
+outline_m = 0.0022              # 輪郭線の太さ [m]
+
+[design.colors]                 # 16 進の色
+skin = "#ffe3cf"
+hair = "#3b2a24"
+eye = "#7a4a2a"
+shirt = "#f7f6f0"               # T シャツ
+trim = "#3c8dd9"                # 襟・袖口の縁取り
+shorts = "#33507a"              # 半ズボン
+shoe = "#e04b3a"
+sole = "#fbfbf7"
+sock = "#fbfbf7"
+
+[design.hair]
+style = "boy_short"             # 髪型（pipeline/genlib/hair.py の STYLES）
+
+[design.head]                   # 頭の形（例: width = 0.88 で頭の幅）
+
+[design.face]                   # 顔の部品の位置と大きさ（例: eye_spacing = 0.37 で両目の間隔）
+
+[design.body]                   # 体型（例: thigh_radius = 0.185 で太もも）
+
+# ---------------------------------------------------------------------
+# VRM に書く利用条件（他人に向けた表示。自分のゲームでの利用は制限されない）
+# ---------------------------------------------------------------------
+[license]
+author = "hero-character pipeline"
+avatar_permission = "onlyAuthor"         # アバターとしての利用: 作者のみ
+commercial_usage = "personalNonProfit"   # 他人の利用: 個人の非営利のみ
+credit_notation = "required"
+allow_redistribution = false
+modification = "prohibited"
+
+# ---------------------------------------------------------------------
+# 数値調整（adjust）: build.py が土台の VRM に毎回ゼロから適用する
+# （generate モードでは目標値から直接作るので通常は 1.0 のまま）
 # 1.0 = 変更なし。check.py が目標値に近づく提案値を出す。
 # ---------------------------------------------------------------------
 [adjust]
@@ -71,7 +115,7 @@ eye_material_exclude = ["brow", "lash", "line", "highlight", "white", "trans", "
 [review]
 engine = "BLENDER_WORKBENCH"    # BLENDER_WORKBENCH（速い・安定）/ BLENDER_EEVEE（MToon の見た目に近い）
 view_height_px = 1024
-frame_height_m = 1.75           # 全身ビューに写る高さ [m]。身長を変えたら合わせて調整
+frame_height_m = 1.45           # 全身ビューに写る高さ [m]。身長を変えたら合わせて調整
 face_frame_heads = 1.6          # 顔アップに写る範囲（頭の高さの何倍か）
 face_px = 640
 

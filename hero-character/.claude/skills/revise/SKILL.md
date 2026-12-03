@@ -12,10 +12,13 @@ argument-hint: "[修正依頼の内容]"
 依頼を次の形に整理する。足りない項目は AskUserQuestion で聞く（推測で埋めない）:
 - 対象（レビューシートの番号 ①〜⑨ や部位名） / 視点 / 現状 / 目標 / 量 / **変えないもの**
 
-## 2. 担当を振り分ける
-- **Claude が直せる**: `spec/character.toml` の `[target]` `[tolerance]` `[budget]` `[adjust]`、パイプラインの設定
-- **ユーザーが VRoid で直す**: 顔・目・眉・口・髪型・衣装の形・色。→ VRoid での具体的な操作を案内し、
-  書き出し後に `/build-review` を頼む。Claude はここで止まる。
+## 2. どこを直すか決める（generate モードでは全部 Claude が直す）
+- 比率・寸法 → `spec/character.toml` の `[target]`（身長・頭身・目の高さ・股関節・肩幅）
+- 色 → `[design.colors]`
+- 体・頭・顔の部品の形 → `[design.body]` `[design.head]` `[design.face]`（既定値は genlib の *_DEFAULTS）
+- 髪型・表情の絵・服の作り → `pipeline/genlib/`（hair.py / face.py / character.py）のコード。
+  コードを変えるときも「どの数値をいくつからいくつへ」を差分として示す
+- `[source] mode = "vrm"` のときは従来どおり、顔・髪・衣装は土台の VRM 側の作業になる
 
 ## 3. 計画を示して承認を待つ（コードもファイルも触らない）
 次の 3 点を示し、AskUserQuestion で承認を取る:

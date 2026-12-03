@@ -8,7 +8,8 @@
   expr_*.png     … 表情プレビュー（顔正面）
 
 使い方（通常は pipeline/run.py から呼ばれる）:
-  blender -b --factory-startup --python-exit-code 1 -P pipeline/review_render.py -- --vrm export/hero_v001.vrm --outdir renders/v001
+  blender -b --factory-startup --python-exit-code 1 -P pipeline/review_render.py -- \
+      --vrm export/hero_v001.vrm --outdir renders/v001
 """
 
 from __future__ import annotations

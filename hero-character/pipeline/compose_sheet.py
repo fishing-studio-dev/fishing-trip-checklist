@@ -195,6 +195,28 @@ def thumb(path: Path, size: int, label: str) -> Image.Image:
     return img
 
 
+def draw_web_row(sheet: Image.Image, y: int, h: int, body: list[Path], faces: list[Path]) -> None:
+    """three.js（three-vrm の MToon）で撮った実際の見た目。Web テストのスクリーンショットを並べる。"""
+    d = ImageDraw.Draw(sheet)
+    d.text((M, y), "7 WEB VIEW (three.js + MToon = actual in-game look)", fill=INK, font=F_M)
+    y += 30
+    bh = h - 30
+    x = M
+    for f in body:  # 720x960 の中央を切り出す
+        im = Image.open(f).convert("RGBA")
+        im = im.crop((60, 20, im.width - 60, im.height - 20))
+        im = im.resize((round(im.width * bh / im.height), bh))
+        sheet.alpha_composite(im, (x, y))
+        x += im.width + GAP // 2
+    fs = min(bh, (SHEET_W - M - x - GAP * 2) // max(len(faces), 1))
+    for f in faces:  # 顔の周りを切り出す
+        im = Image.open(f).convert("RGBA")
+        im = im.crop((220, 40, 500, 320)).resize((fs, fs))
+        sheet.alpha_composite(im, (x, y))
+        d.text((x + 6, y + 4), f.stem.replace("web_expr_", ""), fill=INK, font=F_S)
+        x += fs + GAP // 2
+
+
 def compose(version: str, spec_path: Path = proj.SPEC) -> Path:
     vdir = proj.RENDERS / version
     layout = proj.load_json(vdir / "layout.json")
@@ -214,7 +236,11 @@ def compose(version: str, spec_path: Path = proj.SPEC) -> Path:
     face_sz = 470
     row2_h = face_sz + 4
     header_h = 54
-    H = M + header_h + body_h + GAP + row2_h + M
+    web_body = [vdir / f"web_{n}.png" for n in ("front", "three_quarter", "side", "back")]
+    web_face = [vdir / f"web_{n}.png" for n in ("expr_happy", "expr_aa", "expr_blink")]
+    has_web = all(f.exists() for f in web_body)
+    web_h = 560 if has_web else 0
+    H = M + header_h + body_h + GAP + row2_h + M + (GAP + web_h if has_web else 0)
     sheet = Image.new("RGBA", (SHEET_W, H), BG)
     d = ImageDraw.Draw(sheet)
     st = check.get("status", "?")
@@ -272,6 +298,9 @@ def compose(version: str, spec_path: Path = proj.SPEC) -> Path:
         t = thumb(vdir / f"diff_{src}_{view}.png", diff_sz - 24, f"diff {name} {label}")
         sheet.alpha_composite(t, (x, ty))
         ty += t.height + 6
+
+    if has_web:
+        draw_web_row(sheet, y2 + row2_h + GAP, web_h, web_body, [f for f in web_face if f.exists()])
 
     out = vdir / "review.png"
     sheet.convert("RGB").save(out, optimize=True)

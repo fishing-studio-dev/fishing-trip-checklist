@@ -20,13 +20,12 @@ description: キャラクター仕様書（spec/character.toml）の数値を、
    - 予算（`[budget]`）: 主人公は三角形 15k〜20k、マテリアル 4〜8、テクスチャ 2048px 以下が目安
    - 許容誤差（`[tolerance]`）
    - 必須の表情（`[expressions].required`）
-   - 配色・衣装・性格（数値にならない設計メモは `docs/character-brief.md` に書く）
+   - 配色（`[design.colors]`）・髪型（`[design.hair]`）・衣装・性格（数値にならない設計メモは `docs/character-brief.md` に書く）
 3. 決まった値を **差分の表**（項目 / 現在値 / 新しい値 / 理由）で示し、承認を得てから `spec/character.toml` を編集する。
-4. `docs/character-brief.md` を作る（VRoid Studio で作るときの指示書）: 髪型・目・眉・口・服・色（16 進）・NG 事項。
+4. `docs/character-brief.md` を作る（キャラの設計メモ）: 髪型・目・眉・口・服・色（16 進）・NG 事項。
 5. 最後に、次の手順をユーザーに伝える:
-   - 三面図（正面・側面・背面、同じ縮尺、A ポーズ）を `reference/` に置く
-   - VRoid Studio で土台を作り、**VRM 1.0** で `source/vroid/hero.vrm` に書き出す
-   - 書き出せたら新しいセッションで `/build-review`
+   - 参考にしたい絵や写真があれば `reference/` に置く（任意）
+   - `/build-review` で生成し、レビューシートを見て `/revise` で直す
 
 ## 守ること
 - 値は推測で埋めない。ユーザーが「おまかせ」と言った項目だけ目安の中央値を提案し、そう明記する。
