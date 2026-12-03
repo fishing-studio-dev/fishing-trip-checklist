@@ -154,12 +154,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
           for (let n = 0; n <= 7; n++) {
             for (let i = 1; i <= 7; i++) p.classList.toggle('f' + i, i <= n);
             const rs = [...p.querySelectorAll('.op-rig')];
-            out.push({ n, rows: rs.length, shown: rs.filter((r) => r.offsetParent !== null).length, now: n >= 2 ? rs.every((r) => { const e = r.querySelector('.rig-now'); return e && e.offsetParent !== null && e.textContent.trim().length > 0; }) : true });
+            out.push({ n, rows: rs.length, shown: rs.filter((r) => r.offsetParent !== null).length, now: n >= 2 ? rs.every((r) => { const e = r.querySelector('.rig-now'); return e && e.offsetParent !== null && e.textContent.trim().length > 0; }) : true, tana: !!document.getElementById('tanaBox') && document.getElementById('tanaBox').offsetParent !== null && document.querySelectorAll('#tanaBox [data-act=tanaMode]').length === 4 });
           }
           for (let i = 1; i <= 7; i++) p.classList.remove('f' + i);
           return { rigs, out };
         });
         check('R11段0: 操業の窓は、どの折りたたみでも仕掛けごとの行が全部見え、狭いときは今の手順が1語で出る', rows.rigs >= 1 && rows.out.every((o) => o.rows === rows.rigs && o.shown === rows.rigs && o.now), JSON.stringify(rows));
+        check('R12後: 操業の窓を小さくしても（どの折りたたみでも）棚の行（自動・底から・上から・反応）は消えない', rows.out.every((o) => o.tana), JSON.stringify(rows.out.map((o) => o.tana)));
       }
       await page.click('#opPanel [data-act=holdDetail]');
       await sleep(600);
