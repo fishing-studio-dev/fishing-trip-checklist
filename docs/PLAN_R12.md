@@ -211,7 +211,7 @@ function placeChips(appR, wsX, y0, boxes) {
 ## 段3：通しの確認・記録・公開（PLAN_R11 段4 も含む） — Sonnet 5.5・medium
 
 1. qabot：`node tools/qabot.cjs flow pc1280,pc1920` と `node tools/qabot.cjs flow p7land,p7port,se`（**ほかの e2e と同時に走らせない**：同時だとブラウザが落ちて全部失敗に見える）。
-2. **qabot の p7port で「操業開始」（`#btnOp`）のタップが 6 秒で時間切れになる**（2026-12-03 の実行、根魚釣り・ジギング・落とし込み・一本釣り・泳がせ）。画面写真では［操業開始］は画面の一番下に見えている。原因を調べる：その時点で `#btnOp` の真ん中の `document.elementFromPoint` が何か（何かが上に重なっている／ボタンが動いている）を出す。ゲーム側の不具合なら直し、ボットの押し方の問題ならボットを直す。2回試して分からなければ、未決事項に書いて止まる。
+2. **qabot の p7port で「操業開始」（`#btnOp`）のタップが 6 秒で時間切れになる**（2026-12-03 の単独の再実行：p7port・SE とも 50/58、操業を始める8つ全部（根魚釣り・ジギング・落とし込み・一本釣り・泳がせ・曳縄・延縄・イカ）。p7land は 58/58。縦持ちだけなので、PLAN_R11 段1b の2行の操作盤のあとから起きている見込み）。画面写真では［操業開始］は画面の一番下に見えている。原因を調べる：その時点で `#btnOp` の真ん中の `document.elementFromPoint` が何か（何かが上に重なっている／ボタンが動いている）を出す。ゲーム側の不具合なら直し、ボットの押し方の問題ならボットを直す。2回試して分からなければ、未決事項に書いて止まる。
 3. `docs/DECISIONS.md`（C298〜：決定1〜3）・`docs/STATUS.md`・`docs/VALIDATION.md` を書く。PLAN_R11 の段4 は「PLAN_R12 段3 で済ませた」と書く。
 4. `npm run build:page` のあと、公開ページ（https://claude.ai/artifact/Lc8UNWGpvdxYXdQuThEnwJ）を `dist/ryoshi-game.html` で更新する。
 5. 日報メモはユーザーが「日報メモ」と送ったときだけ。
