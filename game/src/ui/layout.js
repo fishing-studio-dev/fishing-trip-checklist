@@ -5,7 +5,7 @@
 /** The presets: 探す・釣る（操業の開始・終了で自動で替わる）・海図を大きく・見る. */
 export const PRESETS = ['search', 'fish', 'chartBig', 'watch'];
 
-// [x, y, w, h] in percent of the workspace. The 3D sea is always behind everything and takes no place; the optional `sea` window only frames it.
+// [x, y, w, h] in percent of the workspace. The 3D sea is always behind everything and takes no place; where the boat is shown in it is the saved point `boat` (PLAN_R12).
 export const DEFAULT_LAYOUTS = {
   pc: {
     search: { chart: [0, 0, 32, 56], sonar: [0, 56, 32, 44], msgs: [32, 80, 32, 20], sounder: [64, 0, 36, 60], op: [64, 60, 36, 40] },
@@ -14,9 +14,6 @@ export const DEFAULT_LAYOUTS = {
     watch: { msgs: [0, 92, 76, 8], sounder: [76, 0, 24, 70], op: [76, 70, 24, 30] },
   },
 };
-
-/** Windows a player may add in the layout edit (not in the defaults): where they first appear. `sea` frames the 3D sea behind. */
-export const OPTIONAL_PANELS = { sea: [32, 0, 30, 60] };
 
 /** The default layout of a mode and preset (a copy), or null when there is none. */
 export function defaultLayout(mode, preset) {
@@ -37,26 +34,59 @@ const touches = (a, b) => {
  * edge with it (above, below, left or right); a window with no such neighbour leaves a hole. Returns {name: [x, y, w, h]}.
  */
 export function fillLayout(layout, present) {
+  return fillSteps(layout, present).out;
+}
+
+/** fillLayout with a record of each step: which window that is not there gave its place to which neighbour. */
+export function fillSteps(layout, present) {
   const out = {};
+  const steps = [];
   for (const [k, v] of Object.entries(layout)) if (present.includes(k)) out[k] = v.slice();
   for (const [k, v] of Object.entries(layout)) {
     if (present.includes(k)) continue;
     for (const [nk, nv] of Object.entries(out)) {
       const t = touches(v, nv);
       if (!t) continue;
+      let u;
       if (t === 'v') {
         const y0 = Math.min(v[1], nv[1]);
         const y1 = Math.max(v[1] + v[3], nv[1] + nv[3]);
-        out[nk] = [nv[0], y0, nv[2], y1 - y0];
+        u = [nv[0], y0, nv[2], y1 - y0];
       } else {
         const x0 = Math.min(v[0], nv[0]);
         const x1 = Math.max(v[0] + v[2], nv[0] + nv[2]);
-        out[nk] = [x0, nv[1], x1 - x0, nv[3]];
+        u = [x0, nv[1], x1 - x0, nv[3]];
       }
+      steps.push({ hidden: k, into: nk, pre: nv.slice(), hid: v.slice(), union: u.slice() });
+      out[nk] = u;
       break;
     }
   }
-  return out;
+  return { out, steps };
+}
+
+const mapBox = (from, to, b) => {
+  const sx = to[2] / from[2];
+  const sy = to[3] / from[3];
+  return [to[0] + (b[0] - from[0]) * sx, to[1] + (b[1] - from[1]) * sy, b[2] * sx, b[3] * sy].map((n) => Math.round(n * 100) / 100);
+};
+
+/**
+ * The layout to keep after an edit that started from fillLayout(base, present): the edited boxes of the windows shown, and each
+ * window that was not there put back inside the window that held its place, in the same share (it moves and grows with it).
+ */
+export function unfillLayout(base, present, edited) {
+  const { steps } = fillSteps(base, present);
+  const res = {};
+  for (const [k, v] of Object.entries(base)) res[k] = v.slice();
+  for (const k of present) if (edited[k]) res[k] = edited[k].slice();
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const st = steps[i];
+    const cur = res[st.into];
+    res[st.into] = mapBox(st.union, cur, st.pre);
+    res[st.hidden] = mapBox(st.union, cur, st.hid);
+  }
+  return res;
 }
 
 /** Pixel boxes {left, top, width, height} of every window in a workspace of w × h px, with `gap` px between neighbours. */
@@ -90,7 +120,7 @@ export function loadLayout(mode, preset, storage = globalThis.localStorage) {
     const o = JSON.parse(raw);
     if (!o || o.v !== 1 || typeof o.panels !== 'object') return base;
     for (const [k, v] of Object.entries(o.panels)) {
-      if ((base[k] || OPTIONAL_PANELS[k]) && Array.isArray(v) && v.length === 4 && v.every((n) => Number.isFinite(n)) && v[2] > 2 && v[3] > 2) base[k] = v;
+      if (base[k] && Array.isArray(v) && v.length === 4 && v.every((n) => Number.isFinite(n)) && v[2] > 2 && v[3] > 2) base[k] = v;
     }
     return base;
   } catch {
@@ -98,9 +128,30 @@ export function loadLayout(mode, preset, storage = globalThis.localStorage) {
   }
 }
 
-export function saveLayout(mode, preset, panels, storage = globalThis.localStorage) {
+const pct = (n) => Math.max(0, Math.min(100, n));
+
+/** Where the 3D boat is shown in the workspace ([x, y] in percent), or null (the middle of the screen). An old 「海の様子」 window counts as its middle. */
+export function loadBoat(mode, preset, storage = globalThis.localStorage) {
   try {
-    storage.setItem(KEY(mode, preset), JSON.stringify({ v: 1, panels }));
+    const raw = storage && storage.getItem(KEY(mode, preset));
+    if (!raw) return null;
+    const o = JSON.parse(raw);
+    if (!o || o.v !== 1) return null;
+    const b = o.boat;
+    if (Array.isArray(b) && b.length === 2 && b.every((n) => Number.isFinite(n) && n >= 0 && n <= 100)) return [b[0], b[1]];
+    const s = o.panels && o.panels.sea;
+    if (Array.isArray(s) && s.length === 4 && s.every((n) => Number.isFinite(n)) && s[2] > 2 && s[3] > 2) return [pct(s[0] + s[2] / 2), pct(s[1] + s[3] / 2)];
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** Keep a layout (and where the boat is shown, when it is not the middle). */
+export function saveLayout(mode, preset, panels, storage = globalThis.localStorage, boat = null) {
+  try {
+    const p = Object.fromEntries(Object.entries(panels).filter(([k]) => k !== 'sea'));
+    storage.setItem(KEY(mode, preset), JSON.stringify({ v: 1, panels: p, ...(boat ? { boat: [boat[0], boat[1]] } : {}) }));
     return true;
   } catch {
     return false;
@@ -149,8 +200,8 @@ export function packLayout(panels) {
   return out;
 }
 
-/** The smallest a window may be (CSS px): chart 200×160, sounder 180×140, sonar 160×160, operation 220×150, messages 220×56, sea 200×140. */
-export const MIN_SIZE = { chart: [200, 160], sounder: [180, 140], sonar: [160, 160], op: [220, 150], msgs: [220, 56], sea: [200, 140] };
+/** The smallest a window may be (CSS px): chart 200×160, sounder 180×140, sonar 160×160, operation 220×150, messages 220×56. */
+export const MIN_SIZE = { chart: [200, 160], sounder: [180, 140], sonar: [160, 160], op: [220, 150], msgs: [220, 56] };
 
 // ---- phones (PLAN_R11 段2): only the slots can be swapped and the dividers moved (no free dragging) ----
 export const PHONE_KINDS = {

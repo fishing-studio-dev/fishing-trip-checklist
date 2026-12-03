@@ -208,6 +208,8 @@ function placeChips(appR, wsX, y0, boxes) {
 
 確認：`npm run lint`・`npm test`・`npm run build:page`・`npm run e2e`（PC、全部通る）・`node tests/e2e/mobile.cjs`（スマホは変えていないので今のまま通る）。
 
+**実施メモ（段2、2026-12-03）：** 「海図を大きく」の既定（海図・魚探・ソナーで上の幅が埋まる）では 300px の隙間がなく、`over` のチップが海図の見出しのボタン（表示・印など）を覆って押せなくなった（e2e で7件失敗）。そこで、隙間がないときは `over` で重ねず、**窓をチップの下から並べる**（前の動き）ことにした（`placeChips` が隙間の有無を返し、`layoutWorkspacePC` が y0 をチップの下に下げて並べ直す）。`.hud-top.over` の CSS は消した。「船」の印は `scene.boatScreen()`（船を画面に投影した位置）に置く（カメラが船の22m先を見ているため、画面の中心より下に船が映る）。結果：e2e 168/168・スマホ 156/156・単体 339。
+
 ## 段3：通しの確認・記録・公開（PLAN_R11 段4 も含む） — Sonnet 5.5・medium
 
 1. qabot：`node tools/qabot.cjs flow pc1280,pc1920` と `node tools/qabot.cjs flow p7land,p7port,se`（**ほかの e2e と同時に走らせない**：同時だとブラウザが落ちて全部失敗に見える）。

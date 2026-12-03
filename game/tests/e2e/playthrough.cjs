@@ -952,20 +952,33 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       check('R9段8: 保存で編集が終わり、海が動き出し、配置が覚えられて今の窓の場所になる', saved.key.length === 1 && !saved.editing && !saved.paused && Math.abs(after.w - sized.w) < 20, JSON.stringify({ saved, after }));
       const kept = await pg.evaluate(() => localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('ryoshi-game:layout:pc:')) || ''));
       check('R9段8: 保存した配置は {v:1, panels} で覚えられている', !!kept && /"v":1/.test(kept) && /"chart":\[/.test(kept), String(kept).slice(0, 100));
-      // R11 段0: the 3D sea takes no place; the optional 「海の様子」 window is turned on in the edit, kept, and frames the boat
+      // R12: no 「海の様子」 window; the edit keeps the sizes on screen; the boat's mark / the background moves where the boat is shown
       await pg.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('ryoshi-game:layout:pc:')) localStorage.removeItem(k); });
+      await pg.evaluate(() => { window.__ryoshi.relayout && window.__ryoshi.relayout(); });
+      await sleep(300);
+      if (await pg.isVisible('#sonarPanel')) await pg.click('#btnSonar');
+      await sleep(300);
+      const rects = () => pg.evaluate(() => {
+        const out = {};
+        for (const [k, id] of [['chart', 'chartPanel'], ['sounder', 'sounderPanel'], ['op', 'opPanel']]) {
+          const el = document.getElementById(id);
+          if (!el || el.hidden) continue;
+          const b = el.getBoundingClientRect();
+          out[k] = [b.left, b.top, b.width, b.height].map(Math.round);
+        }
+        out.ws = window.__ryoshi.app.ws ? Math.round(window.__ryoshi.app.ws.h) : 0;
+        return out;
+      });
+      const play = await rects();
       await pg.click('#btnLayout');
       await sleep(300);
-      const ed0 = await pg.evaluate(() => ({ stage: !!document.getElementById('stagePanel'), sea: !document.getElementById('seaPanel').hidden }));
-      check('R11段0: 編集に入っても舞台の枠はなく、「海の様子」の窓は出ていない', !ed0.stage && !ed0.sea, JSON.stringify(ed0));
-      await pg.click('[data-act=layoutSea]');
-      await sleep(300);
-      const ed1 = await pg.evaluate(() => ({ sea: !document.getElementById('seaPanel').hidden, btn: document.getElementById('layoutSeaBtn').textContent }));
-      check('R11段0: ［海の様子の窓を出す］で窓が出て、ボタンが「しまう」になる', ed1.sea && /しまう/.test(ed1.btn), JSON.stringify(ed1));
+      const edit = await rects();
+      const same = ['chart', 'sounder', 'op'].every((k) => (!play[k] && !edit[k]) || (play[k] && edit[k] && play[k].every((n, i) => Math.abs(n - edit[k][i]) <= 2)));
+      check('R12: ソナーを閉じた状態で海図は縦いっぱい、配置に入っても窓の位置と大きさが変わらない（±2px）', !!play.chart && play.chart[3] > play.ws * 0.8 && same && !(await pg.$('#seaPanel')), JSON.stringify({ play, edit }));
       // the edit bar and the first-voyage guide must not cover any window's heading (they must be draggable)
       const heads = await pg.evaluate(() => {
         const out = {};
-        for (const [k, id] of [['chart', 'chartPanel'], ['sounder', 'sounderPanel'], ['sea', 'seaPanel']]) {
+        for (const [k, id] of [['chart', 'chartPanel'], ['sounder', 'sounderPanel']]) {
           const el = document.getElementById(id);
           if (!el || el.hidden) continue;
           const h = el.querySelector('.panel-head') || el;
@@ -974,27 +987,88 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
           out[k] = !!hit && el.contains(hit);
         }
         const bar = document.getElementById('editBar').getBoundingClientRect();
-        out.barBelow = [...document.querySelectorAll('#chartPanel,#sounderPanel,#seaPanel,#opPanel,#msgs')].every((e) => e.hidden || e.getBoundingClientRect().bottom <= bar.top + 1);
+        out.barBelow = [...document.querySelectorAll('#chartPanel,#sounderPanel,#opPanel,#msgs')].every((e) => e.hidden || e.getBoundingClientRect().bottom <= bar.top + 1);
         return out;
       });
-      check('R11: 配置の編集中、操作の帯も案内も窓の見出しを隠さず（海の様子の窓も）、帯は窓の下にある', heads.chart && heads.sounder && heads.sea && heads.barBelow, JSON.stringify(heads));
+      check('R11: 配置の編集中、操作の帯も案内も窓の見出しを隠さず、帯は窓の下にある', heads.chart && heads.sounder && heads.barBelow, JSON.stringify(heads));
+      const center = () => pg.evaluate(() => {
+        const c = window.__ryoshi.app.seaCenter;
+        if (c) return { x: c.x, y: c.y };
+        const a = document.getElementById('app').getBoundingClientRect();
+        return { x: a.width / 2, y: a.height / 2 };
+      });
+      const c0 = await center();
+      const bh = await pg.locator('#boatHandle').boundingBox();
+      await pg.mouse.move(bh.x + bh.width / 2, bh.y + bh.height / 2);
+      await pg.mouse.down();
+      await pg.mouse.move(bh.x + bh.width / 2 + 120, bh.y + bh.height / 2 - 60, { steps: 6 });
+      await pg.mouse.up();
+      await sleep(200);
+      const c1 = await center();
+      check('R12: 「船」の印を (+120,−60) ドラッグすると船の映る場所がその分動く（±4px）', !!bh && Math.abs(c1.x - c0.x - 120) <= 4 && Math.abs(c1.y - c0.y + 60) <= 4, JSON.stringify({ c0, c1 }));
+      const free = await pg.evaluate(() => {
+        const W = window.innerWidth;
+        const H = window.innerHeight;
+        for (let y = H * 0.3; y <= H * 0.7; y += 20) {
+          for (let x = W * 0.3; x <= W * 0.7; x += 20) {
+            const e = document.elementFromPoint(x, y);
+            if (e && !e.closest('.panel,#msgs,#editBar,#hudTop,#controls,#boatHandle')) return { x, y };
+          }
+        }
+        return null;
+      });
+      if (free) {
+        await pg.mouse.move(free.x, free.y);
+        await pg.mouse.down();
+        await pg.mouse.move(free.x - 40, free.y + 30, { steps: 6 });
+        await pg.mouse.up();
+        await sleep(200);
+      }
+      const c2 = await center();
+      check('R12: 窓のない所（背景の海）を (−40,+30) ドラッグしても、その分動く（±4px）', !!free && Math.abs(c2.x - c1.x + 40) <= 4 && Math.abs(c2.y - c1.y - 30) <= 4, JSON.stringify({ free, c1, c2 }));
       await pg.click('[data-act=layoutSave]');
       await sleep(300);
-      const askedOverlap = await pg.isVisible('[data-act=layoutKeep]');
-      if (askedOverlap) await pg.click('[data-act=layoutKeep]');
-      await sleep(400);
-      const sc = await pg.evaluate(() => {
-        const r = document.getElementById('seaPanel').getBoundingClientRect();
-        const a = document.getElementById('app').getBoundingClientRect();
-        return { vis: !document.getElementById('seaPanel').hidden, editing: !!document.getElementById('editBar'), cx: r.left + r.width / 2 - a.left, cy: r.top + r.height / 2 - a.top, c: window.__ryoshi.app.seaCenter, kept: Object.values(localStorage).some((v) => /"sea":\[/.test(v)) };
-      });
-      check('R11段0: 保存のあとも「海の様子」の窓が出ていて、3Dの中心がその窓の真ん中（±2px）', sc.vis && !sc.editing && sc.kept && sc.c && Math.abs(sc.c.x - sc.cx) <= 2 && Math.abs(sc.c.y - sc.cy) <= 2 && !askedOverlap, JSON.stringify({ sc, askedOverlap }));
-      await shot('28-sea-window');
-      // put the default back for the rest of the playthrough (the same button as the port's settings)
-      await pg.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('ryoshi-game:layout:pc:')) localStorage.removeItem(k); });
-      await pg.evaluate(() => { window.__ryoshi.relayout && window.__ryoshi.relayout(); });
+      if (await pg.isVisible('[data-act=layoutKeep]')) await pg.click('[data-act=layoutKeep]');
       await sleep(300);
-      check('R11段0: 保存を消すと「海の様子」の窓も消え、3Dの中心が元に戻る', await pg.evaluate(() => document.getElementById('seaPanel').hidden && !window.__ryoshi.app.seaCenter));
+      const sv = await pg.evaluate(() => {
+        const k = Object.keys(localStorage).find((x) => x.startsWith('ryoshi-game:layout:pc:'));
+        let boat = null;
+        try { boat = k ? JSON.parse(localStorage.getItem(k)).boat : null; } catch { boat = null; }
+        return { editing: !!document.getElementById('editBar'), boat, c: window.__ryoshi.app.seaCenter };
+      });
+      await pg.evaluate(() => window.__ryoshi.relayout());
+      await sleep(300);
+      const c3 = await pg.evaluate(() => window.__ryoshi.app.seaCenter);
+      check('R12: 保存で編集が終わり、保存に boat:[x,y] があり、並べ直しても船の映る場所が同じ（±2px）', !sv.editing && Array.isArray(sv.boat) && sv.boat.length === 2 && sv.boat.every(Number.isFinite) && !!sv.c && !!c3 && Math.abs(c3.x - sv.c.x) <= 2 && Math.abs(c3.y - sv.c.y) <= 2 && Math.abs(c3.x - c2.x) <= 4 && Math.abs(c3.y - c2.y) <= 4, JSON.stringify({ sv, c2, c3 }));
+      await shot('28-boat-point');
+      await pg.click('#btnLayout');
+      await sleep(300);
+      await pg.click('[data-act=layoutBoatCenter]');
+      await sleep(200);
+      await pg.click('[data-act=layoutSave]');
+      await sleep(300);
+      if (await pg.isVisible('[data-act=layoutKeep]')) await pg.click('[data-act=layoutKeep]');
+      await sleep(300);
+      const cc = await pg.evaluate(() => {
+        const k = Object.keys(localStorage).find((x) => x.startsWith('ryoshi-game:layout:pc:'));
+        let has = true;
+        try { has = k ? 'boat' in JSON.parse(localStorage.getItem(k)) : false; } catch { has = true; }
+        return { c: window.__ryoshi.app.seaCenter, has, editing: !!document.getElementById('editBar') };
+      });
+      check('R12: ［船を真ん中に］→保存で船は画面の真ん中に戻り、保存に boat がない', !cc.c && !cc.has && !cc.editing, JSON.stringify(cc));
+      // the default layout uses the top of the screen; the status chips sit in a gap, over no window
+      await pg.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('ryoshi-game:layout:pc:')) localStorage.removeItem(k); });
+      await pg.evaluate(() => window.__ryoshi.relayout());
+      await sleep(300);
+      const top = await pg.evaluate(() => {
+        const a = document.getElementById('app').getBoundingClientRect();
+        const ch = document.getElementById('chartPanel').getBoundingClientRect();
+        const t = document.getElementById('hudTop');
+        const tr = t.getBoundingClientRect();
+        const hit = (id) => { const el = document.getElementById(id); if (!el || el.hidden) return false; const r = el.getBoundingClientRect(); return !(r.right <= tr.left || tr.right <= r.left || r.bottom <= tr.top || tr.bottom <= r.top); };
+        return { chartTop: Math.round(ch.top - a.top), overChart: hit('chartPanel'), overSounder: hit('sounderPanel'), over: t.classList.contains('over'), c: window.__ryoshi.app.seaCenter };
+      });
+      check('R12: 既定の配置で海図は画面の上から 16px 以内、チップは海図・魚探に重ならず over でない、船は真ん中', top.chartTop <= 16 && !top.overChart && !top.overSounder && !top.over && !top.c, JSON.stringify(top));
     }
     // 海図は船が常に真ん中（R9段3）: the boat stays in the middle of the chart while it moves; the map layer slides under it
     {

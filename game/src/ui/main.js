@@ -19,7 +19,7 @@ import { trollLineLabel } from '../core/troll.js';
 import { linePhaseLabel, recentPace } from '../core/fishing.js';
 import { boatModel } from '../core/voyage.js';
 import { packText } from '../core/pack.js';
-import { presetFor, loadLayout, saveLayout, defaultLayout, fillLayout, boxesOf, overlapsOf, packLayout, MIN_SIZE, resetLayouts, OPTIONAL_PANELS, loadPhoneLayout, savePhoneLayout, resetPhoneLayout, defaultPhoneLayout, swapInto, clampShare } from './layout.js';
+import { presetFor, loadLayout, saveLayout, loadBoat, defaultLayout, fillLayout, unfillLayout, boxesOf, overlapsOf, packLayout, MIN_SIZE, resetLayouts, loadPhoneLayout, savePhoneLayout, resetPhoneLayout, defaultPhoneLayout, swapInto, clampShare } from './layout.js';
 import { predictDrift, driftStartFor, driftVelocity, driftOffTide } from '../core/boat.js';
 import { DRIFT_AID } from '../core/data.js';
 import { difficultyOf } from '../core/market.js';
@@ -1661,16 +1661,13 @@ document.addEventListener('click', (e) => {
       if (phoneEdit) endPhoneEdit();
       else endLayoutEdit();
       break;
-    case 'layoutSea': {
+    case 'layoutBoatCenter':
       if (!layoutEdit) break;
-      if (layoutEdit.panels.sea) delete layoutEdit.panels.sea;
-      else layoutEdit.panels.sea = OPTIONAL_PANELS.sea.slice();
-      const b = $('layoutSeaBtn');
-      if (b) b.textContent = layoutEdit.panels.sea ? '海の様子の窓をしまう' : '海の様子の窓を出す';
+      layoutEdit.boat = null;
       layoutDirty = true;
       layoutHud();
+      toast('船を画面の真ん中に戻しました（保存を押すと決まります）');
       break;
-    }
     case 'layoutReset': {
       if (phoneEdit) {
         resetPhoneLayout(phoneEdit.kind);
@@ -1686,7 +1683,9 @@ document.addEventListener('click', (e) => {
       } catch {
         /* storage may be blocked */
       }
-      layoutEdit.panels = defaultLayout('pc', layoutEdit.preset);
+      layoutEdit.base = defaultLayout('pc', layoutEdit.preset);
+      layoutEdit.panels = fillLayout(layoutEdit.base, layoutEdit.present);
+      layoutEdit.boat = null;
       layoutDirty = true;
       layoutHud();
       toast('既定の並べ方に戻しました（保存を押すと決まります）');
@@ -2397,7 +2396,6 @@ function layoutHudNow() {
   if (land || port) {
     hud.classList.remove('ws');
     app.seaCenter = null;
-    $('seaPanel').hidden = true;
     if (scene) scene.setCenter(null);
     $('toast').style.top = $('toast').style.bottom = '';
   }
@@ -2429,6 +2427,9 @@ function layoutHudNow() {
   $('lever').style.height = '';
   $('helmGroup').querySelector('.helm-mid').style.top = $('helmGroup').querySelector('.helm-mid').style.bottom = '';
   for (const el of [op, msgs, top]) el.style.top = el.style.bottom = el.style.maxHeight = el.style.left = el.style.width = '';
+  top.style.right = top.style.transform = top.style.maxWidth = top.style.minWidth = '';
+  top.classList.remove('over');
+  $('boatHandle').hidden = !layoutEdit;
   const appR = $('app').getBoundingClientRect();
   const ctl = $('controls').getBoundingClientRect();
   $('hud').style.setProperty('--ctl-h', `${Math.round(ctl.height)}px`); // (the 「その他」 list opens just above the controls)
@@ -2818,7 +2819,19 @@ document.addEventListener('click', (ev) => {
 }, true);
 
 let layoutEdit = null; // {preset, panels: {name: [x, y, w, h] in %}, wasPaused}
-const EDIT_PANELS = { chart: 'chartPanel', sonar: 'sonarPanel', sounder: 'sounderPanel', op: 'opPanel', msgs: 'msgs', sea: 'seaPanel' };
+const EDIT_PANELS = { chart: 'chartPanel', sonar: 'sonarPanel', sounder: 'sounderPanel', op: 'opPanel', msgs: 'msgs' };
+const PANEL_NAMES = { chart: '海図', sonar: 'ソナー', sounder: '魚探', op: '操業' };
+
+/** The PC windows on screen now (in the layout edit the messages always count, so they can be placed even when empty). */
+function presentPanels(forEdit = false) {
+  const p = [];
+  if (!$('chartPanel').hidden) p.push('chart');
+  if (!$('sonarPanel').hidden) p.push('sonar');
+  if (!$('sounderPanel').hidden) p.push('sounder');
+  if (!$('opPanel').hidden) p.push('op');
+  if (forEdit || $('msgs').childElementCount) p.push('msgs');
+  return p;
+}
 
 function startLayoutEdit() {
   const hm = hudMode();
@@ -2832,7 +2845,10 @@ function startLayoutEdit() {
   if (layoutEdit || !app.voyage || app.screen !== 'sea') return;
   const preset = $('hud').dataset.preset || 'search';
   const base = loadLayout('pc', preset);
-  layoutEdit = { preset, panels: Object.fromEntries(Object.entries(base).map(([k, v]) => [k, v.slice()])), wasPaused: app.paused };
+  const present = presentPanels(true);
+  // the edit starts from what is on screen now (a closed window's place stays with the window that fills it)
+  layoutEdit = { preset, base, present, panels: fillLayout(base, present), boat: loadBoat('pc', preset), wasPaused: app.paused };
+  const closed = ['chart', 'sonar', 'sounder', 'op'].filter((k) => base[k] && !present.includes(k)).map((k) => PANEL_NAMES[k]);
   app.paused = true;
   $('hud').classList.add('editing');
   for (const id of Object.values(EDIT_PANELS)) {
@@ -2844,8 +2860,8 @@ function startLayoutEdit() {
   const bar = document.createElement('div');
   bar.id = 'editBar';
   bar.className = 'edit-bar';
-  bar.innerHTML = `<b>配置を変える（${{ search: '探す', fish: '釣る', chartBig: '海図を大きく', watch: '見る' }[preset] || preset}）</b><span class="note">窓の見出しをドラッグで移動、右下の角で大きさ。海は止まっています。</span>
-    <button type="button" class="btn small primary" data-act="layoutSave">保存</button><button type="button" class="btn small" data-act="layoutSea" id="layoutSeaBtn">${layoutEdit.panels.sea ? '海の様子の窓をしまう' : '海の様子の窓を出す'}</button><button type="button" class="btn small" data-act="layoutReset">既定に戻す</button><button type="button" class="btn small" data-act="layoutCancel">やめる</button>`;
+  bar.innerHTML = `<b>配置を変える（${{ search: '探す', fish: '釣る', chartBig: '海図を大きく', watch: '見る' }[preset] || preset}）</b><span class="note">窓の見出しをドラッグで移動、右下の角で大きさ。「船」の印か、窓のない所をドラッグすると、船の映る場所が動きます。海は止まっています。</span>${closed.length ? `<span class="note">閉じている窓（${closed.join('・')}）は、その場所を埋めている窓といっしょに動きます。</span>` : ''}
+    <button type="button" class="btn small primary" data-act="layoutSave">保存</button><button type="button" class="btn small" data-act="layoutBoatCenter">船を真ん中に</button><button type="button" class="btn small" data-act="layoutReset">既定に戻す</button><button type="button" class="btn small" data-act="layoutCancel">やめる</button>`;
   document.body.appendChild(bar);
   layoutDirty = true;
   layoutHud();
@@ -2865,18 +2881,30 @@ function endLayoutEdit() {
 }
 
 function commitLayoutEdit(panels) {
-  saveLayout('pc', layoutEdit.preset, panels);
+  saveLayout('pc', layoutEdit.preset, unfillLayout(layoutEdit.base, layoutEdit.present, panels), undefined, layoutEdit.boat);
   endLayoutEdit();
   toast('窓の配置を保存しました');
 }
 
 let layoutDrag = null;
+/** Where the boat is shown now, in percent of the workspace (the middle of the screen when nothing is set). */
+function boatNow() {
+  if (layoutEdit.boat) return layoutEdit.boat.slice();
+  const a = $('app').getBoundingClientRect();
+  return [((a.width / 2 - app.ws.x) / app.ws.w) * 100, ((a.height / 2 - app.ws.y) / app.ws.h) * 100];
+}
 document.addEventListener('pointerdown', (ev) => {
   if (!layoutEdit || !app.ws) return;
   const t = ev.target;
   if (t.closest && t.closest('#editBar')) return;
   const grip = t.closest && t.closest('.ws-grip');
   const entry = Object.entries(EDIT_PANELS).find(([, id]) => $(id).contains(t));
+  // the boat's mark, or anywhere with no window: move where the boat is shown (the 3D sea stays behind everything)
+  if (t.closest && (t.closest('#boatHandle') || (!entry && !t.closest('#hudTop,#controls,.modal')))) {
+    ev.preventDefault();
+    layoutDrag = { name: 'boat', x: ev.clientX, y: ev.clientY, start: boatNow() };
+    return;
+  }
   if (!entry) return;
   const [name] = entry;
   const onHead = t.closest('.panel-head') || name === 'op' || name === 'msgs';
@@ -2899,6 +2927,13 @@ document.addEventListener('pointermove', (ev) => {
   const d = layoutDrag;
   const dx = ((ev.clientX - d.x) / W) * 100;
   const dy = ((ev.clientY - d.y) / H) * 100;
+  if (d.name === 'boat') {
+    const c = (v) => Math.round(Math.max(0, Math.min(100, v)) * 10) / 10;
+    layoutEdit.boat = [c(d.start[0] + dx), c(d.start[1] + dy)];
+    layoutDirty = true;
+    layoutHud();
+    return;
+  }
   const [x0, y0, w0, h0] = d.r;
   const min = MIN_SIZE[d.name] || [160, 120];
   const minW = (min[0] / W) * 100;
@@ -2938,30 +2973,29 @@ document.addEventListener('keydown', (ev) => {
 function layoutWorkspacePC(appR, ctl) {
   const hud = $('hud');
   const top = $('hudTop');
-  const msgs = $('msgs');
-  const op = $('opPanel');
   const helm = $('helmGroup').getBoundingClientRect();
   const gapOuter = 8;
-  const y0 = top.getBoundingClientRect().bottom - appR.top + 6;
+  // from the top of the screen: the status chips go in the widest gap the windows leave up there (PLAN_R12); when the
+  // windows leave no gap wide enough (海図を大きく), the windows start under the chips, so no window's buttons are covered
+  let y0 = gapOuter;
   const y1 = Math.min(ctl.top, helm.top) - appR.top - 6;
   const wsX = gapOuter;
   const wsW = appR.width - gapOuter * 2;
-  const wsH = Math.max(200, y1 - y0);
+  let wsH = Math.max(200, y1 - y0);
   const opMode = !!(app.voyage && isOperating(app.voyage));
   const preset = layoutEdit ? layoutEdit.preset : presetFor({ chartBig: !!app.chartBig, watch: !!app.watch, operating: opMode, auto: app.autoLayout !== false });
   hud.dataset.preset = preset;
   hud.classList.add('ws');
-  const present = [];
-  if (!$('chartPanel').hidden) present.push('chart');
-  if (!$('sonarPanel').hidden) present.push('sonar');
-  if (!$('sounderPanel').hidden) present.push('sounder');
-  if (!op.hidden) present.push('op');
-  if (msgs.childElementCount) present.push('msgs');
-  if (layoutEdit ? layoutEdit.panels.sea : loadLayout('pc', preset).sea) present.push('sea');
-  // while the layout is being edited the player's boxes are shown as they are (no filling, no gap)
+  const present = layoutEdit ? layoutEdit.present : presentPanels(false);
   const lay0 = loadLayout('pc', preset);
-  const lay = layoutEdit ? Object.fromEntries(Object.entries(layoutEdit.panels).filter(([k]) => present.includes(k))) : fillLayout(loadLayout('pc', preset), present);
-  const boxes = boxesOf(lay, wsW, wsH, layoutEdit ? 0 : 8);
+  // while editing, the boxes being edited are shown as they are (they started from what was on screen, with the same gaps)
+  const lay = layoutEdit ? layoutEdit.panels : fillLayout(lay0, present);
+  let boxes = boxesOf(lay, wsW, wsH, 8);
+  if (!placeChips(appR, wsX, y0, boxes)) {
+    y0 = Math.ceil(top.getBoundingClientRect().bottom - appR.top) + 6;
+    wsH = Math.max(200, y1 - y0);
+    boxes = boxesOf(lay, wsW, wsH, 8);
+  }
   app.ws = { x: wsX, y: y0, w: wsW, h: wsH };
   const place = (el, b) => {
     el.style.left = `${wsX + b.left}px`;
@@ -2973,14 +3007,17 @@ function layoutWorkspacePC(appR, ctl) {
     el.style.transform = 'none';
   };
   const head = (el) => (el.querySelector('.panel-head') ? el.querySelector('.panel-head').getBoundingClientRect().height : 0);
-  for (const [k, id] of [['chart', 'chartPanel'], ['sonar', 'sonarPanel'], ['sounder', 'sounderPanel'], ['op', 'opPanel'], ['msgs', 'msgs'], ['sea', 'seaPanel']]) {
+  for (const [k, id] of [['chart', 'chartPanel'], ['sonar', 'sonarPanel'], ['sounder', 'sounderPanel'], ['op', 'opPanel'], ['msgs', 'msgs']]) {
     // a window the layout has no place for (見る has no chart and no sonar) is put away, and comes back with the next layout
     $(id).classList.toggle('ws-off', !boxes[k] && !!lay0[k] === false && preset === 'watch');
     if (boxes[k]) place($(id), boxes[k]);
   }
-  $('seaPanel').hidden = !boxes.sea;
-  app.seaCenter = boxes.sea ? { x: wsX + boxes.sea.left + boxes.sea.width / 2, y: y0 + boxes.sea.top + boxes.sea.height / 2 } : null;
+  // where the boat is shown in the 3D sea behind (the middle of the screen when nothing is set)
+  const boat = layoutEdit ? layoutEdit.boat : loadBoat('pc', preset);
+  app.seaCenter = boat ? { x: wsX + (boat[0] / 100) * wsW, y: y0 + (boat[1] / 100) * wsH } : null;
   if (scene) scene.setCenter(app.seaCenter);
+  placeBoatHandle();
+  const chipsBottom = top.getBoundingClientRect().bottom - appR.top;
   // the pictures fill their windows (the big chart's canvas follows its own flex box)
   if (boxes.chart && !app.chartBig) {
     $('chart').style.width = `${boxes.chart.width - 12}px`;
@@ -3000,18 +3037,72 @@ function layoutWorkspacePC(appR, ctl) {
   }
   if (layoutEdit) {
     const bad = new Set(overlapsOf(lay).flat());
-    for (const [k, id] of [['chart', 'chartPanel'], ['sonar', 'sonarPanel'], ['sounder', 'sounderPanel'], ['op', 'opPanel'], ['msgs', 'msgs'], ['sea', 'seaPanel']]) $(id).classList.toggle('ws-overlap', bad.has(k));
+    for (const [k, id] of Object.entries(EDIT_PANELS)) $(id).classList.toggle('ws-overlap', bad.has(k));
   }
   // the 'open the sounder' button stays where it was
   const gd = $('guide');
   if (!gd.hidden) {
     gd.style.bottom = '';
-    gd.style.top = `${y0 + 4}px`;
+    gd.style.top = `${chipsBottom + 4}px`;
   }
   $('walkBar').style.bottom = `${appR.bottom - ctl.top + 6}px`;
   // short notices (confirmations) come up just under the status chips, never over a window's buttons or the messages
-  $('toast').style.top = `${y0 + 6}px`;
+  $('toast').style.top = `${chipsBottom + 6}px`;
   $('toast').style.bottom = 'auto';
+}
+
+/** In the PC layout edit, the 「船」 mark sits on the boat as the 3D sea shows it (the middle of the screen before the first picture). */
+function placeBoatHandle() {
+  const bh = $('boatHandle');
+  bh.hidden = !layoutEdit;
+  if (!layoutEdit) return;
+  const a = $('app').getBoundingClientRect();
+  let c = app.seaCenter || { x: a.width / 2, y: a.height / 2 };
+  if (scene && scene.boatScreen) {
+    const cv = $('view3d').getBoundingClientRect();
+    const p = scene.boatScreen();
+    if (Number.isFinite(p.x) && Number.isFinite(p.y)) c = { x: p.x + cv.left - a.left, y: p.y + cv.top - a.top };
+  }
+  bh.style.left = `${Math.round(c.x)}px`;
+  bh.style.top = `${Math.round(c.y)}px`;
+}
+
+/**
+ * The status chips on PC (PLAN_R12): in the widest gap the windows leave along the top. Returns false when no gap is 300 px wide;
+ * the chips are then centred and the caller starts the windows under them (they never cover a window's buttons).
+ */
+function placeChips(appR, wsX, y0, boxes) {
+  const top = $('hudTop');
+  top.style.transform = 'none';
+  top.style.maxWidth = 'none';
+  top.style.minWidth = '0';
+  top.classList.remove('over');
+  let bandH = top.offsetHeight + 8;
+  let wide = false;
+  for (let pass = 0; pass < 2; pass++) {
+    const blocks = Object.values(boxes).filter((b) => y0 + b.top < bandH).map((b) => [wsX + b.left, wsX + b.left + b.width]).sort((a, b) => a[0] - b[0]);
+    let x = 8;
+    let best = [8, 8];
+    for (const [l, r] of blocks) {
+      if (l - x > best[1] - best[0]) best = [x, l];
+      x = Math.max(x, r);
+    }
+    if (appR.width - 8 - x > best[1] - best[0]) best = [x, appR.width - 8];
+    wide = best[1] - best[0] >= 300;
+    if (wide) {
+      top.style.left = `${best[0] + 6}px`;
+      top.style.right = `${appR.width - best[1] + 6}px`;
+    } else {
+      top.style.left = '50%';
+      top.style.right = 'auto';
+      top.style.transform = 'translateX(-50%)';
+      top.style.maxWidth = 'min(640px, calc(100% - 16px))';
+    }
+    const h = top.offsetHeight + 8;
+    if (h <= bandH) break;
+    bandH = h;
+  }
+  return wide;
 }
 
 /**
@@ -3956,6 +4047,7 @@ function frame(now) {
       });
     }
     snapCamera = false;
+    if (layoutEdit) placeBoatHandle(); // (the mark follows the boat as drawn)
   }
   perfSample(performance.now() - jsT0, realDt, now);
   requestAnimationFrame(frame);

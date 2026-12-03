@@ -1,7 +1,7 @@
 // 窓の並べ方 (PLAN_R9 段5): default layouts do not overlap, a missing window's place goes to its neighbour, saved layouts are read safely.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadPhoneLayout, savePhoneLayout, resetPhoneLayout, defaultPhoneLayout, swapInto, clampShare, PHONE_KINDS, OPTIONAL_PANELS, DEFAULT_LAYOUTS, PRESETS, defaultLayout, fillLayout, boxesOf, presetFor, loadLayout, saveLayout, resetLayouts, overlapsOf, packLayout } from '../src/ui/layout.js';
+import { loadPhoneLayout, savePhoneLayout, resetPhoneLayout, defaultPhoneLayout, swapInto, clampShare, PHONE_KINDS, DEFAULT_LAYOUTS, PRESETS, defaultLayout, fillLayout, fillSteps, unfillLayout, loadBoat, boxesOf, presetFor, loadLayout, saveLayout, resetLayouts, overlapsOf, packLayout } from '../src/ui/layout.js';
 
 const overlap = (a, b) => a[0] < b[0] + b[2] - 1e-6 && b[0] < a[0] + a[2] - 1e-6 && a[1] < b[1] + b[3] - 1e-6 && b[1] < a[1] + a[3] - 1e-6;
 const memory = () => {
@@ -92,10 +92,55 @@ test('the 3D sea takes no place: no default has a stage; a saved stage is droppe
   assert.ok(!('stage' in a));
   assert.deepEqual(a.chart, [0, 0, 30, 50]);
   assert.ok(!('sea' in loadLayout('pc', 'fish', m)));
-  assert.ok(saveLayout('pc', 'search', { ...defaultLayout('pc', 'search'), sea: OPTIONAL_PANELS.sea.slice() }, m));
-  assert.deepEqual(loadLayout('pc', 'search', m).sea, OPTIONAL_PANELS.sea);
-  const l = { ...defaultLayout('pc', 'search'), sea: [64, 60, 20, 30] };
-  assert.ok(overlapsOf(l).some((p) => p.includes('sea') && p.includes('op')));
+});
+
+test('PLAN_R12: fillSteps records which window took the place of the one that is not there', () => {
+  const r = fillSteps(defaultLayout('pc', 'search'), ['chart', 'sounder', 'op', 'msgs']);
+  assert.equal(r.steps.length, 1);
+  assert.equal(r.steps[0].hidden, 'sonar');
+  assert.equal(r.steps[0].into, 'chart');
+  assert.deepEqual(r.steps[0].union, [0, 0, 32, 100]);
+  assert.deepEqual(r.out, fillLayout(defaultLayout('pc', 'search'), ['chart', 'sounder', 'op', 'msgs']));
+});
+
+test('PLAN_R12: unfillLayout puts a closed window back inside the one that held its place, in the same share', () => {
+  const base = defaultLayout('pc', 'search');
+  const present = ['chart', 'sounder', 'op', 'msgs'];
+  const shown = fillLayout(base, present);
+  assert.deepEqual(unfillLayout(base, present, shown), base, 'nothing touched: the same layout');
+  const wide = unfillLayout(base, present, { ...shown, chart: [0, 0, 40, 100] });
+  assert.deepEqual(wide.chart, [0, 0, 40, 56]);
+  assert.deepEqual(wide.sonar, [0, 56, 40, 44]);
+  assert.deepEqual(wide.sounder, shown.sounder);
+  assert.deepEqual(wide.op, shown.op);
+  assert.deepEqual(wide.msgs, shown.msgs);
+  const short = unfillLayout(base, present, { ...shown, chart: [0, 0, 32, 80] });
+  assert.deepEqual(short.chart, [0, 0, 32, 44.8]);
+  assert.deepEqual(short.sonar, [0, 44.8, 32, 35.2]);
+  const moved = unfillLayout(base, present, { ...shown, chart: [10, 10, 32, 90] });
+  assert.deepEqual(moved.chart, [10, 10, 32, 50.4]);
+  assert.deepEqual(moved.sonar, [10, 60.4, 32, 39.6]);
+});
+
+test('PLAN_R12: where the boat is shown is kept with the layout; an old 海の様子 window counts as its middle', () => {
+  const m = memory();
+  assert.equal(loadBoat('pc', 'search', m), null);
+  m.setItem('ryoshi-game:layout:pc:search', JSON.stringify({ v: 1, panels: {}, boat: [30, 40] }));
+  assert.deepEqual(loadBoat('pc', 'search', m), [30, 40]);
+  m.setItem('ryoshi-game:layout:pc:search', JSON.stringify({ v: 1, panels: {}, boat: [120, 40] }));
+  assert.equal(loadBoat('pc', 'search', m), null);
+  m.setItem('ryoshi-game:layout:pc:search', JSON.stringify({ v: 1, panels: { sea: [32, 0, 30, 60] } }));
+  assert.deepEqual(loadBoat('pc', 'search', m), [47, 30]);
+  assert.ok(!('sea' in loadLayout('pc', 'search', m)), 'the old window is not a window any more');
+  m.setItem('ryoshi-game:layout:pc:search', '{broken');
+  assert.equal(loadBoat('pc', 'search', m), null);
+  assert.equal(m.getItem('ryoshi-game:layout:pc:search'), '{broken', 'an unreadable save is left where it is');
+  assert.ok(saveLayout('pc', 'fish', { ...defaultLayout('pc', 'fish'), sea: [1, 1, 10, 10] }, m, [30, 40]));
+  const o = JSON.parse(m.getItem('ryoshi-game:layout:pc:fish'));
+  assert.deepEqual(o.boat, [30, 40]);
+  assert.ok(!('sea' in o.panels));
+  assert.ok(saveLayout('pc', 'fish', defaultLayout('pc', 'fish'), m));
+  assert.ok(!('boat' in JSON.parse(m.getItem('ryoshi-game:layout:pc:fish'))));
 });
 
 test('phone layouts (PLAN_R11 段2): defaults, a safe load, saving, swapping and clamping', () => {

@@ -239,6 +239,13 @@ export function createScene(canvas) {
     if (seaCenter) camera.setViewOffset(w, h, w / 2 - seaCenter.x, h / 2 - seaCenter.y, w, h);
     else camera.clearViewOffset();
   }
+  /** Where the boat is on the canvas now (CSS px from the canvas's top-left), as last drawn. */
+  function boatScreen() {
+    const v = boat.group.position.clone().project(camera);
+    const w = canvas.clientWidth || window.innerWidth;
+    const h = canvas.clientHeight || window.innerHeight;
+    return { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h };
+  }
   function setCenter(c) {
     const same = (!c && !seaCenter) || (c && seaCenter && Math.abs(c.x - seaCenter.x) < 0.5 && Math.abs(c.y - seaCenter.y) < 0.5);
     if (same) return;
@@ -509,6 +516,7 @@ export function createScene(canvas) {
     render,
     resize,
     setCenter,
+    boatScreen,
     /** Lower or raise the 3D resolution (slow devices). */
     /** What the last frame cost the GPU side (for the dev view and tests). */
     info() {
