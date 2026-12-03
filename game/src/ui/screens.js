@@ -268,9 +268,9 @@ function crewChoice(app) {
     <p class="note">手が2人になります。2本の竿・TR-2の4本の取り込みで順番待ちが減り、延縄では${esc(CREW.label)}が魚を外す間も揚げ続けます。1人でも漁はすべてできます。${can ? '' : `（資金が${money(CREW.wage)}以上あるときに雇えます）`}</p></div>`;
 }
 
-function boatCard(profile) {
+function boatCard(profile, phone = false) {
   const model = BOATS[profile.boat.model];
-  const slots = model.slots.map((sl) => `<dt>${esc(sl.label)}</dt><dd>${esc(itemOf(profile, sl.id) ? itemOf(profile, sl.id).name : '（空き）')}</dd>`).join('');
+  const slots = model.slots.map((sl) => `<div><dt>${esc(sl.label)}</dt><dd>${esc(itemOf(profile, sl.id) ? itemOf(profile, sl.id).name : '（空き）')}</dd></div>`).join('');
   const next = [];
   if (!gearOfType(profile, 'reel').includes('reel_electric')) next.push(EQUIPMENT.reel_electric);
   if (!gearOfType(profile, 'troll').length) next.push(EQUIPMENT.troll_tr1);
@@ -280,8 +280,8 @@ function boatCard(profile) {
   const cheapest = boatOffers(profile).map((o) => boatPrice(profile, o) - tradeInOf(profile, model.id)).sort((a, b) => a - b)[0];
   const boatGoal = cheapest != null ? `<p class="note">船の買い替え：下取り後 ${money(cheapest)} から${profile.funds >= cheapest ? '<span class="tag good">検討できる</span>' : ''}</p>` : '';
   return `<div class="card boat"><h2>船・装備</h2>
-    <dl class="kv"><dt>船名</dt><dd>${esc(profile.boat.name)}</dd><dt>船体</dt><dd>${esc(model.name)}（${model.length}m）</dd><dt>魚倉</dt><dd>${model.holdKg}kg</dd><dt>全速</dt><dd>${(model.speeds[model.steps.full] * 1.944).toFixed(0)}ノット</dd><dt>行ける範囲</dt><dd>${esc(model.range ? model.range.label : '')}</dd>${slots}</dl>
-    ${goal}${boatGoal}<div class="actions"><button type="button" class="btn" data-act="equip">装備</button><button type="button" class="btn" data-act="market">船の買い替え</button></div></div>`;
+    <dl class="kv"><div><dt>船名</dt><dd>${esc(profile.boat.name)}</dd></div><div><dt>船体</dt><dd>${esc(model.name)}（${model.length}m）</dd></div><div><dt>魚倉</dt><dd>${model.holdKg}kg</dd></div><div><dt>全速</dt><dd>${(model.speeds[model.steps.full] * 1.944).toFixed(0)}ノット</dd></div><div class="wide"><dt>行ける範囲</dt><dd>${esc(model.range ? model.range.label : '')}</dd></div>${slots}</dl>
+    ${phone && (goal || boatGoal) ? `<details class="goals"><summary>次の設備・船の買い替え</summary>${goal}${boatGoal}</details>` : `${goal}${boatGoal}`}<div class="actions"><button type="button" class="btn" data-act="equip">装備</button><button type="button" class="btn" data-act="market">船の買い替え</button></div></div>`;
 }
 
 /** 潮回りの帯: the next `n` days' tide names (大潮・中潮・小潮・長潮・若潮), today highlighted. */
@@ -470,12 +470,12 @@ export function portScreen(app) {
   `)}
   ${page('sea', `
   ${seasonCard(app, today)}
-    <div class="card"><h2>今日の海況（予報）</h2><ul>${forecastText(app.forecast).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+    <div class="card"><h2>今日の海況（予報）</h2><ul>${forecastText(app.forecast).map((l) => `<li${/^(季節：|日の出 )/.test(l) ? ' class="phone-hide"' : ''}>${esc(l)}</li>`).join('')}</ul>
       <p class="note">予報には誤差があります（潮汐表の時刻と潮回りは正確）。海の上の実際の風・流れは、出港してから船の流れ方で確かめてください。船は潮と風で流されるので、一本釣りは群れの潮上から流します。</p></div>
   `)}
   ${page('ship', `
     ${skillCard(p)}
-    ${boatCard(p)}
+    ${boatCard(p, !!app.isPhone)}
   `)}
   ${page('market', `
     ${marketCard(app, today)}

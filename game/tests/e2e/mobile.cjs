@@ -129,6 +129,10 @@ async function layout(page) {
         });
         console.log(`PORTPAGES ${name} ${JSON.stringify(heights)}`);
         check(`${name}: 港の各ページの高さを測った（画面いくつ分）`, Object.keys(heights).length === 7, JSON.stringify(heights));
+        // R11段3: every port page except 仲間 (its list scrolls inside its card) fits ≈ one screen
+        const limit = /landscape|Pixel/.test(name) ? 1.1 : 1.4;
+        const over = Object.entries(heights).filter(([id, h]) => id !== 'peers' && h > limit + 0.001);
+        check(`${name}: 港の各ページ（仲間を除く）が${limit}画面以内`, over.length === 0, JSON.stringify(over));
       }
       check(`${name}: port screen fits the width; 全画面 is offered at the port`, lp.scrollW <= lp.vw && (await page.locator('#screen [data-act=fullscreen]').count()) === 1, `${lp.scrollW}/${lp.vw}`);
       await page.screenshot({ path: path.join(outDir, `${slug}-1-port.png`) });
