@@ -691,9 +691,10 @@ table.market td.down { color: #7fd3ff; }
 .card.first-day ol { margin: 4px 0; padding-left: 20px; font-size: 13px; }
 
 /* ---- 配置を変える（R9 段8） */
-.edit-bar { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 45; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 14px; border: 2px solid var(--accent); border-radius: 12px; background: var(--panel-solid, #0a1a2b); box-shadow: 0 4px 20px rgba(0,0,0,.5); }
+.edit-bar { position: fixed; left: 0; right: 0; margin: 0 auto; width: max-content; max-width: calc(100vw - 16px); bottom: 8px; z-index: 45; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 14px; border: 2px solid var(--accent); border-radius: 12px; background: var(--panel-solid, #0a1a2b); box-shadow: 0 4px 20px rgba(0,0,0,.5); }
 #hud.editing .hud-chart, #hud.editing .hud-sounder, #hud.editing .hud-sonar, #hud.editing .hud-op, #hud.editing .hud-msgs, #hud.editing .sea-panel { outline: 2px dashed var(--accent); outline-offset: -2px; touch-action: none; }
 #hud.editing .panel-head, #hud.editing .hud-op, #hud.editing .hud-msgs { cursor: move; }
+#hud.editing #guide { display: none; } /* (the first-voyage guide sat over the windows' headings, so they could not be dragged) */
 #hud.editing .ws-overlap { background: rgba(255, 90, 90, 0.35); }
 .ws-grip { position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, var(--accent) 50%); border-bottom-right-radius: 8px; z-index: 3; touch-action: none; }
 #hud:not(.editing) .ws-grip { display: none; }
@@ -757,7 +758,7 @@ table.market td.down { color: #7fd3ff; }
 .slot-div.x i { height: 100%; width: 4px; }
 .slot-div::after { content: ''; position: absolute; width: 36px; height: 14px; border-radius: 7px; background: var(--accent); opacity: .9; }
 .slot-div.x::after { width: 14px; height: 36px; }
-.edit-bar.phone { left: 4px; right: 4px; top: auto; bottom: 4px; transform: none; padding: 6px 8px; gap: 6px; } /* (at the bottom, over the controls: they are not needed while editing, and the slots stay clear) */
+.edit-bar.phone { left: 4px; right: 4px; top: auto; bottom: 4px; width: auto; max-width: none; margin: 0; transform: none; padding: 6px 8px; gap: 6px; } /* (at the bottom, over the controls: they are not needed while editing, and the slots stay clear) */
 .edit-bar.phone .note { flex: 1 1 100%; font-size: 11px; }
 
 /* ---- 港を1画面に（スマホ）（PLAN_R11 段3）: 説明文は2行まで、候補の根拠は閉じて始め、仲間の話は欄の中でスクロール ---- */

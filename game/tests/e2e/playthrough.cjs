@@ -962,6 +962,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await sleep(300);
       const ed1 = await pg.evaluate(() => ({ sea: !document.getElementById('seaPanel').hidden, btn: document.getElementById('layoutSeaBtn').textContent }));
       check('R11段0: ［海の様子の窓を出す］で窓が出て、ボタンが「しまう」になる', ed1.sea && /しまう/.test(ed1.btn), JSON.stringify(ed1));
+      // the edit bar and the first-voyage guide must not cover any window's heading (they must be draggable)
+      const heads = await pg.evaluate(() => {
+        const out = {};
+        for (const [k, id] of [['chart', 'chartPanel'], ['sounder', 'sounderPanel'], ['sea', 'seaPanel']]) {
+          const el = document.getElementById(id);
+          if (!el || el.hidden) continue;
+          const h = el.querySelector('.panel-head') || el;
+          const r = h.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + Math.min(40, r.width / 2), r.top + r.height / 2);
+          out[k] = !!hit && el.contains(hit);
+        }
+        const bar = document.getElementById('editBar').getBoundingClientRect();
+        out.barBelow = [...document.querySelectorAll('#chartPanel,#sounderPanel,#seaPanel,#opPanel,#msgs')].every((e) => e.hidden || e.getBoundingClientRect().bottom <= bar.top + 1);
+        return out;
+      });
+      check('R11: 配置の編集中、操作の帯も案内も窓の見出しを隠さず（海の様子の窓も）、帯は窓の下にある', heads.chart && heads.sounder && heads.sea && heads.barBelow, JSON.stringify(heads));
       await pg.click('[data-act=layoutSave]');
       await sleep(300);
       const askedOverlap = await pg.isVisible('[data-act=layoutKeep]');
