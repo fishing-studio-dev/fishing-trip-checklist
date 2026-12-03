@@ -1064,6 +1064,8 @@ async function runFlow(browser, port, vp) {
   let night = false;
   await step('夕方から出る（イカ）→出港', async () => {
     if (!(await page.locator('#nightTrip').count())) return { ok: false, detail: '夕方の出港の欄がない' };
+    // on phones the departure options are folded into a <details> (R11 段3): open it first, as a player would
+    await page.evaluate(() => { const d = document.querySelector('.depart-opts'); if (d) d.open = true; });
     if (vp.touch) await page.locator('#nightTrip').tap();
     else await page.check('#nightTrip');
     await page.waitForSelector('#portChart');
