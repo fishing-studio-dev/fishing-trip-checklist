@@ -1402,11 +1402,19 @@ document.addEventListener('click', (e) => {
       // 難易度（R05）: chosen once, at the start
       modal(S.difficultyModal());
       break;
+    case 'newGameTrial':
+      modal(S.difficultyModal(false, true));
+      break;
     case 'startDiff': {
       const pick = document.querySelector('input[name=seasonDays]:checked'); // read before the modal is closed
       modal(null);
       if (b.dataset.force) preserveRawMain();
+      if (b.dataset.trial && app.profile && !keepOwnProgress()) break; // from セーブ管理: the own progress is kept aside first
       newGame(b.dataset.diff, pick ? Number(pick.value) : 15);
+      if (b.dataset.trial) {
+        app.notice = '新しく始めました。前の自分の進行は別に残してあります（「セーブ管理」の「自分の進行に戻す」で戻せます）。';
+        show('port');
+      }
       break;
     }
     case 'newGameConfirm':
@@ -1973,6 +1981,24 @@ function playtestLoad() {
   <div class="actions"><button type="button" class="btn primary" data-act="playtestLoadConfirm">切り替える</button><button type="button" class="btn" data-act="closeModal">やめる</button></div></div>`);
 }
 
+/** Keeps the player's own progress aside before a playtest / trial switch (once: a second switch keeps the original). */
+function keepOwnProgress() {
+  const raw = readKey(KEYS.main);
+  if (raw != null && readKey(KEYS.beforePlaytest) == null) {
+    try {
+      store.setItem(KEYS.beforePlaytest, raw);
+    } catch {
+      toast('今の進行を残せなかったため、切り替えを中止しました');
+      return false;
+    }
+    if (readKey(KEYS.beforePlaytest) !== raw) {
+      toast('今の進行を残せなかったため、切り替えを中止しました');
+      return false;
+    }
+  }
+  return true;
+}
+
 function playtestLoadConfirm() {
   modal(null);
   const res = checkImport(PLAYTEST_SAVE);
@@ -1980,20 +2006,7 @@ function playtestLoadConfirm() {
     toast(`試遊用セーブを読めませんでした：${res.error}`);
     return;
   }
-  // keep the player's own progress aside (once: a second load keeps the original)
-  const raw = readKey(KEYS.main);
-  if (raw != null && readKey(KEYS.beforePlaytest) == null) {
-    try {
-      store.setItem(KEYS.beforePlaytest, raw);
-    } catch {
-      toast('今の進行を残せなかったため、切り替えを中止しました');
-      return;
-    }
-    if (readKey(KEYS.beforePlaytest) !== raw) {
-      toast('今の進行を残せなかったため、切り替えを中止しました');
-      return;
-    }
-  }
+  if (!keepOwnProgress()) return;
   commit(resolveInterruptedVoyage(res.profile).profile, '試遊用セーブに切り替え');
   app.notice = `試遊用セーブ（資金${ECONOMY.playtestFunds.toLocaleString('ja-JP')}G）に切り替えました。港の「船の買い替え」から試せます。`;
   show('market');

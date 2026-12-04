@@ -1720,6 +1720,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const seasonText = await sp.textContent('#seasonCard');
     const saved = await sp.evaluate(() => JSON.parse(localStorage.getItem('ryoshi-game:save:main')));
     check('季節の長さ：新しく始める画面は15日が既定で、「5日」を選ぶと暦が5日になる（港に（全5日）・4月上旬、セーブに5）', def15 === '15' && /季節の長さ（試し中）/.test(modalText) && cd === 5 && /（全5日）/.test(seasonText) && /4月上旬/.test(seasonText) && saved.data && saved.data.seasonDays === 5, `${def15} ${cd} ${seasonText.slice(0, 60)}`);
+    // with a save already there: セーブ管理 → 新しく始める keeps the own progress aside, and 自分の進行に戻す brings it back
+    await sp.click('[data-act=portTab][data-v=record]');
+    await sp.click('[data-act=openSave]');
+    await sp.click('[data-act=newGameTrial]');
+    await sp.check('input[name=seasonDays][value="6"]');
+    await sp.click('[data-act=startDiff][data-diff=normal]');
+    await sp.waitForSelector('#portChart');
+    const cd6 = await sp.evaluate(() => window.__ryoshi.calendarDays());
+    const kept = await sp.evaluate(() => JSON.parse(localStorage.getItem('ryoshi-game:save:before-playtest') || 'null'));
+    await sp.click('[data-act=portTab][data-v=record]');
+    await sp.click('[data-act=openSave]');
+    await sp.click('[data-act=playtestRestore]');
+    await sp.click('[data-act=playtestRestoreConfirm]');
+    await sp.waitForSelector('#portChart');
+    const cdBack = await sp.evaluate(() => window.__ryoshi.calendarDays());
+    const keptAfter = await sp.evaluate(() => localStorage.getItem('ryoshi-game:save:before-playtest'));
+    check('季節の長さ：セーブがあっても「セーブ管理」の「新しく始める」で選び直せ（6日）、前の進行（5日）は残り「自分の進行に戻す」で戻る', cd6 === 6 && kept && kept.data && kept.data.seasonDays === 5 && cdBack === 5 && keptAfter == null, `${cd6} ${kept && kept.data && kept.data.seasonDays} ${cdBack} ${keptAfter}`);
     await sctx.close();
   } catch (e) {
     check('季節の長さ playthrough', false, e.message);

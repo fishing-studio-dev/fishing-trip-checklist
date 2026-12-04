@@ -844,16 +844,23 @@ export function saveScreen(app) {
     <textarea class="paste" id="pasteArea" placeholder="ここに貼り付け"></textarea>
     <div class="actions"><button type="button" class="btn" data-act="importPaste">貼り付けた内容を読み込む</button></div>
     <p id="importResult" class="note"></p></div>
-  ${p ? playtestCard(app) : ''}</div>
+  ${p ? newGameCard(app) + playtestCard(app) : ''}</div>
   <div class="actions"><button type="button" class="btn primary" data-act="${p ? 'toPort' : 'toTitle'}">戻る</button></div></div>`;
 }
 
+/** セーブ管理: start a new game while the own progress is kept aside (to try the season lengths). */
+export function newGameCard(app) {
+  return `<div class="card new-game"><h2>新しく始める（季節の長さを試す）</h2>
+    <p class="note">難易度と季節の長さ（15日・6日・5日）を選んで、はじめから始めます。${app && app.inPlaytest ? '' : '今の自分の進行は別に残し、「自分の進行に戻す」でいつでも戻せます（新しく始めた進行は戻したときに消えます）。'}</p>
+    <div class="actions"><button type="button" class="btn" data-act="newGameTrial">新しく始める</button></div></div>`;
+}
+
 /** 難易度（R05）: chosen once when a new game starts; only the money differs. */
-export function difficultyModal(force = false) {
+export function difficultyModal(force = false, trial = false) {
   const opts = Object.values(DIFFICULTY)
     .map((d) => `<div class="card offer diff-${d.id}"><h2>${esc(d.name)}</h2><p class="note">${esc(d.desc)}</p>
       <dl class="kv"><dt>始めの資金</dt><dd>${money(d.startFunds)}</dd><dt>魚の値段</dt><dd>${Math.round(d.price * 100)}%</dd><dt>経費</dt><dd>${Math.round(d.cost * 100)}%</dd><dt>装備・船</dt><dd>${Math.round(d.gear * 100)}%</dd></dl>
-      <div class="actions"><button type="button" class="btn ${d.id === 'normal' ? 'primary' : ''}" data-act="startDiff" data-diff="${d.id}"${force ? ' data-force="1"' : ''}>「${esc(d.name)}」で始める</button></div></div>`)
+      <div class="actions"><button type="button" class="btn ${d.id === 'normal' ? 'primary' : ''}" data-act="startDiff" data-diff="${d.id}"${force ? ' data-force="1"' : ''}${trial ? ' data-trial="1"' : ''}>「${esc(d.name)}」で始める</button></div></div>`)
     .join('');
   return `<div class="card quote"><h2>難易度を選ぶ</h2><p>海・魚・天気はどれも同じで、違うのはお金（魚の値段・経費・装備の値段・始めの資金）だけです。あとから変えることはできません。</p>
     <div class="diff-grid">${opts}</div>
