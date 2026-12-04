@@ -1288,8 +1288,8 @@ async function runPerf(browser, port, vp) {
     out.opStarted = await page.evaluate(() => window.__ryoshi.state().voyage.operating);
     out.panels = await page.evaluate(() => ({ sonar: window.__ryoshi.app.sonarOpen, sounder: window.__ryoshi.app.sounderOpen }));
   });
-  await measure('(d) 操業・時間×4', async () => {
-    await page.keyboard.press('3');
+  await measure('(d) 操業・時間×1（基本の速さ＝前の×4）', async () => {
+    await page.keyboard.press('1');
   });
   await measure('(e) 港の画面（待機）', async () => {
     await page.keyboard.press('1');

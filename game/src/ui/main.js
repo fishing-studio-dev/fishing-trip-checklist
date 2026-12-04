@@ -3332,7 +3332,7 @@ function updateHud(now) {
   const hdg = Math.round(((b.heading * 180) / Math.PI + 360) % 360);
   const last = v.obs.cols[v.obs.cols.length - 1];
   const sit = v.autopilot ? 'auto' : isOperating(v) ? 'operate' : 'sail';
-  const scale = TIME.SCALE[sit] * TIME.USER_MULT[app.speedIdx];
+  const scale = TIME.SCALE[sit] * TIME.PACE * TIME.USER_MULT[app.speedIdx];
   const late = v.world.time >= (v.warnT || TIME.WARN);
   const opMode = isOperating(v);
   const items = [];
@@ -3877,7 +3877,7 @@ function frame(now) {
     const rIn = app.view === 'walk' ? 0 : (held.right ? 1 : 0) - (held.left ? 1 : 0);
     // sped up (×2, ×4) the game clock runs that many times faster, so the same press would turn the boat that many times as far:
     // the rudder is eased by the same factor, and a tap turns the boat as much as it does at ×1 (the arc is wider, not the reaction faster)
-    const rEff = rIn / (TIME.USER_MULT[app.speedIdx] || 1);
+    const rEff = rIn / (TIME.PACE * (TIME.USER_MULT[app.speedIdx] || 1)); // (and by the base pace: ×1 runs TIME.PACE times the old clock)
     if (rIn !== lastRudderInput || (rIn !== 0 && Math.abs(v.boat.rudder - rEff) > 1e-9 && now - lastRudderTry > 400)) {
       lastRudderTry = now;
       if (rIn !== 0 || !v.autopilot) {
@@ -3888,7 +3888,7 @@ function frame(now) {
     }
     if (!app.paused && $('modal').hidden) {
       const sit = v.autopilot ? 'auto' : isOperating(v) ? 'operate' : 'sail';
-      const scale = TIME.SCALE[sit] * TIME.USER_MULT[app.speedIdx];
+      const scale = TIME.SCALE[sit] * TIME.PACE * TIME.USER_MULT[app.speedIdx];
       v.viewScale = TIME.SCALE[sit]; // (the sonar's turn: 15 s of the screen at ×1; the speed-up makes it quicker)
       v.alarmOn = app.fishAlarm;
       // the simulation gets a slice of each frame (11 ms; 22 ms at 30 fps): on a slow phone at a high speed the game then runs a

@@ -1488,7 +1488,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await waitFor((x) => x.screen === 'sea', 'at sea (イカ)');
     const t0 = await pg.evaluate(() => window.__ryoshi.app.voyage.world.time);
     const nightHours = await pg.evaluate(() => { const v = window.__ryoshi.app.voyage; return { sunset: v.world.cond.sun.sunset, depart: v.world.cond.sun.night.depart, end: v.endT }; });
-    check('イカ: the evening trip starts just before sunset and fishes on into the night (第3期)', Math.abs(t0 - nightHours.depart) < 5 && nightHours.sunset - t0 >= 600 && nightHours.sunset - t0 <= 1800 && nightHours.end >= nightHours.sunset + 7 * 3600 && nightHours.end <= 27 * 3600, JSON.stringify({ t0, ...nightHours }));
+    check('イカ: the evening trip starts just before sunset and fishes on into the night (第3期)', Math.abs(t0 - nightHours.depart) < 30 && nightHours.sunset - t0 >= 600 && nightHours.sunset - t0 <= 1800 && nightHours.end >= nightHours.sunset + 7 * 3600 && nightHours.end <= 27 * 3600, JSON.stringify({ t0, ...nightHours }));
     // to the nearest squid within the small boat's zone (dev: read only to head there)
     const sq = await pg.evaluate(() => window.__ryoshi.schoolCenters().filter((s) => s.species === 'kensaki' || s.species === 'yari').sort((a, b) => a.y - b.y)[0]);
     await press('c');
