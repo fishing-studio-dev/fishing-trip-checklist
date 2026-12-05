@@ -992,7 +992,7 @@ export const BOATS = {
     windage: 0.025, // drift fraction of wind speed
     fuelPerKm: 60,
     tradeIn: 40000,
-    range: { maxY: 3000, label: '沿岸（港から約3km、沖の平場まで）' }, // 航行区域 (game setting)
+    range: { maxY: 3000, label: '沿岸（沖は港から約3kmまで。岸沿いは東西どこへでも）' }, // 航行区域 (game setting)
     slots: [
       { id: 'helm_sounder', label: '操舵席（魚探）', accepts: ['sounder'] },
       { id: 'starboard_reel', label: '右舷 竿受け', accepts: ['reel'], rig: '右舷' },

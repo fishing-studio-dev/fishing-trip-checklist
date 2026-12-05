@@ -271,6 +271,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     check('new game saved; morning talk heard and saved', s.saveStatus.ok && s.reports >= 3, `${s.reports} reports, ${JSON.stringify(s.saveStatus.reason)}`);
     const a1 = s.candidates.find((c) => c.key === 'handline:北の瀬');
     check('M1 scenario 1: 北の瀬 is a candidate from a peer\'s report, shown as untried (not unsuitable)', a1 && a1.labels.includes('昨日の情報あり') && a1.labels.includes('未経験'), JSON.stringify(s.candidates));
+    // 段7: a boat with a limit can switch the chart between the harbour front, the bay and the coast
+    const bv0 = await page.textContent('[data-act=briefView]');
+    await page.click('[data-act=briefView]');
+    const bv1 = await page.textContent('[data-act=briefView]');
+    await page.click('[data-act=briefView]');
+    const bv2 = await page.textContent('[data-act=briefView]');
+    check('段7: 港の海図の［表示］で 港前 → 湾内 → 岸沿い と変わり、海図は描き直される', /表示：港前/.test(bv0) && /表示：湾内/.test(bv1) && /表示：岸沿い/.test(bv2) && (await page.locator('#portChart').count()) === 1, `${bv0} / ${bv1} / ${bv2}`);
+    await page.click('[data-act=briefView]');
     const portText = await page.textContent('#screen');
     check('peers\' talk shows observation time and the time it was heard', /昨日\d\d:\d\dの水揚げ/.test(portText) && /今朝03:30に港で聞いた/.test(portText));
     check('M4: the forecast tells the season (water temperature trend)', /季節：春 1日目（4月1日ごろ）・水温の/.test(portText));

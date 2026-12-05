@@ -1867,3 +1867,30 @@ E・F が届かなかったので、計画どおり1回に1つだけ変えて測
 - `node tools/simgolden.mjs`：**前（段6）と同じ**（handline cc7c2c15・negyo 33c38184・otoshikomi e4d44312・oyogase df3ab098。900秒の航海では大物の当たりの数字の差が指紋に出ない）。
 - 新しいテスト（`tests/release.test.js`）：延縄で魚倉が小さいとき（3kg）、揚げ縄のあいだ「魚倉に入らないので」の行が0、終わりの知らせ「揚げ縄終了…（リリースN尾）」に数が入る。`otoshikomi-mood.test.js`・`round4.test.js` は直さずに通る。
 - 結果：lint クリーン、`npm test` 362件、`npm run build:page` 成功、e2e 171/171、mobile 156/156。
+
+## PLAN_R13 段7：小型和船の区域（岸沿い）に漁場を足す（2026-12-05）
+
+- 変えた所：`sea.js`（`BANKS` に黒瀬・二子瀬・烏帽子瀬、`STRUCTURES` に17個、`FEATURES` に4つ、`areaNameAt` に4行、`CHART_LABELS` に4つ）、`season.js`（アジ6・マダイ3・根3・REEF_BAIT 3・青物3・イサキ4・アマダイ3・イカ2。**どの表も末尾に足した**。`SAWARA_ZONES`・`reports.js` は触っていない）、`knowledge.js`（`GROUNDS`）、`data.js`（小型和船の `range.label`）、`chart.js`（`drawBriefingChart` の `view`・行けない候補は枠を広げない・先に名前を書く順）、`screens.js`・`main.js`（［表示］ボタンと `briefView`、保存しない）、`manual.js`（7行と一文）、`styles.css`（スマホの港のボタン行）。セーブの形は変えていない（`SAVE_SCHEMA` 15）。
+- **今ある漁場の魚は変わらない**：`tests/round4.test.js`（基準 `fixtures/round4-baseline.json`）・`tests/info.test.js` は書き換えずに通った。e2e の序盤7日の流れも変わらない。
+- 新しいテスト `tests/coast.test.js`（5件）。測った値（seed 77／101、8〜67日目の60日、`COAST_STATS=1` で出る）：
+
+| 場所 | 群れがいた日（77／101） |
+|---|---|
+| 西の漁礁 アジ | 39／47 |
+| 黒瀬 アジ | 45／41 |
+| 二子瀬 アジ | 40／39 |
+| 東の砂場 アジ | 50／20 |
+| 烏帽子瀬 アジ | 26／31 |
+| 松原沖 アジ | 28／32 |
+| 黒瀬 青物 | 8／32 |
+| 二子瀬 青物 | 29／27 |
+| 烏帽子瀬 青物 | 17／21 |
+| 東の深み イカ | 24／39 |
+| 松原沖 イカ | 24／37 |
+
+  アマダイの3か所と、新しい根・構造物の根魚（夏）は毎日いる。3つの瀬の中心の水深は 黒瀬 18.7m・二子瀬 33.8m・烏帽子瀬 20.4m（計画の範囲内）。新しい場所の群れ（衛星の `-cN` を除く）の中心は y 2823 以下。
+- 既存テストの直し（計画の「落ちたときの決め」にない落ち方）：`mapping.test.js`（漁礁の中心が1ブロックの隙間に当たることがある。漁礁は5m横の点も見る）、`negyo.test.js`・`round3.test.js`（根魚・アラ・クエの置き場所の名前の型に `fn`・`cx`・`futago_rock`・`eboshi` を足した）。`m5.test.js` は直さずに通った。
+- `simgolden`：4本とも `sim` が変わった（handline cc7c2c15 → **a57e7e08**、negyo 33c38184 → **1252ee62**、otoshikomi e4d44312 → **660e2326**、oyogase df3ab098 → **3b8bb95b**。`sonar`・`side` は同じ）。PLAN_PERF の追記に書いた。
+- 成績表（`npm run score`、段6bの終わり `2026-12-05-baseline` と今 `2026-12-05-stage7`）：`handline_skiff_Lv1` 純益平均 31,150 → **35,884**（1.15倍。目安の 0.8〜1.5倍の内）、売上 33,963 → 40,201、経費 2,814 → 4,317。`otoshikomi_cruiser_Lv10` 純益平均 22,253 → 46,248（参考）。search は同じ（いい反応まで 5.7分）。sim 平均 0.2 → 0.233 ms/歩（群れが増えたぶん）。
+- 画面：スマホ横（iPhone 13）の港の「今日の漁」が［表示］を足すと 1.3 画面になったので、ボタン行を折り返さず小さく1行に収めた（1.1画面）。注記の1文は足していない（スマホではこの注記は元々隠れる）。
+- 結果：lint クリーン、`npm test` 367件、`npm run build:page` 成功、e2e 172/172（［表示］2回押しの確かめを足した）、mobile 156/156。

@@ -1,0 +1,67 @@
+{
+  "stamp": "2026-12-05-baseline",
+  "git": "9552550",
+  "sim": {
+    "meanMs": 0.2,
+    "p99Ms": 1.1,
+    "maxMs": 4.589
+  },
+  "econ": {
+    "handline_skiff_Lv1": {
+      "days": 4,
+      "sales": {
+        "avg": 33963,
+        "max": 47027
+      },
+      "cost": {
+        "avg": 2814,
+        "max": 3577
+      },
+      "net": {
+        "avg": 31150,
+        "max": 45023
+      }
+    },
+    "otoshikomi_cruiser_Lv10": {
+      "days": 4,
+      "sales": {
+        "avg": 25829,
+        "max": 78491
+      },
+      "cost": {
+        "avg": 3576,
+        "max": 6823
+      },
+      "net": {
+        "avg": 22253,
+        "max": 75564
+      }
+    }
+  },
+  "search": {
+    "days": [
+      61,
+      70
+    ],
+    "note": "firstGoodMin = playgoals の C（近海以外の地点の「中くらいの反応まで」の分の中央値、seed の中央値）、searchSharePct = playgoals の D（探していた分）÷ 操業時間",
+    "perSeed": [
+      {
+        "seed": 77,
+        "firstGoodMin": 4.2,
+        "searchSharePct": 21.4
+      },
+      {
+        "seed": 101,
+        "firstGoodMin": 5.8,
+        "searchSharePct": 23.4
+      },
+      {
+        "seed": 2026,
+        "firstGoodMin": 5.7,
+        "searchSharePct": 27.9
+      }
+    ],
+    "firstGoodMin": 5.7,
+    "searchSharePct": 24.2
+  }
+}

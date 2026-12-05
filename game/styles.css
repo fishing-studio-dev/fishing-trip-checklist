@@ -781,7 +781,8 @@ table.market td.down { color: #7fd3ff; }
   .port-tab { padding: 4px 9px; font-size: 13px; min-height: 36px; flex: none; }
   .port-page[data-page=today] .brief-grid { grid-template-columns: minmax(120px, 160px) 1fr; gap: 8px; }
   .port-page[data-page=today] .brief-chart canvas { max-width: min(160px, 100%); }
-  .port-page[data-page=today] .brief-chart .actions .btn { font-size: 11px; padding: 2px 6px; min-height: 30px; }
+  .port-page[data-page=today] .brief-chart .actions { flex-wrap: nowrap; gap: 4px; } /* 段7: 「自分の印の一覧」と［表示］は同じ1行に */
+  .port-page[data-page=today] .brief-chart .actions .btn { font-size: 10px; padding: 2px 4px; min-height: 30px; white-space: nowrap; min-width: 0; }
   .port-page[data-page=today] .cand { padding: 5px 8px; }
   .port-page[data-page=today] .cand-head { font-size: 13px; margin: 0; }
   .port-page[data-page=today] .cand .letter { width: 18px; height: 18px; margin-right: 5px; font-size: 12px; }

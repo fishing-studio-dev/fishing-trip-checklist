@@ -61,6 +61,12 @@ function loadFullMapPref() {
     return false;
   }
 }
+/** 港の海図を描く（表示の切り替えでは、ページ全体を描き直さずこれだけ呼ぶ）。 */
+function paintBriefChart() {
+  const c = $('portChart');
+  if (c) drawBriefingChart(c, staticMap, { candidates: app.candidates, reports: chartReports(app.profile.knowledge.reports, app.profile.day + 1), boatModel: app.profile.boat.model, bathy: bathyCanvas(ownCells(), null, { all: true }), marks: app.profile.marks, selected: app.markSel, fullMap: app.fullMap, view: app.briefView });
+}
+
 function toggleFullMap() {
   app.fullMap = !app.fullMap;
   try {
@@ -112,6 +118,7 @@ const app = {
   view: 'helm',
   sounderOpen: true,
   chartBig: false,
+  briefView: 'home', // 港の海図の表示: 'home' 港前 / 'bay' 湾内 / 'coast' 岸沿い（保存しない）
   fullMap: loadFullMapPref(), // 試遊用: draw the true depth of the whole sea on the chart (display only)
   tanaPick: false, // 棚の「反応」: the next tap on the sounder picks the layer
   smallSpanIdx: 2, // zoom of the small chart: SMALL_SPANS[i]
@@ -218,8 +225,7 @@ function show(screen) {
   el.scrollTop = keepScroll;
   shownScreen = screen;
   if (screen === 'port') {
-    const c = $('portChart');
-    if (c) drawBriefingChart(c, staticMap, { candidates: app.candidates, reports: chartReports(app.profile.knowledge.reports, app.profile.day + 1), boatModel: app.profile.boat.model, bathy: bathyCanvas(ownCells(), null, { all: true }), marks: app.profile.marks, selected: app.markSel, fullMap: app.fullMap });
+    paintBriefChart();
   }
   if (screen === 'receipt') paintReviewChart();
   if (screen === 'equip') drawSounderDemos(el);
@@ -1746,6 +1752,13 @@ document.addEventListener('click', (e) => {
       }
       if (app.screen === 'port') show('port');
       break;
+    case 'briefView': {
+      // 港の海図の表示を 港前 → 湾内 → 岸沿い と切り替える（ページ全体は描き直さない）
+      app.briefView = app.briefView === 'home' ? 'bay' : app.briefView === 'bay' ? 'coast' : 'home';
+      b.textContent = S.briefViewLabel(app.briefView);
+      paintBriefChart();
+      break;
+    }
     case 'fullMap':
       toggleFullMap();
       if (app.screen === 'port' || app.screen === 'title') show(app.screen);

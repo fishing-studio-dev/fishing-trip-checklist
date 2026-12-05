@@ -234,3 +234,7 @@ oyogase    day 12 op false  sim c3e0a972  sonar 162889162  side 679223915  hold 
 ## 追記（2026-12-03、PLAN_R10 段6）
 
 沖の魚を大きくした（`OFFSHORE.sizeShift` 0.95）ので、`simgolden` の値が変わった。新しい基準：`handline sim cc7c2c15 sonar 300446369 side 245487421`・`negyo sim 33c38184 sonar 776639685 side 186515913`・`otoshikomi sim 9bfa65a6 sonar 290044941 side 850276326`・`oyogase sim df3ab098 sonar 912993486 side 712412701`。
+
+## 追記（2026-12-05、PLAN_R13 段7）
+
+小型和船の区域に漁場を7つ足したので（群れが増えた）、`simgolden` の `sim` が4本とも変わった（`sonar`・`side` は前と同じ）。新しい基準：`handline sim a57e7e08 sonar 300446369 side 245487421`・`negyo sim 1252ee62 sonar 776639685 side 186515913`・`otoshikomi sim 660e2326 sonar 290044941 side 850276326`・`oyogase sim 3b8bb95b sonar 912993486 side 712412701`。

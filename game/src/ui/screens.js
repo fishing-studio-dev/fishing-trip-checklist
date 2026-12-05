@@ -81,6 +81,11 @@ export function fullscreenButton() {
   return `<button type="button" class="btn" data-act="fullscreen">${on ? '全画面を終える' : '全画面'}</button>`;
 }
 
+/** 港の海図の［表示］ボタンの文字（航行区域のある船だけ）。 */
+export function briefViewLabel(view) {
+  return `表示：${view === 'bay' ? '湾内' : view === 'coast' ? '岸沿い' : '港前'}`;
+}
+
 export function titleScreen({ storageNote, fullMap = false }) {
   return `<div class="sheet">
   <h1>漁師ゲーム <span class="tag">試作</span></h1>
@@ -443,6 +448,7 @@ export function portScreen(app) {
   const p = app.profile;
   const today = p.day + 1;
   const cands = app.candidates || [];
+  const limitedBoat = !!(BOATS[p.boat.model] && BOATS[p.boat.model].range && BOATS[p.boat.model].range.maxY != null);
   const tab = PORT_PAGES.some(([id]) => id === app.portTab) ? app.portTab : 'today';
   const page = (id, body) => `<section class="port-page" data-page="${id}" ${id === tab ? '' : 'hidden'}>${body}</section>`;
   const tabs = PORT_PAGES.map(([id, label]) => `<button type="button" class="port-tab${id === tab ? ' on' : ''}" role="tab" aria-selected="${id === tab}" data-act="portTab" data-v="${id}">${label}</button>`).join('');
@@ -457,7 +463,7 @@ export function portScreen(app) {
     <div class="brief-grid">
       <div class="brief-chart"><canvas id="portChart" width="380" height="380"></canvas>
         <p class="note">● 水揚げ ◎ 魚探の反応 △ 目撃 × 反応なし（仲間が観測した地点・時刻。今の魚の位置ではありません）　A〜D 候補${(p.marks || []).length ? '　黄色は自分の印（▲現在地 ■魚探 ◆左右 ✚ソナー）' : ''}</p>
-        <div class="actions"><button type="button" class="btn small" data-act="marks">自分の印の一覧（${(p.marks || []).length}）</button></div></div>
+        <div class="actions"><button type="button" class="btn small" data-act="marks">自分の印の一覧（${(p.marks || []).length}）</button>${limitedBoat ? `<button type="button" class="btn small" data-act="briefView">${briefViewLabel(app.briefView)}</button>` : ''}</div></div>
       <div class="cands">${cands.map((c, i) => candidateCard(c, today, p, !!(app.forecast && app.forecast.weather && app.forecast.weather.storm), i === 0 && !app.isPhone)).join('')}</div>
     </div>
     ${app.forecast && app.forecast.weather && app.forecast.weather.storm ? `<div class="card storm"><h2>時化のため出漁中止</h2><p>風が強く海が荒れています（${app.forecast.windSpeed.toFixed(0)}m/s前後）。仲間も今日は出ません。港で休んで明日に備えます。</p>

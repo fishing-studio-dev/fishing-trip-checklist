@@ -1462,7 +1462,7 @@ export function drawReviewChart(canvas, staticMap, review, opSpots = []) {
   });
 }
 
-export function drawBriefingChart(canvas, staticMap, { candidates = [], reports = [], boatModel = null, bathy = null, marks = [], selected = null, fullMap = false }) {
+export function drawBriefingChart(canvas, staticMap, { candidates = [], reports = [], boatModel = null, bathy = null, marks = [], selected = null, fullMap = false, view = 'home' }) {
   if (!isShown(canvas)) return; // not on screen (display:none): its size would read as 0
   const dpr = canvasDpr();
   const cssW = canvas.clientWidth || canvas.width;
@@ -1475,9 +1475,14 @@ export function drawBriefingChart(canvas, staticMap, { candidates = [], reports 
   const H = cssH;
   // the part of the sea the boat can reach, and every candidate and own mark, fitted and centred
   const range = boatModel && BOATS[boatModel] && BOATS[boatModel].range;
-  let box = range && range.maxY != null ? { x0: -300, x1: 3300, y0: 0, y1: range.maxY + 1700 } : { x0: AREA.X0, x1: AREA.X0 + AREA.W, y0: 0, y1: AREA.H };
+  // 段7: a boat with a limit sees the harbour front ('home'), the bay ('bay') or the whole coast ('coast')
+  const VIEW_X = { home: [-300, 3300], bay: [-4000, 7600], coast: [-8800, 10900] };
+  const [vx0, vx1] = VIEW_X[view] || VIEW_X.home;
+  const limited = !!(range && range.maxY != null);
+  let box = limited ? { x0: vx0, x1: vx1, y0: 0, y1: range.maxY + 1700 } : { x0: AREA.X0, x1: AREA.X0 + AREA.W, y0: 0, y1: AREA.H };
   for (const p of [...candidates.map((c) => c.point || c.spot).filter(Boolean), ...marks]) {
     if (p.x == null) continue;
+    if (limited && candidates.some((c) => (c.point || c.spot) === p) && p.y > range.maxY) continue; // out of this boat's reach: it does not stretch the chart
     box = { x0: Math.min(box.x0, p.x - 300), x1: Math.max(box.x1, p.x + 300), y0: Math.min(box.y0, p.y - 300), y1: Math.max(box.y1, p.y + 300) };
   }
   const bw = box.x1 - box.x0;
@@ -1538,7 +1543,9 @@ export function drawBriefingChart(canvas, staticMap, { candidates = [], reports 
   placed.push([hx - 8, hy - 12, hx + 8, hy + 4]);
   let shown = 0;
   const maxLabels = small ? 7 : 16;
-  for (const l of CHART_LABELS) {
+  const FIRST = ['黒瀬', '西の漁礁', '二子瀬', '東の砂場', '東の深み', '烏帽子瀬', '松原沖', '南西の浅瀬'];
+  const labels = [...FIRST.map((n) => CHART_LABELS.find((l) => l.name === n)).filter(Boolean), ...CHART_LABELS.filter((l) => !FIRST.includes(l.name))];
+  for (const l of labels) {
     if (shown >= maxLabels) break;
     const [px, py] = toPx(l.x, l.y);
     const tw = ctx.measureText(l.name).width;

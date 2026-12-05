@@ -36,6 +36,13 @@ export const HABITATS = [
   { id: 'seto_aji', hold: 'setoSone', area: '瀬戸の曽根', x: -5600, y: 12400, drift: [-5540, 12480], weight: 1.1, big: 0.45, rich: 1.8, far: true, seasons: { spring: 0.8, summer: 1, autumn: 1, winter: 0.5 } },
   { id: 'iki_aji', hold: 'ikiNishi', area: '大島西の曽根', x: 5600, y: 18800, drift: [5660, 18880], weight: 1.2, big: 0.4, rich: 1.7, far: true, seasons: { spring: 0.7, summer: 1, autumn: 1, winter: 0.6 } },
   { id: 'dai1_aji', hold: 'dai1', area: '一の堆', x: -3000, y: 23500, drift: [-2940, 23580], weight: 1.0, big: 0.5, rich: 1.8, far: true, seasons: { spring: 0.5, summer: 0.7, autumn: 1, winter: 0.5 } },
+  // 段7: the small boat's coast (appended; no `far`, so the first seven days' script never sends anyone there)
+  { id: 'nishigyo_aji', area: '西の漁礁', x: -1500, y: 1750, drift: [-1440, 1810], weight: 0.8, big: 0.2 },
+  { id: 'kurose_aji', hold: 'kurose', area: '黒瀬', x: -3250, y: 2450, drift: [-3200, 2510], weight: 0.8, big: 0.3 },
+  { id: 'futago_aji', hold: 'futago', area: '二子瀬', x: 4650, y: 2350, drift: [4710, 2410], weight: 0.9, big: 0.3 },
+  { id: 'higashisuna_aji', area: '東の砂場', x: 4700, y: 800, drift: [4780, 860], weight: 0.5, big: 0.05 },
+  { id: 'eboshi_aji', hold: 'eboshi', area: '烏帽子瀬', x: 6850, y: 2150, drift: [6900, 2210], weight: 0.8, big: 0.3 },
+  { id: 'matsubara_aji', area: '松原沖', x: 9700, y: 2400, drift: [9760, 2460], weight: 0.7, big: 0.2 },
 ];
 
 /**
@@ -133,6 +140,10 @@ export const MADAI_GROUNDS = [
   // 第5期
   { id: 'iki_flat', area: '東の大島', x: 7000, y: 20500, spread: 900, weight: 1.0, big: 0.3, far: true, seasons: { spring: 1, summer: 0.7, autumn: 1, winter: 0.7 } },
   { id: 'nada_madai', hold: 'nadaSone', area: '灘の曽根', x: 4200, y: 6600, spread: 700, weight: 0.9, far: true, seasons: { spring: 1, summer: 0.8, autumn: 1, winter: 0.7 } },
+  // 段7: the small boat's coast (appended; `far` keeps them out of 松じい's destinations)
+  { id: 'nishigyo_madai', area: '西の漁礁', x: -1500, y: 1750, spread: 350, weight: 0.7, far: true },
+  { id: 'higashisuna_madai', area: '東の砂場', x: 4500, y: 1150, spread: 300, weight: 0.8, far: true },
+  { id: 'matsubara_madai', area: '松原沖', x: 9600, y: 2500, spread: 450, weight: 0.85, far: true },
 ];
 
 // 根魚（本作設定）: how many live on each kind of small structure (a range; the
@@ -161,6 +172,10 @@ export const ROCK_GROUNDS = [
   { id: 'gotoS_rock', area: '西の大島', x: -6200, y: 7200, sigmaH: 500, stock: { kasago: [12, 24], akahata: [6, 14], kijihata: [4, 10], oomonhata: [3, 8], kue: [1, 3] }, seasons: { spring: 0.9, summer: 1, autumn: 1, winter: 0.7 } },
   { id: 'iki_rock', area: '東の大島', x: 7600, y: 14800, sigmaH: 700, stock: { kasago: [14, 26], kijihata: [5, 12], akahata: [6, 14], oomonhata: [4, 9], ara: [1, 3] }, seasons: { spring: 0.8, summer: 1, autumn: 1, winter: 0.8 } },
   { id: 'gotoN_rock', area: '北の小島', x: -5200, y: 22200, sigmaH: 400, stock: { oomonhata: [3, 8], ara: [2, 5], kue: [1, 3] }, seasons: { spring: 0.8, summer: 0.9, autumn: 1, winter: 1 } },
+  // 段7: the small boat's coast (appended)
+  { id: 'kurose_rock', area: '黒瀬', x: -3250, y: 2450, sigmaH: 90, stock: { kasago: [8, 16], akahata: [5, 12], kijihata: [3, 8], oomonhata: [2, 6] } },
+  { id: 'futago_rock', area: '二子瀬', x: 4650, y: 2350, sigmaH: 100, stock: { kasago: [6, 14], kijihata: [3, 8], oomonhata: [3, 8], ara: [0, 2], kue: [0, 1] } },
+  { id: 'eboshi_rock', area: '烏帽子瀬', x: 6850, y: 2150, sigmaH: 70, stock: { kasago: [8, 18], akahata: [4, 10], kijihata: [4, 9], oomonhata: [3, 7], kue: [0, 2] } },
 ];
 const REEF_BIG = { kasago: 0.2, kijihata: 0.2, ara: 0.3, akahata: 0.2, oomonhata: 0.25, kue: 0.2 };
 const keyOf = (str) => parseInt(hashString(str), 16); // a stable integer per place and species
@@ -232,6 +247,10 @@ export const BLUE_GROUNDS = [
   { id: 'nishiTai_b', hold: 'nishiTai', x: -9000, y: 34000, spread: 300, rich: 2.0, seasons: { spring: 0.8, summer: 0.5, autumn: 1, winter: 1 } },
   { id: 'dai2_b', hold: 'dai2', x: 6200, y: 31800, spread: 300, rich: 1.8, seasons: { spring: 0.9, summer: 0.6, autumn: 1, winter: 1 } },
   { id: 'kitaSone_b', hold: 'kitaSone', x: 12200, y: 29000, spread: 300, rich: 2.0, seasons: { spring: 0.7, summer: 0.5, autumn: 0.9, winter: 1 } },
+  // 段7: the small boat's coast (appended)
+  { id: 'kurose_b', hold: 'kurose', x: -3250, y: 2450, spread: 160, seasons: { spring: 0.8, summer: 0.5, autumn: 1, winter: 1 } },
+  { id: 'futago_b', hold: 'futago', x: 4650, y: 2350, spread: 160 },
+  { id: 'eboshi_b', hold: 'eboshi', x: 6850, y: 2150, spread: 150, seasons: { spring: 0.8, summer: 0.6, autumn: 1, winter: 1 } },
 ];
 export const BAIT_ZONES = [
   { id: 'oki', x: 1350, y: 1700, spread: 300 },
@@ -244,7 +263,7 @@ export const BAIT_ZONES = [
 // ベイトの溜まる瀬（本作設定）: in the bait season, イワシ gather over the
 // up-current face of the reefs to feed on what the stream brings up the slope,
 // and the reef's 青物 stay under them (blueSchools).
-export const REEF_BAIT = ['kita', 'okise', 'nishi', 'n1', 'n2', 'n3', 'oose', 'sone', 'shimase', 'nana2', 'nana4', 'ooshimaS', 'hokutan', 'setoSone', 'dai1', 'dai2', 'nishiTai', 'ikiNishi', 'kitaSone'];
+export const REEF_BAIT = ['kita', 'okise', 'nishi', 'n1', 'n2', 'n3', 'oose', 'sone', 'shimase', 'nana2', 'nana4', 'ooshimaS', 'hokutan', 'setoSone', 'dai1', 'dai2', 'nishiTai', 'ikiNishi', 'kitaSone', 'kurose', 'futago', 'eboshi'];
 
 function reefBait(seed, d, holdId, k) {
   const h = HOLDS[holdId];
@@ -425,6 +444,9 @@ export const SQUID_GROUNDS = [
   // 第5期
   { id: 'nada_tani', x: 1200, y: 20600, spread: 1800, seasons: { spring: 0.7, summer: 1, autumn: 0.8, winter: 1 } },
   { id: 'iki_oki', x: 10300, y: 23000, spread: 2000, seasons: { spring: 0.6, summer: 1, autumn: 0.9, winter: 0.6 } },
+  // 段7: the small boat's coast (appended; y 2700 and spread 250 keep them inside the line)
+  { id: 'higashi_fukami', x: 5600, y: 2700, spread: 250 },
+  { id: 'matsubara_oki', x: 10400, y: 2700, spread: 250 },
 ];
 
 /** Squid on day d (a pure function of seed and day). */
@@ -490,6 +512,11 @@ export const ISAKI_GROUNDS = [
   // 第5期
   { id: 'iki_top', hold: 'ikiNishi', area: '大島西の曽根', x: 5600, y: 18800, spread: 120, weight: 1.3, far: true, seasons: { spring: 0.9, summer: 1, autumn: 0.5, winter: 0.2 } },
   { id: 'seto_top', hold: 'setoSone', area: '瀬戸の曽根', x: -5600, y: 12400, spread: 100, weight: 1.2, far: true, seasons: { spring: 0.9, summer: 1, autumn: 0.5, winter: 0.2 } },
+  // 段7: the small boat's coast (appended)
+  { id: 'kurose_top', hold: 'kurose', area: '黒瀬', x: -3250, y: 2450, spread: 80, weight: 0.9, seasons: { spring: 0.8, summer: 1, autumn: 0.5, winter: 0.2 } },
+  { id: 'futago_top', hold: 'futago', area: '二子瀬', x: 4650, y: 2350, spread: 90, weight: 1.0, seasons: { spring: 0.8, summer: 1, autumn: 0.5, winter: 0.2 } },
+  { id: 'eboshi_top', hold: 'eboshi', area: '烏帽子瀬', x: 6850, y: 2150, spread: 70, weight: 0.9, seasons: { spring: 0.8, summer: 1, autumn: 0.5, winter: 0.2 } },
+  { id: 'nishigyo_isaki', area: '西の漁礁', x: -1500, y: 1750, spread: 250, weight: 0.8, seasons: { spring: 0.8, summer: 1, autumn: 0.5, winter: 0.2 } },
 ];
 // マサバ: big schools crossing the open flats in mid water.
 export const MASABA_ZONES = [
@@ -523,6 +550,10 @@ export const AMADAI_GROUNDS = [
   { id: 'hokuto_mud', species: 'akaamadai', area: '北東の深場', x: 9000, y: 24000, spread: 1500, n: [120, 240], seasons: { spring: 0.8, summer: 0.6, autumn: 1, winter: 1 } },
   // 第5期
   { id: 'tani_mud_n', species: 'akaamadai', area: '灘の谷', x: 4600, y: 23300, spread: 900, n: [100, 200], seasons: { spring: 0.8, summer: 0.6, autumn: 1, winter: 1 } },
+  // 段7: the small boat's coast (appended)
+  { id: 'higashi_suna', species: 'shiroamadai', area: '東の砂場', x: 4600, y: 1000, spread: 300, n: [10, 26] },
+  { id: 'higashi_fukami', species: 'akaamadai', area: '東の深み', x: 5600, y: 2780, spread: 320, n: [60, 120] },
+  { id: 'matsubara_suna', species: 'shiroamadai', area: '松原沖', x: 9300, y: 2000, spread: 350, n: [10, 24] },
 ];
 
 /** A multi-day stay: which episode covers day d, and is the fish there? */

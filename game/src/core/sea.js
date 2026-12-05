@@ -25,6 +25,11 @@ export const FEATURES = {
   nanseiAsase: { name: '南西の浅瀬', x: -7500, y: 3000 },
   higashiGyosho: { name: '東の漁礁群', x: 9000, y: 5000 },
   chuoGyosho: { name: '中央の漁礁群', x: 0, y: 11000 },
+  // 段7: the small boat's coast (name and place only)
+  nishiGyosho: { name: '西の漁礁', x: -1500, y: 1750 },
+  higashiSuna: { name: '東の砂場', x: 4600, y: 950 },
+  higashiFukami: { name: '東の深み', x: 5600, y: 2800 },
+  matsubara: { name: '松原沖', x: 9700, y: 2350 },
 };
 
 // 七つ曽根's seven peaks along the ridge axis: [u (m along the axis), v (m across), radius, height]
@@ -135,6 +140,24 @@ export const STRUCTURES = [
   { id: 's5-seto3', kind: 'ne', x: -6800, y: 13400, r: 50, h: 16 },
   { id: 's5-kseto1', kind: 'ne', x: -6300, y: 18700, r: 50, h: 6 },
   { id: 's5-kseto2', kind: 'ne', x: -7100, y: 19400, r: 50, h: 24 },
+  // 段7: the small boat's coast (appended)
+  { id: 'wg1', kind: 'gyosho', x: -1650, y: 1580, r: 17, h: 5 },
+  { id: 'wg2', kind: 'gyosho', x: -1480, y: 1640, r: 16, h: 5 },
+  { id: 'wg3', kind: 'gyosho', x: -1330, y: 1770, r: 18, h: 6 },
+  { id: 'wg4', kind: 'gyosho', x: -1570, y: 1830, r: 16, h: 5 },
+  { id: 'wg5', kind: 'gyosho', x: -1710, y: 1920, r: 17, h: 6 },
+  { id: 'wg6', kind: 'gyosho', x: -1390, y: 1960, r: 16, h: 5 },
+  { id: 'fn1', kind: 'ne', x: 4520, y: 2290, r: 55, h: 13 },
+  { id: 'fn2', kind: 'ne', x: 4790, y: 2420, r: 50, h: 11 },
+  { id: 'mb1', kind: 'koboreze', x: 9150, y: 2200, r: 30, h: 8 },
+  { id: 'mb2', kind: 'koboreze', x: 9420, y: 2480, r: 36, h: 9 },
+  { id: 'mb3', kind: 'koboreze', x: 9700, y: 2250, r: 28, h: 7 },
+  { id: 'mb4', kind: 'koboreze', x: 9950, y: 2550, r: 40, h: 10 },
+  { id: 'mb5', kind: 'koboreze', x: 10250, y: 2300, r: 32, h: 8 },
+  { id: 'cx1', kind: 'koboreze', x: -2400, y: 1250, r: 26, h: 7 },
+  { id: 'cx2', kind: 'ne', x: -800, y: 2600, r: 42, h: 18 },
+  { id: 'cx3', kind: 'koboreze', x: 3750, y: 1500, r: 28, h: 8 },
+  { id: 'cx4', kind: 'ne', x: 5900, y: 1700, r: 45, h: 20 },
 ];
 export const STRUCTURE_LABEL = { koboreze: 'こぼれ瀬', ne: '大きな根', gyosho: '漁礁' };
 
@@ -337,6 +360,10 @@ export const BANKS = [
   { id: 'setoSone', name: '瀬戸の曽根', x: -5600, y: 12400, rx: 600, ry: 380, axisDeg: -30, h: 34 },
   { id: 'ikiNishi', name: '大島西の曽根', x: 5600, y: 18800, rx: 800, ry: 500, axisDeg: 20, h: 22 },
   { id: 'kitaSone', name: '北東の曽根', x: 12200, y: 29000, rx: 900, ry: 600, axisDeg: -40, h: 70 },
+  // 段7: the reefs of the small boat's coast (appended)
+  { id: 'kurose', name: '黒瀬', x: -3250, y: 2450, rx: 380, ry: 200, axisDeg: -35, h: 22 },
+  { id: 'futago', name: '二子瀬', x: 4650, y: 2350, rx: 420, ry: 260, axisDeg: -26, h: 28 },
+  { id: 'eboshi', name: '烏帽子瀬', x: 6850, y: 2150, rx: 220, ry: 180, axisDeg: 30, h: 24 },
 ];
 function bankRelief(x, y, b) {
   const dx = x - b.x;
@@ -485,6 +512,10 @@ export function areaNameAt(x, y) {
   if (Math.hypot(x - SETO.oseto.x, y - SETO.oseto.y) < SETO.oseto.r) return '大瀬戸';
   if (Math.hypot(x - SETO.kitaseto.x, y - SETO.kitaseto.y) < SETO.kitaseto.r) return '北瀬戸';
   for (const b of BANKS) if (Math.hypot(x - b.x, y - b.y) < 1.6 * b.rx) return b.name;
+  if (Math.hypot(x - FEATURES.nishiGyosho.x, y - FEATURES.nishiGyosho.y) < 450) return '西の漁礁';
+  if (Math.hypot(x - FEATURES.higashiSuna.x, y - FEATURES.higashiSuna.y) < 520) return '東の砂場';
+  if (Math.hypot(x - FEATURES.higashiFukami.x, y - FEATURES.higashiFukami.y) < 450) return '東の深み';
+  if (Math.hypot(x - FEATURES.matsubara.x, y - FEATURES.matsubara.y) < 1100) return '松原沖';
   if (islandDistOf(x, y, island('ooshima')) < 2000) return '沖の大島';
   if (Math.hypot(x - FEATURES.nanseiAsase.x, y - FEATURES.nanseiAsase.y) < 2200) return '南西の浅瀬';
   if (islandDistOf(x, y, island('gotoS')) < 2500) return '西の大島';
@@ -535,6 +566,10 @@ export const CHART_LABELS = [
   { name: '南西の浅瀬', x: -7500, y: 3000 },
   { name: '東の漁礁群', x: 9000, y: 5000 },
   { name: '中央の漁礁群', x: 0, y: 11000 },
+  { name: '西の漁礁', x: -1500, y: 1750 },
+  { name: '東の砂場', x: 4600, y: 950 },
+  { name: '東の深み', x: 5600, y: 2800 },
+  { name: '松原沖', x: 9700, y: 2350 },
   // 第5期
   { name: '大瀬戸', x: -7900, y: 12600 },
   { name: '北瀬戸', x: -6700, y: 19000 },

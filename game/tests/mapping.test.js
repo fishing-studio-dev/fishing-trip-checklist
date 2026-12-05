@@ -34,7 +34,9 @@ function passBy(p, side) {
 
 test('small structures are in the real seabed but not on the printed chart', () => {
   for (const st of STRUCTURES) {
-    assert.ok(baseDepthAt(st.x, st.y) - depthAt(st.x, st.y) > st.h * 0.6, st.id);
+    // (a 漁礁's blocks have gaps: the middle may fall in one, so a block 5 m to the side counts too)
+    const spots = st.kind === 'gyosho' ? [0, 5].map((dx) => [st.x + dx, st.y]) : [[st.x, st.y]];
+    assert.ok(spots.some(([x, y]) => baseDepthAt(x, y) - depthAt(x, y) > st.h * 0.6), st.id);
     assert.equal(structureAt(st.x, st.y), st);
     assert.equal(depthAt(st.x + st.r * 3, st.y), baseDepthAt(st.x + st.r * 3, st.y));
   }
