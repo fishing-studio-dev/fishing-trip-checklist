@@ -314,6 +314,184 @@
 - 既存テストは `tests/round4.test.js` の1件だけ直した（ベイトの群れを10倍に濃く・食い気1。VALIDATION）。
 - **`econone` の落とし込みが目安（前の0.6〜1.3倍）を外れた（1.51倍）ので、計画のとおり数字は変えずに止まった。未決事項に書いた。**
 
+## 段7：小型和船の区域（岸沿い）に漁場を足す — Sonnet 5.5・high
+
+**ユーザーの言葉**：「小型和船で行けるエリアが狭すぎる。距離的に現実的な線引きなら、この中にもう少しポイントを増やした方がいい。中型を買うまでが長いので、そこまでに遊び尽くすと離れてしまう」。
+
+**調べたこと（2026-12-05）**
+- 線（港から北へ3km）は、全長7.5mの小型和船として妥当。**線は変えない。** 東西には線がなく、岸沿いに東西24km走れる。
+- しかし魚の付く場所は港前の3km四方（x 0〜3000）と、西へ9kmの南西の浅瀬だけ。x −3000〜0、x 3600〜13500 の岸沿いは何もない斜面。港の海図も x −300〜3300 しか映さない。
+- 港から4kmより遠い群れは、距離に応じて大きくなる（`applyZoneLuck`。9kmで並の日 約4.5倍）。岸沿いの遠い場所も同じ扱いになる（「遠いぶん濃い」。変えない）。
+- `season.js` の表は、**末尾に足すだけなら今ある群れの場所と数は変わらない**（`SAWARA_ZONES` だけは例外で、足すと変わる）。`MADAI_GROUNDS` は `far: true` を付けて足せば松じいの話も変わらない。`BANKS`（`sea.js`）に足した瀬は、水深・岩・`HOLDS`・海図の名前・`areaNameAt` が自動で付く。
+
+**足す場所（7つ。名前は架空）**
+
+| 場所 | 中心 (x, y) | 今の水深 → 足したあと | 港から | どんな所 |
+|---|---|---|---|---|
+| 西の漁礁 | (−1500, 1750) | 42m（漁礁の上 35〜40m） | 3.4km | 砂地に漁礁6つ。アジ・イサキ・マダイ・根魚 |
+| 黒瀬 | (−3250, 2450) | 41m → 頂上 約18m | 5.3km | 西の岬の沖の瀬。根魚・イサキ・青物 |
+| 二子瀬 | (4650, 2350) | 62m → 台 約34m、頭2つ 約21m・24m | 3.9km | 深みに立つ瀬。アジ・青物・アラ |
+| 東の砂場 | (4600, 950) | 34m（そのまま） | 3.2km | 砂地。シロアマダイ・マダイ（延縄） |
+| 東の深み | (5600, 2800) | 69m（そのまま） | 4.9km | 泥底。アカアマダイ（延縄）・夜のイカ |
+| 烏帽子瀬 | (6850, 2150) | 44m → 頂上 約20m | 5.7km | 東の岬の沖の尖った瀬。根魚・イサキ・青物 |
+| 松原沖 | (9700, 2350) | 43m（こぼれ瀬の上 33〜37m） | 8.5km | 東の岬の先。こぼれ瀬5つ。遠いぶん濃い |
+
+ほかに、名前のない根を4つ（魚探で見つける用）。
+
+### 変えること
+
+**1. `src/core/sea.js`**
+
+a. `BANKS` の**末尾**に3つ足す：
+```js
+  // 段7: the reefs of the small boat's coast (appended)
+  { id: 'kurose', name: '黒瀬', x: -3250, y: 2450, rx: 380, ry: 200, axisDeg: -35, h: 22 },
+  { id: 'futago', name: '二子瀬', x: 4650, y: 2350, rx: 420, ry: 260, axisDeg: -26, h: 28 },
+  { id: 'eboshi', name: '烏帽子瀬', x: 6850, y: 2150, rx: 220, ry: 180, axisDeg: 30, h: 24 },
+```
+
+b. `STRUCTURES` の**末尾**に17個足す：
+```js
+  // 段7: the small boat's coast (appended)
+  { id: 'wg1', kind: 'gyosho', x: -1650, y: 1580, r: 17, h: 5 },
+  { id: 'wg2', kind: 'gyosho', x: -1480, y: 1640, r: 16, h: 5 },
+  { id: 'wg3', kind: 'gyosho', x: -1330, y: 1770, r: 18, h: 6 },
+  { id: 'wg4', kind: 'gyosho', x: -1570, y: 1830, r: 16, h: 5 },
+  { id: 'wg5', kind: 'gyosho', x: -1710, y: 1920, r: 17, h: 6 },
+  { id: 'wg6', kind: 'gyosho', x: -1390, y: 1960, r: 16, h: 5 },
+  { id: 'fn1', kind: 'ne', x: 4520, y: 2290, r: 55, h: 13 },
+  { id: 'fn2', kind: 'ne', x: 4790, y: 2420, r: 50, h: 11 },
+  { id: 'mb1', kind: 'koboreze', x: 9150, y: 2200, r: 30, h: 8 },
+  { id: 'mb2', kind: 'koboreze', x: 9420, y: 2480, r: 36, h: 9 },
+  { id: 'mb3', kind: 'koboreze', x: 9700, y: 2250, r: 28, h: 7 },
+  { id: 'mb4', kind: 'koboreze', x: 9950, y: 2550, r: 40, h: 10 },
+  { id: 'mb5', kind: 'koboreze', x: 10250, y: 2300, r: 32, h: 8 },
+  { id: 'cx1', kind: 'koboreze', x: -2400, y: 1250, r: 26, h: 7 },
+  { id: 'cx2', kind: 'ne', x: -800, y: 2600, r: 42, h: 18 },
+  { id: 'cx3', kind: 'koboreze', x: 3750, y: 1500, r: 28, h: 8 },
+  { id: 'cx4', kind: 'ne', x: 5900, y: 1700, r: 45, h: 20 },
+```
+
+c. `FEATURES` に名前と場所だけの4つを足す（`nanseiAsase` と同じ形）：
+```js
+  nishiGyosho: { name: '西の漁礁', x: -1500, y: 1750 },
+  higashiSuna: { name: '東の砂場', x: 4600, y: 950 },
+  higashiFukami: { name: '東の深み', x: 5600, y: 2800 },
+  matsubara: { name: '松原沖', x: 9700, y: 2350 },
+```
+
+d. `areaNameAt`：`for (const b of BANKS) …` の行の**すぐ後**に4行足す（瀬の名前を優先）：
+```js
+  if (Math.hypot(x - FEATURES.nishiGyosho.x, y - FEATURES.nishiGyosho.y) < 450) return '西の漁礁';
+  if (Math.hypot(x - FEATURES.higashiSuna.x, y - FEATURES.higashiSuna.y) < 520) return '東の砂場';
+  if (Math.hypot(x - FEATURES.higashiFukami.x, y - FEATURES.higashiFukami.y) < 450) return '東の深み';
+  if (Math.hypot(x - FEATURES.matsubara.x, y - FEATURES.matsubara.y) < 1100) return '松原沖';
+```
+
+e. `CHART_LABELS`：`{ name: '中央の漁礁群', … }` の行の後に、上の4つを `{ name, x, y }` で足す（3つの瀬は `BANKS` から自動で入る）。
+
+**2. `src/core/season.js`**（どの表も**末尾に足す**。途中に入れない。`SAWARA_ZONES` は触らない）
+
+```js
+// HABITATS（アジ。far なし＝序盤7日の台本の日には出ない）
+  { id: 'nishigyo_aji', area: '西の漁礁', x: -1500, y: 1750, drift: [-1440, 1810], weight: 0.8, big: 0.2 },
+  { id: 'kurose_aji', hold: 'kurose', area: '黒瀬', x: -3250, y: 2450, drift: [-3200, 2510], weight: 0.8, big: 0.3 },
+  { id: 'futago_aji', hold: 'futago', area: '二子瀬', x: 4650, y: 2350, drift: [4710, 2410], weight: 0.9, big: 0.3 },
+  { id: 'higashisuna_aji', area: '東の砂場', x: 4700, y: 800, drift: [4780, 860], weight: 0.5, big: 0.05 },
+  { id: 'eboshi_aji', hold: 'eboshi', area: '烏帽子瀬', x: 6850, y: 2150, drift: [6900, 2210], weight: 0.8, big: 0.3 },
+  { id: 'matsubara_aji', area: '松原沖', x: 9700, y: 2400, drift: [9760, 2460], weight: 0.7, big: 0.2 },
+
+// MADAI_GROUNDS（far: true ＝松じいの行き先の候補に入れない）
+  { id: 'nishigyo_madai', area: '西の漁礁', x: -1500, y: 1750, spread: 350, weight: 0.7, far: true },
+  { id: 'higashisuna_madai', area: '東の砂場', x: 4500, y: 1150, spread: 300, weight: 0.8, far: true },
+  { id: 'matsubara_madai', area: '松原沖', x: 9600, y: 2500, spread: 450, weight: 0.85, far: true },
+
+// ROCK_GROUNDS
+  { id: 'kurose_rock', area: '黒瀬', x: -3250, y: 2450, sigmaH: 90, stock: { kasago: [8, 16], akahata: [5, 12], kijihata: [3, 8], oomonhata: [2, 6] } },
+  { id: 'futago_rock', area: '二子瀬', x: 4650, y: 2350, sigmaH: 100, stock: { kasago: [6, 14], kijihata: [3, 8], oomonhata: [3, 8], ara: [0, 2], kue: [0, 1] } },
+  { id: 'eboshi_rock', area: '烏帽子瀬', x: 6850, y: 2150, sigmaH: 70, stock: { kasago: [8, 18], akahata: [4, 10], kijihata: [4, 9], oomonhata: [3, 7], kue: [0, 2] } },
+
+// REEF_BAIT の末尾に: 'kurose', 'futago', 'eboshi'
+
+// BLUE_GROUNDS
+  { id: 'kurose_b', hold: 'kurose', x: -3250, y: 2450, spread: 160, seasons: { spring: 0.8, summer: 0.5, autumn: 1, winter: 1 } },
+  { id: 'futago_b', hold: 'futago', x: 4650, y: 2350, spread: 160 },
+  { id: 'eboshi_b', hold: 'eboshi', x: 6850, y: 2150, spread: 150, seasons: { spring: 0.8, summer: 0.6, autumn: 1, winter: 1 } },
+
+// ISAKI_GROUNDS（seasons は4つとも { spring: 0.8, summer: 1, autumn: 0.5, winter: 0.2 }）
+  { id: 'kurose_top', hold: 'kurose', area: '黒瀬', x: -3250, y: 2450, spread: 80, weight: 0.9, seasons: … },
+  { id: 'futago_top', hold: 'futago', area: '二子瀬', x: 4650, y: 2350, spread: 90, weight: 1.0, seasons: … },
+  { id: 'eboshi_top', hold: 'eboshi', area: '烏帽子瀬', x: 6850, y: 2150, spread: 70, weight: 0.9, seasons: … },
+  { id: 'nishigyo_isaki', area: '西の漁礁', x: -1500, y: 1750, spread: 250, weight: 0.8, seasons: … },
+
+// AMADAI_GROUNDS
+  { id: 'higashi_suna', species: 'shiroamadai', area: '東の砂場', x: 4600, y: 1000, spread: 300, n: [10, 26] },
+  { id: 'higashi_fukami', species: 'akaamadai', area: '東の深み', x: 5600, y: 2780, spread: 320, n: [60, 120] },
+  { id: 'matsubara_suna', species: 'shiroamadai', area: '松原沖', x: 9300, y: 2000, spread: 350, n: [10, 24] },
+
+// SQUID_GROUNDS（線の内側に収まるよう y 2700・spread 250）
+  { id: 'higashi_fukami', x: 5600, y: 2700, spread: 250 },
+  { id: 'matsubara_oki', x: 10400, y: 2700, spread: 250 },
+```
+
+**3. `src/core/knowledge.js` の `GROUNDS`**（各リストの末尾に）
+- `handline`：'西の漁礁', '二子瀬', '黒瀬', '烏帽子瀬', '松原沖'
+- `longline`：'東の砂場', '東の深み', '西の漁礁', '松原沖'
+- `negyo`：'黒瀬', '二子瀬', '烏帽子瀬', '西の漁礁', '松原沖'
+- `oyogase`・`jigging`・`otoshikomi`：'二子瀬', '黒瀬', '烏帽子瀬'
+- `ika`：'東の深み', '松原沖'
+
+**4. 仲間の話**（`reports.js` は触らない）
+- 小田さん・中村さん・岩崎さん・吉村さんは「線の内側の群れ」から話す場所を選んでいるので、新しい場所の話が自動で混ざる。**それでよい（意図どおり）。** 源さん・浜田さん・黒木さん・松じいの話は変わらない。
+- 一本釣り・根魚の新しい場所は、仲間の話には出ない（自分で行って確かめる場所）。新しい仲間は足さない（次の計画で検討）。
+
+**5. 画面**
+
+a. `src/core/data.js`：小型和船の `range.label` を `'沿岸（沖は港から約3kmまで。岸沿いは東西どこへでも）'` に。
+
+b. 港の海図（`src/ui/chart.js` `drawBriefingChart`）：
+- 引数に `view`（`'home'`｜`'bay'`｜`'coast'`、既定 `'home'`）を足す。航行区域のある船（`range.maxY != null`）のときの最初の枠：
+  - `home`：今のまま `{ x0: -300, x1: 3300, y0: 0, y1: maxY + 1700 }`
+  - `bay`：`{ x0: -4000, x1: 7600, y0: 0, y1: maxY + 1700 }`
+  - `coast`：`{ x0: -8800, x1: 10900, y0: 0, y1: maxY + 1700 }`
+- 枠を候補と印で広げるとき、**その船で行けない候補（`range.maxY != null` で候補の点の y が `maxY` より大きい）は数えない**（初日に遠い候補のせいで海図が引きすぎるのを防ぐ）。印は今までどおり数える。
+- 名前を書く順：先に `['黒瀬', '西の漁礁', '二子瀬', '東の砂場', '東の深み', '烏帽子瀬', '松原沖', '南西の浅瀬']`（この順）、そのあと残りを `CHART_LABELS` の順。画面の外の名前は今までどおり飛ばす（数えない）。
+
+c. 港の画面（`src/ui/screens.js` の `brief-chart` の `actions`）：航行区域のある船のときだけ、「自分の印の一覧」の横にボタンを足す。`<button type="button" class="btn small" data-act="briefView">表示：港前</button>`。文字は今の表示（「表示：港前」「表示：湾内」「表示：岸沿い」）。その下の注記（`p.note`）の末尾に、航行区域のある船のときだけ「　岸沿いにも瀬や漁礁があります（［表示］で切り替え）」を足す。
+
+d. `src/ui/main.js`：`app.briefView = 'home'`（保存しない）。`case 'briefView'`：`home → bay → coast → home` と切り替え、**ページ全体は描き直さず**、ボタンの文字を書き換えて海図だけ描き直す（港の海図を描く呼び出しを小さな関数にまとめ、`view: app.briefView` を渡す）。
+
+e. 手引き（`src/ui/manual.js` の「海域と漁場」の表）に7行足す（「南西の浅瀬」の行の前に）。また同じ章の最初の段落に1文足す：「小型和船は沖へは港から約3kmまでですが、岸沿いなら東西どこへでも行けます。」
+```
+西の漁礁 | アジ・マダイ | イサキ・アジ | アジ・マダイ | カサゴ | 港の西3km。水深40mの砂地に漁礁が6つ。魚探で1つずつ探す
+黒瀬 | アジ・ヒラマサ | イサキ・アカハタ | ブリ・ヒラマサ | ブリ・カサゴ | 西の岬の沖。40mから18mまで立ち上がる、潮通しのいい瀬
+二子瀬 | アジ・ヒラマサ | イサキ・カンパチ | ブリ・アジ | ブリ・アラ | 港の東4km。60mの深みに立つ瀬で、魚探で見ると頭が2つある
+東の砂場 | マダイ・シロアマダイ | シロアマダイ | マダイ・シロアマダイ | シロアマダイ | 東の浜の沖の砂地。延縄向き
+東の深み | アカアマダイ | ケンサキ（夜） | アカアマダイ | アカアマダイ・ヤリイカ（夜） | 湾の東の70mの泥底。延縄と、イカの夜漁
+烏帽子瀬 | アジ・ヒラマサ | イサキ・アカハタ | ブリ・ヒラマサ | ブリ・クエ | 東の岬の沖の尖った瀬。頂上20m。港から6km
+松原沖 | マダイ・アジ | アジ・ケンサキ（夜） | マダイ・アジ | カサゴ | 東の岬を回った先、港から8〜9km。こぼれ瀬が点々とある。遠いぶん魚は濃い
+```
+（7つとも「ひとこと」の末尾に「。小型和船で行ける」を付ける。）
+
+### 守ること
+- **今ある漁場の魚は変えない。** `tests/round4.test.js` の基準（`fixtures/round4-baseline.json`）がそのまま通ること。基準を書き換えて合わせない。
+- 序盤7日の台本（`SEASON_SCRIPT`）と、源さん・浜田さんの話は変わらない（`tests/info.test.js` がそのまま通る）。
+- セーブの形は変えない（`SAVE_SCHEMA` 15 のまま）。
+- 新しい群れ・構造物はすべて y ≤ 3000（小型和船で届く）。
+
+### テスト
+- 新規 `tests/coast.test.js`
+  - (a) 3つの瀬の中心の水深：黒瀬 15〜23m、二子瀬 30〜38m、烏帽子瀬 16〜24m。中心の `areaNameAt` が名前どおり。陸でない。
+  - (b) `areaNameAt`：(−1500,1750) 西の漁礁、(4600,950) 東の砂場、(5600,2800) 東の深み、(9700,2350) 松原沖。変わらない所：(2000,2250) 北の瀬、(650,1350) 西の根、(2620,1700) 東の駆け上がり、(1350,1700) 沖の平場、(−7500,3000) 南西の浅瀬。
+  - (c) seed 77・101、8〜67日目：新しいアジの場所6つは、それぞれ20%以上の日に群れがいる。新しい根（`kurose_rock`・`futago_rock`・`eboshi_rock`）と新しい構造物17個のまわり80m以内に、夏（季節が summer の日）は毎日根魚がいる。新しい青物の場所3つは、それぞれ1日以上青物がいる。アマダイの場所3つは毎日いる。イカの場所2つは1日以上いる。
+  - (d) 上の日々で、新しい場所の群れ（`area` が7つの名前のどれか）の中心 `a.y` はすべて 3000 以下。
+  - (e) `GROUNDS` の各リストに上の名前が入っていて、7つとも `CHART_LABELS` にあり y ≤ 3000。小型和船・手巻きリールだけのプロフィールで、`buildCandidates`（今ある候補の関数）に '二子瀬' の一本釣りの聞いた話を1件入れると、その候補が `feasible.ok === true`。
+- 既存のテストで落ちたときの決め：`tests/m5.test.js` の「沖の瀬のアジ ＞ 近海の平均」が新しい場所のせいで落ちたら、比べる相手を元の近海7つ（`kita_e`・`kita_s`・`kita_w`・`nishi`・`higashi_s`・`higashi_n`・`minami`）に限る（テストの意図は「沖の瀬 対 港前」）。
+- `node tools/simgolden.mjs`：4本とも変わる（群れが増えるため。意図どおり）。新しい値を VALIDATION に書き、`docs/PLAN_PERF.md` の値も新しい値に直す。
+- `npm run score`（成績表）：前との差を VALIDATION に書く（小型和船の1日の稼ぎが前の 0.8〜1.5倍に収まること。外れたら数字は変えずに未決事項へ）。
+- e2e：港で［表示］を2回押すと文字が「表示：湾内」「表示：岸沿い」と変わり、エラーが出ない、を1件足す。seed 77 の特定の日の候補や話が変わって既存の確かめが落ちた場合：序盤7日（1〜7日目）の流れが変わったなら**止まって未決事項へ**。8日目以降の「誰がどこの話をしたか」だけの違いなら、新しい中身に合わせて確かめを直してよい（直した所を VALIDATION に書く）。
+- `npm run lint`・`npm test`・`npm run build:page`・`npm run e2e`・`node tests/e2e/mobile.cjs`（港の高さの上限：iPhone 13 横・Pixel 7 は 1.1、ほかは 1.4。ボタンを足して超えたら、ボタンを「自分の印の一覧」と同じ行に収め、それでも超えるなら注記の1文をやめる）。
+
 ## 段と担当
 
 | 段 | 中身 | モデル | 考える深さ |
@@ -324,6 +502,8 @@
 | 4 | 始めるときに季節の日数を選ぶ（画面・セーブ版15） | Sonnet 5.5 | medium |
 | 5 | 魚倉に入らない魚はリリース（コア） | Sonnet 5.5 | high |
 | 6 | 落とし込みのムラ（ベイトの付き・時合） | Sonnet 5.5 | high |
+| 6b | 落とし込みの数字の決め直し・延縄のリリースの知らせをまとめる | Sonnet 5.5 | medium |
+| 7 | 小型和船の区域（岸沿い）に漁場を足す | Sonnet 5.5 | high |
 | 次 | PLAN_R14（ブロックC：始まり・借金・寄り合い） | Opus 5.5 | high |
 
 ## 未決事項
