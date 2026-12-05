@@ -26,6 +26,23 @@ function driftFigure() {
   <text x="200" y="135" fill="#ffd84d" font-size="11">流されながら群れの上を通る</text></svg>`;
 }
 
+/** The sonar's cone seen from the side: the beam leaves the boat at the tilt, the seabed is a ring where it lands, a school in the beam shows. */
+function sonarFigure() {
+  return `<svg class="mfig" viewBox="0 0 320 150" role="img" aria-label="ソナーのビームを横から見た図：ビームの中の群れは映り、外の群れは映らず、海底はビームが当たる所から先が輪になる">
+  <rect width="320" height="150" rx="8" fill="#0d2238"/>
+  <rect x="0" y="110" width="320" height="40" fill="#4a3d29"/>
+  <line x1="0" y1="110" x2="320" y2="110" stroke="#c8a060" stroke-width="2"/>
+  <line x1="0" y1="20" x2="320" y2="20" stroke="#7fd3ff" stroke-width="1" opacity=".6"/>
+  <polygon points="30,22 320,94 320,110 186,110" fill="#9fffc8" opacity=".28"/>
+  <line x1="30" y1="22" x2="253" y2="110" stroke="#9fffc8" stroke-width="1.5"/>
+  <path d="M20 14 l10 -2 l10 2 l-3 8 h-14 z" fill="#fff"/><text x="46" y="14" fill="#fff" font-size="11">船</text>
+  <text x="76" y="52" fill="#9fffc8" font-size="11">ビーム（俯角で下げる）</text>
+  <ellipse cx="196" cy="84" rx="24" ry="9" fill="#e0782f" opacity=".85"/><text x="160" y="76" fill="#ffd84d" font-size="11">群れ：映る</text>
+  <ellipse cx="108" cy="96" rx="20" ry="7" fill="#e0782f" opacity=".5"/><text x="64" y="86" fill="#cfe8ff" font-size="11">群れ：映らない</text>
+  <line x1="186" y1="110" x2="186" y2="120" stroke="#ffd84d" stroke-width="1.5"/>
+  <text x="96" y="134" fill="#ffd84d" font-size="11">ここから先は海底が映る（輪）</text></svg>`;
+}
+
 /** The tidal stream through half a cycle, with the four phases the fish feel. */
 function tideFigure() {
   const pts = [];
@@ -181,8 +198,18 @@ export const MANUAL_CHAPTERS = [
   {
     id: 'search',
     title: 'ソナー・左右・海面',
-    body: () => `<ul><li><b>ソナー（CS-1）</b>：船のまわり150〜600mを見回し、群れや根の反応の方向と距離を映します。何の魚かは出ません。タップで印（窓で保存）。</li>
-    <li><b>サイドビュー（SV-1）</b>：左右60mの海底と底近くを帯で映し、真上を通らなくても根や漁礁が見つかります。</li>
+    body: () => `<h3>ソナー（サーチライトソナー CS-1）</h3>${sonarFigure()}
+    <ul><li>画面は船首が上。中心が自船。外へ行くほど遠く、深い所を見ています。</li>
+    <li>俯角 5°：表層〜中層を遠くまで。俯角を大きくすると、近くの深い所。近づくほど下げます。</li>
+    <li>海底は輪。浅い側は輪が内へ寄り、深い側は外へ逃げます。輪の内側のこぶが瀬・漁礁、その向こうの黒い所は影です。</li>
+    <li>群れは横に伸びたかたまり。芯が赤茶、縁が黄〜青。遠いほど横長に映ります。</li>
+    <li>底の魚は海底の輪に隠れます。俯角を 1〜2° 浅くして、輪の内側の縁に出るこぶを探します。</li>
+    <li>刻みを粗く（24°）すると速く回り、絵は粗い。見つけたら扇形に絞って細かく（6°）。</li>
+    <li>俯角 5°未満は海面の反射が出ます（風の日は多い）。中心の赤い点は送信の残りで、すぐ近くは映りません。走っている間は船尾側に雑音が出ます。</li>
+    <li>感度を上げると弱い反応も出ますが、雑音と海底も強くなります。</li>
+    <li>何の魚かは出ません。真上で魚探に映して確かめます。距離は75〜600m。クリックで印（窓で保存）。</li></ul>
+    <h3>サイドビュー・海面</h3>
+    <ul><li><b>サイドビュー（SV-1）</b>：左右60mの海底と底近くを帯で映し、真上を通らなくても根や漁礁が見つかります。</li>
     <li><b>鳥山</b>：ベイトが浮くと鳥が集まります（朝が多い）。<b>ナブラ</b>：青物やサワラがベイトを水面で追う水しぶき。<b>潮目</b>：潮が速い時間に瀬の肩や駆け上がりに出る筋。どれも見えると見張りが知らせます。霧の朝は近くしか見えません。</li></ul>`,
   },
   {
@@ -290,7 +317,7 @@ export const MANUAL_CHAPTERS = [
     body: () => `<ul><li><b>W・S</b> レバー（前進↑・後進↓）、<b>A・D</b> 舵（押している間）</li>
     <li><b>Space</b> 操業開始／回収、<b>R</b> 流し直し、<b>T</b> 漁法の切替、<b>H</b> 帰港、<b>L</b> 揚げ縄、<b>[</b> <b>]</b>（または <b>Q</b> <b>E</b>）棚を1m浅く／深く（一本釣り・泳がせ・落とし込み）</li>
     <li><b>C</b> 海図の拡大、<b>G</b> 航路で移動、<b>X</b> 航路を消す、<b>M</b> 印、<b>K</b> 印の一覧</li>
-    <li><b>F</b> 魚探、<b>O</b> ソナー、<b>V</b> 視点（操船→作業→甲板を歩く）、<b>1・2・3</b> 時間の早さ、<b>P</b> 一時停止、<b>N</b> 音</li>
+    <li><b>F</b> 魚探、<b>O</b> ソナー（<b>, .</b> 距離、<b>Y U</b> 俯角を浅く／深く、<b>J</b> 刻み）、<b>V</b> 視点（操船→作業→甲板を歩く）、<b>1・2・3</b> 時間の早さ、<b>P</b> 一時停止、<b>N</b> 音</li>
     <li><b>スマホ</b>：画面のボタンで同じ操作。横持ちでは海図・魚探・ソナーが並び、レバーは右端、あまり使わないボタンは「その他」。「海を見る」で海の見え方に切り替え。</li>
     <li><b>全画面</b>：海の上の「全画面」（横持ちでは「その他」の中）、港・タイトルの「全画面」で、ブラウザのアドレスバーなどを隠せます。iPhone の Safari ではページから全画面にできないので、共有ボタン→「ホーム画面に追加」から開いてください。</li></ul>`,
   },

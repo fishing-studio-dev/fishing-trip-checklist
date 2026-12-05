@@ -8,7 +8,7 @@ export const PRESETS = ['search', 'fish', 'chartBig', 'watch'];
 // [x, y, w, h] in percent of the workspace. The 3D sea is always behind everything and takes no place; where the boat is shown in it is the saved point `boat` (PLAN_R12).
 export const DEFAULT_LAYOUTS = {
   pc: {
-    search: { chart: [0, 0, 32, 56], sonar: [0, 56, 32, 44], msgs: [32, 80, 32, 20], sounder: [64, 0, 36, 60], op: [64, 60, 36, 40] },
+    search: { chart: [0, 0, 32, 46], sonar: [0, 46, 32, 54], msgs: [32, 80, 32, 20], sounder: [64, 0, 36, 60], op: [64, 60, 36, 40] },
     fish: { chart: [0, 0, 28, 50], sonar: [0, 50, 28, 50], msgs: [28, 82, 34, 18], sounder: [62, 0, 38, 52], op: [62, 52, 38, 48] },
     chartBig: { chart: [0, 0, 62, 82], msgs: [0, 82, 62, 18], sounder: [62, 0, 20, 100], sonar: [82, 0, 18, 42], op: [82, 42, 18, 58] },
     watch: { msgs: [0, 92, 76, 8], sounder: [76, 0, 24, 70], op: [76, 70, 24, 30] },

@@ -934,6 +934,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     for (let i = 0; i < 3; i++) await pg.click('[data-cmd=tiltDown]');
     const tiltNow = await pg.evaluate(() => ({ label: document.getElementById('sonarTilt').textContent, tilt: window.__ryoshi.app.voyage.sonar.tilt }));
     check('PLAN_R16: pressing 俯▼ three times makes the tilt 8°', tiltNow.label === '8°' && tiltNow.tilt === 8, JSON.stringify(tiltNow));
+    await pg.click('[data-cmd=gainUp]');
+    await pg.click('[data-cmd=gainUp]');
+    const gainNow = await pg.textContent('#sonarGain');
+    const trainOff = await pg.isDisabled('#sonarTrainL');
+    await pg.click('#sonarSector');
+    const sectorNow = (await pg.textContent('#sonarSector')).trim();
+    const trainOn = !(await pg.isDisabled('#sonarTrainL')) && !(await pg.isDisabled('#sonarTrainR'));
+    check('PLAN_R16 段3: 感＋ twice makes the gain G7; 全周 pressed once reads 半周 and ◀ ▶ can be pressed (they could not at 全周)', gainNow.trim() === 'G7' && sectorNow === '半周' && trainOff && trainOn, JSON.stringify({ gainNow, sectorNow, trainOff, trainOn }));
+    await pg.click('#sonarSector');
+    await pg.click('#sonarSector'); // back to 全周
+    await pg.click('[data-cmd=gainDown]');
+    await pg.click('[data-cmd=gainDown]');
     await ff(60); // a whole turn of the beam (about 20 s at ×1), so the picture is there to look at
     await sleep(500);
     const sbox = await pg.locator('#sonar').boundingBox();

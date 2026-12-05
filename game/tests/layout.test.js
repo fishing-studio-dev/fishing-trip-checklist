@@ -109,17 +109,17 @@ test('PLAN_R12: unfillLayout puts a closed window back inside the one that held 
   const shown = fillLayout(base, present);
   assert.deepEqual(unfillLayout(base, present, shown), base, 'nothing touched: the same layout');
   const wide = unfillLayout(base, present, { ...shown, chart: [0, 0, 40, 100] });
-  assert.deepEqual(wide.chart, [0, 0, 40, 56]);
-  assert.deepEqual(wide.sonar, [0, 56, 40, 44]);
+  assert.deepEqual(wide.chart, [0, 0, 40, 46]);
+  assert.deepEqual(wide.sonar, [0, 46, 40, 54]);
   assert.deepEqual(wide.sounder, shown.sounder);
   assert.deepEqual(wide.op, shown.op);
   assert.deepEqual(wide.msgs, shown.msgs);
   const short = unfillLayout(base, present, { ...shown, chart: [0, 0, 32, 80] });
-  assert.deepEqual(short.chart, [0, 0, 32, 44.8]);
-  assert.deepEqual(short.sonar, [0, 44.8, 32, 35.2]);
+  assert.deepEqual(short.chart, [0, 0, 32, 36.8]);
+  assert.deepEqual(short.sonar, [0, 36.8, 32, 43.2]);
   const moved = unfillLayout(base, present, { ...shown, chart: [10, 10, 32, 90] });
-  assert.deepEqual(moved.chart, [10, 10, 32, 50.4]);
-  assert.deepEqual(moved.sonar, [10, 60.4, 32, 39.6]);
+  assert.deepEqual(moved.chart, [10, 10, 32, 41.4]);
+  assert.deepEqual(moved.sonar, [10, 51.4, 32, 48.6]);
 });
 
 test('PLAN_R12: where the boat is shown is kept with the layout; an old 海の様子 window counts as its middle', () => {

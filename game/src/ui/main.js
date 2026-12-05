@@ -2420,6 +2420,9 @@ function updateHudStatic() {
     $('sonarRange').textContent = `${v.sonar.range}m`;
     $('sonarTilt').textContent = `${v.sonar.tilt}°`;
     $('sonarStep').textContent = `刻${v.sonar.stepDeg}°`;
+    $('sonarGain').textContent = `G${v.sonar.gainStep}`;
+    $('sonarSector').textContent = v.sonar.sector >= 360 ? '全周' : v.sonar.sector >= 168 ? '半周' : '扇形';
+    $('sonarTrainL').disabled = $('sonarTrainR').disabled = v.sonar.sector >= 360; // (turning the sector means something only when it is narrowed)
   }
   const sideCap = !!v.equip.sounder.side;
   $('sideToggle').hidden = !sideCap;
