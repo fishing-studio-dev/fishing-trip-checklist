@@ -66,8 +66,8 @@ function depthColor(d) {
   return a.map((v, i) => Math.round(v + (b[i] - v) * Math.pow(t, 0.8)));
 }
 
-/** The printed chart's picture of a depth grid (land, shading, 10 m lines, shore) as image data. */
-function paintStatic(depths, w, h, img, stride = w) {
+/** The printed chart's picture of a depth grid (land, shading, 10 m lines — and 5 m lines when `step` is 5 —, shore) as image data. */
+function paintStatic(depths, w, h, img, stride = w, step = 10) {
   for (let j = 0; j < h; j++) {
     for (let i = 0; i < w; i++) {
       const d = depths[j * stride + i];
@@ -80,6 +80,11 @@ function paintStatic(depths, w, h, img, stride = w) {
         const band = Math.floor(d / 10);
         const nb = stride === w ? [depths[j * stride + Math.min(w - 1, i + 1)], depths[Math.min(h - 1, j + 1) * stride + i]] : [depths[j * stride + i + 1], depths[(j + 1) * stride + i]]; // (a tile's depths have one cell more to the right and below)
         if (nb.some((n) => n >= 0 && Math.floor(n / 10) !== band)) col = col.map((v) => Math.min(255, v + 45));
+        else if (step === 5) {
+          // a plotter's finer chart: the 5 m lines between the 10 m ones, fainter
+          const band5 = Math.floor(d / 5);
+          if (nb.some((n) => n >= 0 && Math.floor(n / 5) !== band5)) col = col.map((v) => Math.min(255, v + 22));
+        }
         if (nb.some((n) => n < 0)) col = [210, 200, 170];
       }
       img.data[k] = col[0];
@@ -123,7 +128,15 @@ const NEAR_TILE = 640;
 const NEAR_MAX_TILES = 160;
 const nearCache = new Map(); // key -> { canvas, res, tx, ty, x0, y1 }
 let nearVersion = 0; // goes up whenever a tile is added (the still layer of the chart is painted again then)
-function buildNearTile(res, tx, ty) {
+let nearStep = 10; // the contour step of the close-up tiles: 10 m, or 5 m for a plotter sounder (the whole-sea picture stays at 10 m)
+/** Set the close-up chart's contour step (10 or 5 m) from the sounder on the boat. */
+export function setChartContour(step) {
+  const s = step === 5 ? 5 : 10;
+  if (s === nearStep) return;
+  nearStep = s;
+  nearVersion++;
+}
+function buildNearTile(res, tx, ty, step) {
   const n = NEAR_TILE / res;
   const x0 = AREA.X0 + tx * NEAR_TILE;
   const y1 = (ty + 1) * NEAR_TILE;
@@ -141,7 +154,7 @@ function buildNearTile(res, tx, ty) {
   c.height = n;
   const ctx = c.getContext('2d');
   const img = ctx.createImageData(n, n);
-  paintStatic(depths, n, n, img, s);
+  paintStatic(depths, n, n, img, s, step);
   ctx.putImageData(img, 0, 0);
   return { canvas: c, res, tx, ty, x0, y1 };
 }
@@ -167,11 +180,11 @@ export function nearTiles(cx, cy, halfW, budgetMs = 4) {
   const out = [];
   let added = false;
   for (const w of want) {
-    const key = `${res}:${w.tx}:${w.ty}`;
+    const key = `${res}:${nearStep}:${w.tx}:${w.ty}`;
     let t = nearCache.get(key);
     if (!t) {
       if (now() - tStart >= budgetMs) continue;
-      t = buildNearTile(res, w.tx, w.ty);
+      t = buildNearTile(res, w.tx, w.ty, nearStep);
       nearCache.set(key, t);
       added = true;
     }

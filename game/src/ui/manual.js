@@ -43,6 +43,23 @@ function sonarFigure() {
   <text x="96" y="134" fill="#ffd84d" font-size="11">ここから先は海底が映る（輪）</text></svg>`;
 }
 
+/** The own depth map: lines that were sounded, the gap the machine fills in (faint), and a small rock between the lines that it misses. */
+function bathyFigure() {
+  return `<svg class="mfig" viewBox="0 0 320 120" role="img" aria-label="自作海底図の図：測った線が3本、線の間は薄い色で補われ、線の間にある小さな根は見落とされる">
+  <rect width="320" height="120" rx="8" fill="#0d2238"/>
+  <rect x="60" y="22" width="100" height="80" fill="#28b4a0" opacity=".28"/>
+  <rect x="160" y="22" width="100" height="80" fill="#2878d8" opacity=".28"/>
+  <line x1="60" y1="22" x2="60" y2="102" stroke="#28c8a0" stroke-width="3"/>
+  <line x1="160" y1="22" x2="160" y2="102" stroke="#3c9ae6" stroke-width="3"/>
+  <line x1="260" y1="22" x2="260" y2="102" stroke="#5a6ee0" stroke-width="3"/>
+  <circle cx="110" cy="64" r="10" fill="none" stroke="#ffd84d" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <text x="60" y="15" fill="#cfe8ff" font-size="11" text-anchor="middle">測った線</text>
+  <text x="160" y="15" fill="#cfe8ff" font-size="11" text-anchor="middle">測った線</text>
+  <text x="260" y="15" fill="#cfe8ff" font-size="11" text-anchor="middle">測った線</text>
+  <text x="210" y="66" fill="#cfe8ff" font-size="11" text-anchor="middle">補った所（薄い色）</text>
+  <text x="110" y="92" fill="#ffd84d" font-size="11" text-anchor="middle">見落とした小さな根</text></svg>`;
+}
+
 /** The tidal stream through half a cycle, with the four phases the fish feel. */
 function tideFigure() {
   const pts = [];
@@ -180,7 +197,8 @@ export const MANUAL_CHAPTERS = [
     id: 'chart',
     title: '海図と印',
     body: () => `<ul><li>海図（GPSプロッター）には、地形・水深・自分の航跡・印・仲間の話の場所・航路が出ます。<b>魚の位置は出ません</b>。</li>
-    <li>サイドビュー魚探を積むと、通った所の水深を10mごとに記録して<b>自分の水深図</b>（色と等深線）が育ちます。</li>
+    <li><b>航跡の水深</b>：どの魚探でも、走った所の水深が海図に色で残ります（ES-1・ES-1W はその日だけ）。</li>
+    <li><b>自作海底図</b>（ES-2 以上）：走った線の水深が10mごとに残り、翌日以降も育ちます。線の間は機械が補います。薄い色は補った所で、実際と違うことがあります。線の間があくほど小さな根を見落とすので、細かく往復します。サイドビュー魚探（SV-1）は、左右それぞれ水深と同じ幅まで一度に測れます。${bathyFigure()}</li>
     <li><b>印</b>：<b>ソナー</b>の画面のタップ、<b>拡大した海図の長押し</b>（0.6秒。PCは右クリック）、<b>M</b>（現在地）で付けます。押すと名前・種類・メモと「<b>今日だけ</b>／<b>ずっと残す</b>」を決める窓が出て、<b>保存</b>を押すまで印は付きません（魚探・サイドビューのタップでは付きません）。<b>K</b> で一覧。「ずっと残す」印は翌日以降も残ります。</li>
     <li>拡大した海図は「全体・−・＋」で縮尺を変えられます。海図は止まった絵の上を船が動き、船が端に近づくと絵がまとめて動きます。広い縮尺では、近い印が<b>数字の丸</b>にまとまり、タップするとそこへ寄って拡大します。海図の「<b>表示</b>」で、印の種類（根・漁礁／魚群／ベイト／その他／今日の印／自動の印／仲間の話）ごとに出すかどうかを選べます。</li></ul>`,
   },
@@ -203,6 +221,7 @@ export const MANUAL_CHAPTERS = [
     <li><b>レンジ</b>（<b>8</b>・<b>9</b>、<b>0</b>で自動）・<b>シフト</b>：見たい深さだけを大きく映します。</li>
     <li><b>拡大</b>（<b>6</b>）：海底追尾は底を平らな線にして、底から何m浮いているかを読みます。海底拡大は底の起伏を残したまま、部分拡大は選んだ深さだけを拡大します。</li>
     <li><b>二周波</b>（<b>7</b>）：低周波は広く、高周波は真下を細かく見ます。低周波だけに映る反応は、真下ではなく横にいます。</li>
+    <li><b>二周波機の自動の棚</b>：高周波に何も映らないときは、低周波の反応に棚を合わせます。</li>
     <li><b>Aスコープ</b>（絵の右の細い帯）：今の1回の反射です。履歴ではなく、今この瞬間の強さを棒で見せます。</li>
     <li>これらは<b>見え方だけ</b>を変えます。自動の棚は、標準の感度の絵を読みます。</li></ul>${echoGallery()}`,
   },

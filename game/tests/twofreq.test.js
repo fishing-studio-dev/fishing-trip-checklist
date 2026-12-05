@@ -34,6 +34,12 @@ test('ES-1W fits the small boat\'s helm and the cruiser\'s, costs 35,000 and is 
   assert.ok(it.sounder.low && it.sounder.halfAngleDeg === 7.5);
   assert.equal(EQUIPMENT.sounder_es2.sounder.halfAngleDeg, 6);
   assert.equal(EQUIPMENT.sounder_sv1.sounder.halfAngleDeg, 6);
+  // the plotter sounders have a 5 m chart and map; the small ones do not
+  assert.equal(EQUIPMENT.sounder_es2.sounder.chartStep, 5);
+  assert.equal(EQUIPMENT.sounder_sv1.sounder.chartStep, 5);
+  assert.equal(EQUIPMENT.sounder_es2.sounder.mapping, 'line');
+  assert.equal(EQUIPMENT.sounder_sv1.sounder.mapping, 'swath');
+  assert.ok(!it.sounder.mapping && !it.sounder.chartStep && !EQUIPMENT.sounder_es1.sounder.mapping);
 });
 
 test('the automatic tana reads the low beam only when the high beam shows nothing', () => {

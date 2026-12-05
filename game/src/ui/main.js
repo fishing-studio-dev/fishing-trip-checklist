@@ -27,7 +27,7 @@ import { fmtClock, fmtClockNight, compass8, areaNameAt, currentAt, makeDayCondit
 import { levelFromXp } from '../core/progress.js';
 import { calendarOf, dayTimes, configureCalendar, calendarDays, SEASON_DAYS, YEAR_DAYS } from '../core/calendar.js';
 import { schoolCenter, tidePhase } from '../core/world.js';
-import { buildStaticMap, drawChart, drawBriefingChart, drawReviewChart, chartToWorld, worldToChart, chartViewOf, chartStats, chartClusterAt, chartLayoutChanged, chartClustersOf, bathyCanvas, CHART_SPANS, SMALL_SPANS } from './chart.js';
+import { buildStaticMap, drawChart, drawBriefingChart, drawReviewChart, chartToWorld, worldToChart, chartViewOf, chartStats, chartClusterAt, chartLayoutChanged, chartClustersOf, bathyCanvas, setChartContour, CHART_SPANS, SMALL_SPANS } from './chart.js';
 import { drawSideView } from './sideView.js';
 import { dayReview, opReviews } from '../core/dayreview.js';
 import { saveMarkFromReview, markList, editSavedMark, removeSavedMark, removeSavedMarks, sortMarks, resolveDayMarks, savedToday, MARK_KINDS, MARK_LIMITS, MARK_CATS } from '../core/marks.js';
@@ -62,6 +62,10 @@ function loadFullMapPref() {
     return false;
   }
 }
+/** The close-up chart's contour step follows the sounder on the boat: a plotter sounder (ES-2 and above) has a 5 m chart. */
+function setContourFor(sounderSpec) {
+  setChartContour((sounderSpec && sounderSpec.chartStep) || 10);
+}
 /** How the own depth map is drawn for the sounder on a boat: 'map' (lines joined into a surface) or 'points' (the track's depths only). */
 function depthMapMode(sounderSpec) {
   return sounderSpec && sounderSpec.mapping ? 'map' : 'points';
@@ -69,6 +73,8 @@ function depthMapMode(sounderSpec) {
 /** 港の海図を描く（表示の切り替えでは、ページ全体を描き直さずこれだけ呼ぶ）。 */
 function paintBriefChart() {
   const c = $('portChart');
+  const helm = app.profile.boat.slots.helm_sounder;
+  setContourFor(helm ? EQUIPMENT[helm.itemId].sounder : null);
   if (c) drawBriefingChart(c, staticMap, { candidates: app.candidates, reports: chartReports(app.profile.knowledge.reports, app.profile.day + 1), boatModel: app.profile.boat.model, bathy: bathyCanvas(ownCells(), null, { all: true, mode: depthMapMode((app.profile.boat.slots.helm_sounder ? EQUIPMENT[app.profile.boat.slots.helm_sounder.itemId] : {}).sounder) }), marks: app.profile.marks, selected: app.markSel, fullMap: app.fullMap, view: app.briefView });
 }
 
@@ -362,6 +368,7 @@ function ownCells() {
 /** Put a voyage (new or resumed) on screen. */
 function enterSea(v) {
   app.voyage = v;
+  setContourFor(v.equip.sounder);
   app.guideNewcomer = !(app.profile && app.profile.logs.length); // the voyage guide is for the first voyages
   app.guideNote = null;
   $('msgs').dataset.last = '';

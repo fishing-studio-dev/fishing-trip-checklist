@@ -799,8 +799,8 @@ export const EQUIPMENT = {
     mount: 'sounder_l',
     name: 'プロッタ魚探 ES-2',
     price: 70000,
-    desc: '高周波（200kHz・幅12°）と低周波（50kHz・幅46°）の二周波。高周波は真下を細かく、低周波は広く拾う。左右に並べて見られる。反応の深さを数字で出す。大型の操舵室に付ける。',
-    sounder: { halfAngleDeg: 6, binSize: 0.25, maxRange: 250, noise: 0.05, gainK: 850, readout: true, bottomId: true, low: { halfAngleDeg: 23, binSize: 0.5, maxRange: 250, noise: 0.08, gainK: 850 }, freq: { main: '高 200k', low: '低 50k' }, mapping: 'line' },
+    desc: '高周波（200kHz・幅12°）と低周波（50kHz・幅46°）の二周波。高周波は真下を細かく、低周波は広く拾う。左右に並べて見られる。反応の深さを数字で出し、底質（泥・砂・礫・岩）を帯で示す。走った線の水深から自作海底図を作る。海図の等深線が 5m ごとになる。大型の操舵室に付ける。',
+    sounder: { halfAngleDeg: 6, binSize: 0.25, maxRange: 250, noise: 0.05, gainK: 850, readout: true, bottomId: true, chartStep: 5, low: { halfAngleDeg: 23, binSize: 0.5, maxRange: 250, noise: 0.08, gainK: 850 }, freq: { main: '高 200k', low: '低 50k' }, mapping: 'line' },
   },
   sounder_sv1: {
     id: 'sounder_sv1',
@@ -808,8 +808,8 @@ export const EQUIPMENT = {
     mount: 'sounder_l',
     name: 'サイドビュー魚探 SV-1',
     price: 180000,
-    desc: 'ES-2と同じ二周波の魚探（高周波200kHz・幅12°と低周波50kHz・幅46°、左右に並べて見られる）に加え、船の左右それぞれ60mの海底と底近くの魚を帯状に映す。測った水深を10mごとに記録し、自分だけの細かい海図（自作海底図）を作る。大型の操舵室に付ける。',
-    sounder: { halfAngleDeg: 6, binSize: 0.25, maxRange: 250, noise: 0.05, gainK: 850, readout: true, bottomId: true, low: { halfAngleDeg: 23, binSize: 0.5, maxRange: 250, noise: 0.08, gainK: 850 }, freq: { main: '高 200k', low: '低 50k' }, side: { range: 60, res: 5 }, mapping: 'swath' },
+    desc: 'ES-2と同じ二周波の魚探（高周波200kHz・幅12°と低周波50kHz・幅46°、左右に並べて見られる）に加え、船の左右それぞれ60mの海底と底近くの魚を帯状に映す。測った水深を10mごとに記録し、自分だけの細かい海図（自作海底図）を作る。自作海底図は、左右それぞれ水深と同じ幅まで一度に測れる（水深 30m なら幅 60m）。浅い所ほど細かく走る。大型の操舵室に付ける。',
+    sounder: { halfAngleDeg: 6, binSize: 0.25, maxRange: 250, noise: 0.05, gainK: 850, readout: true, bottomId: true, chartStep: 5, low: { halfAngleDeg: 23, binSize: 0.5, maxRange: 250, noise: 0.08, gainK: 850 }, freq: { main: '高 200k', low: '低 50k' }, side: { range: 60, res: 5 }, mapping: 'swath' },
   },
   reel_hand: {
     id: 'reel_hand',
@@ -931,6 +931,9 @@ export const GUIDES = {
       '魚群反応の深さを数字で表示する（例：「反応 21〜25m・底から3m」）。',
       '二周波になる：高周波（200kHz）は真下を細かく、低周波（50kHz）は広く拾う。左右に並べて見られる（7）。低周波だけに映る反応は、真下ではなく横にいる。',
       '探れる深さ 200m→250m（北東の深場の溝の底まで）。',
+      '底質の帯：泥・砂・礫・岩を色で示す。アマダイのいる泥場・砂場を探す手掛かり。',
+      '自作海底図：走った真下の水深が残る。線の間が 90m 以内なら面に補う（薄い色。小さな根は見落とす）。細かく往復するほど正しくなる。',
+      '海図の等深線が 5m ごと。',
     ],
     inPlay: [
       '一本釣り：群れの真上に止まれたかが分かりやすい。自動のタナ合わせも、薄い群れの反応を拾って合わせやすくなる。',
@@ -940,9 +943,9 @@ export const GUIDES = {
   },
   sounder_sv1: {
     changes: [
-      '真下の魚探はES-2と同じ（二周波・細いビーム・高い感度・反応の深さの数字。低周波だけに映る反応は、真下ではなく横にいる）。',
+      '真下の魚探はES-2と同じ（二周波・細いビーム・高い感度・反応の深さの数字・底質の帯・5m ごとの海図の等深線。低周波だけに映る反応は、真下ではなく横にいる）。',
       '左右の帯：船の左右60mずつの海底を、走りながら帯状に映す（サイドビュー）。硬い岩や漁礁は明るく、海底の起伏は明暗と影で、底近くの魚は明るい点で出る。真下を通らなくても、横にある小さな瀬や漁礁、底の魚に気づける。',
-      '自作海底図：測った水深を10mごとに記録し、海図に細かい等深線（2mごと）として重ねる。翌日以降も残り、印を付けた瀬や漁礁の形を後から確かめられる。',
+      '自作海底図：左右それぞれ水深と同じ幅まで一度に測れる（水深 30m なら幅 60m）。浅い所ほど細かく走る。測った水深を10mごとに記録し、海図に細かい等深線（2mごと）として重ねる。線の間が 90m 以内なら面に補う。翌日以降も残り、印を付けた瀬や漁礁の形を後から確かめられる。',
     ],
     inPlay: [
       '海図に載っていない小さな瀬・大きな根・漁礁を探すとき、左右120mの幅で一度に調べられる。',
