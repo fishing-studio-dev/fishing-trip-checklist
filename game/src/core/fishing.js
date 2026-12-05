@@ -403,7 +403,9 @@ export function stepOperation(op, ctx, dt) {
           // how the bait stands: a column rising from the bottom hooks best, a thin band or scattered bait poorly
           const shape = poses[d.best] && poses[d.best].shape;
           const shapeK = shape && BAIT_SHAPES[shape] ? BAIT_SHAPES[shape].sabiki : 1;
-          line.hooks[0].acc += sb.rateMax * stream * shapeK * (d.total / (d.total + sb.half)) * dt;
+          // the bait's own appetite (tide, light, water, mood of the day): the same bait takes the sabiki well at one hour, hardly at another
+          const baitAct = activityAt(world, world.schools[d.best], t);
+          line.hooks[0].acc += sb.rateMax * stream * shapeK * baitAct * (d.total / (d.total + sb.half)) * dt;
         }
         if (line.hooks[0].acc >= 1) {
           const bait = takeFish(world, d.best);
@@ -513,7 +515,7 @@ export function stepOperation(op, ctx, dt) {
           const d = densityAt(world, boat.x, boat.y, hookDepth, poses, targets);
           if (d.total <= 0 || d.best == null) continue;
           const act = activityAt(world, world.schools[d.best], t);
-          const lambda = method.biteRateMax * act * (d.total / (d.total + method.densityHalf));
+          const lambda = method.biteRateMax * (method.actPow ? Math.pow(act, method.actPow) : act) * (d.total / (d.total + method.densityHalf));
           h.acc += lambda * dt;
           if (h.acc >= 1) {
             const fish = takeFish(world, d.best);

@@ -328,6 +328,11 @@ export function stepVoyage(v) {
         v.op.boltsSaid = v.op.stats.bolts;
         say(v, '大物が掛かったが、根に潜られて糸を切られた（クエかもしれない）。仕掛けを付け直します。', 'warn');
       }
+      // 落とし込み: the bait shows on the sounder but the sabiki gets nothing (told once per operation)
+      if (v.op.stats && (v.op.stats.sabikiMiss || 0) > 0 && !v.op.sabikiMissSaid) {
+        v.op.sabikiMissSaid = true;
+        say(v, 'ベイトの反応はあるが、サビキに付かない（反応が薄いか、食い気がない）。');
+      }
       // 根魚釣り: tell once per drift when the boat has drifted off the rocks (the sounder's bottom echo thins)
       if (v.op.methodId === 'negyo' && v.op.state === 'running' && w.step % 10 === 0) {
         const rock = bottomIsRocky(v.boat.x, v.boat.y);
@@ -547,8 +552,10 @@ export function liveBaitSteps(v) {
   steps.push({ id: 'echo', ok: echo, text: echo ? '魚探に中層の反応（ベイトの団子か、その下の青物）がある' : 'ベイトの団子や、その下・横の太い「へ」の字を探す（ソナー・鳥山も手掛かり）' });
   const stopped = Math.abs(v.boat.speed) <= m.maxStartSpeed;
   steps.push({ id: 'stop', ok: stopped, text: stopped ? '船は止まっている' : '減速して止める（S・▼）' });
-  // the steps that only help (the place, the stream, the echo) never block the start
-  return { method: v.method, steps, ready: steps.every((x) => x.ok || x.id === 'echo' || x.id === 'face' || x.id === 'tide') };
+  // 落とし込み: a word on how the bait takes (a hint, never a blocker)
+  if (m.sabiki) steps.push({ id: 'note', ok: false, text: '反応が濃く、底から立ち上がる柱はよく付く。薄い反応・散った反応・食い気のない時間は、映っていても付かないことがある。' });
+  // the steps that only help (the place, the stream, the echo, the note) never block the start
+  return { method: v.method, steps, ready: steps.every((x) => x.ok || x.id === 'echo' || x.id === 'face' || x.id === 'tide' || x.id === 'note') };
 }
 
 /**

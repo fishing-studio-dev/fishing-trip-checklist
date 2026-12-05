@@ -302,7 +302,7 @@ test('ベイトの反応: a column stands up from the bottom for 10 m or more; a
 test('落とし込み: bait standing as a column off the bottom hooks and brings the 青物 on better than a thin surface band', () => {
   const run = (shape) => {
     const v = baitVoyage(shape, (s) => [
-      { ...bait(s), counts: { s: 3000, m: 3000, l: 1000 } },
+      { ...bait(s), counts: { s: 30000, m: 30000, l: 10000 }, activityOverride: 1 }, // (a thick school with an ordinary appetite: the sabiki takes it at once, so the shapes are what is compared)
       { id: 'Y', species: 'buri', a: { x: 1500, y: 1500 }, counts: { s: 8, m: 12, l: 4 }, sigmaH: 60, sigmaZ: 5, orbitR: 0, follows: 'B', baitDepth: { depthBias: 2, noiseSeed: 3 }, below: 4, noiseSeed: 9, activityOverride: null },
     ]);
     v.world.cond.waterTemp = 19;

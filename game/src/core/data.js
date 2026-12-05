@@ -687,10 +687,13 @@ export const METHODS = {
     targets: ['buri', 'hiramasa', 'kanpachi', 'madai', 'oomonhata', 'kijihata', 'ara', 'kue'],
     hooks: 1,
     hookSpacing: 0,
-    sabiki: { species: ['iwashi', 'aji', 'masaba'], rateMax: 0.05, half: 0.0008, fastStream: 0.25, giveUp: 240, retuneS: 20 },
+    // ベイトの付き: rateMax × stream × shape × the bait's own appetite × density/(density+half). half is high so that a thin or scattered show of bait does not take (仮設定; tools/otoprobe.mjs)
+    sabiki: { species: ['iwashi', 'aji', 'masaba'], rateMax: 0.04, half: 0.015, fastStream: 0.25, giveUp: 240, retuneS: 20 },
     baitLife: 480, // s: the bait on the hook tires; then the rig goes up for fresh bait
-    biteRateMax: 0.02,
-    densityHalf: 0.00005,
+    // 大物の当たり: biteRateMax × appetite^actPow × density/(density+densityHalf). The big fish are choosy: a dull hour bites far less (actPow) (仮設定; tools/otoprobe.mjs)
+    biteRateMax: 0.010,
+    densityHalf: 0.00001,
+    actPow: 1.5,
     offBottom: 4, // m: where the bait is held, above the bottom
     rockCut: 0.15, // a big fish near the rocks runs into them and cuts the line (クエ: its own bolt)
     oiWait: 0,
