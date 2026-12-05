@@ -198,6 +198,7 @@ async function layout(page) {
       const clashes = [];
       for (const [a, b] of [['chart', 'sounder'], ['chart', 'top'], ['sounder', 'top'], ['controls', 'top'], ['controls', 'chart'], ['controls', 'sounder']]) if (overlap(ls[a], ls[b])) clashes.push(`${a}/${b}`);
       check(`${name}: HUD panels and controls don't overlap; controls on screen`, !clashes.length && ls.controls && ls.controls.bottom <= ls.vh + 1 && ls.scrollW <= ls.vw, clashes.join(', ') || `controls bottom ${ls.controls && Math.round(ls.controls.bottom)}/${ls.vh}`);
+      check(`${name}: PLAN_R15 段1: スマホの上の帯には小さな潮のグラフを出さない（潮の札だけ）`, (await page.locator('#hudTop .chip-graph').count()) === 0 && (await page.locator('#hudTop [data-act=tideGraph]').count()) === 1);
       await page.screenshot({ path: path.join(outDir, `${slug}-2-sea.png`) });
       // chart mode: the enlarged chart fits the screen above the controls (never over them), with its own touch toolbar
       await page.tap('#chartToggle');

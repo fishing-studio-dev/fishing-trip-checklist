@@ -145,6 +145,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await sleep(600);
       const opx = await pg_op(page);
       check('R9段6: 操業の窓に「流され方」の行・数字3つ（魚倉はボタン）が出て、スクロールせずに読める', opx.drift && opx.tiles === 3 && opx.holdBtn && opx.noScroll, JSON.stringify(opx));
+      // PLAN_R15 段1: while operating, the top bar holds the small tide graph and stays within three rows (the dev chip left out; it was three rows before the graph too, the graph row is 46 px)
+      {
+        const bar = await page.evaluate(() => {
+          const t = document.getElementById('hudTop');
+          const chips = [...t.children].filter((c) => !/^DEV/.test(c.textContent));
+          const top = Math.min(...chips.map((c) => c.getBoundingClientRect().top));
+          const bottom = Math.max(...chips.map((c) => c.getBoundingClientRect().bottom));
+          const g = t.querySelector('.chip-graph svg');
+          return { graph: !!g, w: g ? Math.round(g.getBoundingClientRect().width) : 0, h: Math.round(bottom - top), bar: Math.round(t.getBoundingClientRect().width), chips: chips.map((c) => `${c.textContent.slice(0, 5)}:${Math.round(c.getBoundingClientRect().top - top)}/${Math.round(c.getBoundingClientRect().width)}`) };
+        });
+        check('PLAN_R15 段1: 操業中、上の帯に潮のグラフ（幅150〜190px）があり、帯は3行（120px）以内（DEVの札を除く。グラフの札を足す前も3行だった）', bar.graph && bar.w >= 150 && bar.w <= 190 && bar.h <= 120, JSON.stringify(bar));
+      }
       // R11 段0: whatever the fold, every rig keeps its row (name, step and state); the step chips fold to one word
       {
         const rows = await page.evaluate(() => {
@@ -1265,6 +1277,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     for (let i = 0; i < 40 && (await st()).voyage.autopilot; i++) await ff(10);
     const atMark = await st();
     check('marks: 「ここへ」 runs the boat to the mark and stops there', !atMark.voyage.autopilot && Math.hypot(atMark.voyage.boat.x - sideMark.x, atMark.voyage.boat.y - sideMark.y) < 40, `${Math.round(Math.hypot(atMark.voyage.boat.x - sideMark.x, atMark.voyage.boat.y - sideMark.y))} m`);
+    {
+      // 海の上のタイドグラフ（PLAN_R15 段1）: the yellow line of the small graph moves right with the clock
+      const sp0 = await pg.evaluate(() => {
+        const l = document.querySelector('#hudTop .chip-graph svg line[stroke="#ffd84d"]');
+        return { has: !!document.querySelector('#hudTop .chip-graph svg'), x: l ? parseFloat(l.getAttribute('x1')) : null, t: window.__ryoshi.app.voyage.world.time };
+      });
+      await pg.evaluate(() => window.__ryoshi.fastForward(900));
+      await sleep(900);
+      const sp1 = await pg.evaluate(() => {
+        const l = document.querySelector('#hudTop .chip-graph svg line[stroke="#ffd84d"]');
+        return { x: l ? parseFloat(l.getAttribute('x1')) : null, t: window.__ryoshi.app.voyage.world.time };
+      });
+      check('PLAN_R15 段1: 時間を進めると、上の帯の潮のグラフの黄色の線が右へ動く', sp0.has && sp0.x != null && sp1.x != null && sp1.x > sp0.x, JSON.stringify({ sp0, sp1 }));
+    }
     s6 = await returnAndLand('search tools', 'Direct');
     check('帰港: 「すぐ港へ」 lands at the dock at once with the time and fuel of the trip, and the landing screen follows', s6.screen === 'receipt' && (await pg.evaluate(() => window.__ryoshi.app.summary.distanceM)) > 500, `${s6.screen}`);
     // 今日の海の答え合わせ: the day's best places anywhere on the map with a reason each; 「印に残す」 saves one as a mark

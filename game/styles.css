@@ -68,6 +68,8 @@ ol.steps li.on { background: var(--accent); color: var(--accent-ink); font-weigh
 .op-big .s { display: block; font-size: 11px; color: var(--sub); }
 .op-note { font-size: 12px; color: var(--sub); line-height: 1.5; }
 .chip-btn { color: var(--ink); border-color: var(--accent); pointer-events: auto; }
+.chip-graph { padding: 2px 6px; border-radius: 8px; line-height: 0; }
+.chip-graph svg { width: 190px; height: 40px; display: block; }
 /* while operating: a bigger sounder and room for the operation panel */
 #hud.op-mode .hud-sounder { width: 356px; }
 #hud.op-mode .hud-sounder canvas { width: 340px; height: 360px; }

@@ -1773,9 +1773,7 @@ document.addEventListener('click', (e) => {
       // タイドグラフ: the tide through this trip, with the present time
       const tv = app.voyage;
       if (!tv) break;
-      const hours = dayTimes(tv.day);
-      const t0 = tv.night ? hours.night.depart : hours.depart;
-      const t1 = tv.night ? hours.night.end : hours.end;
+      const [t0, t1] = tripSpan(tv);
       modal(`<div class="card"><h2>タイドグラフ（${tv.day}日目）</h2>${S.tideGraphSvg(tv.world.cond, t0, t1, tv.world.time, tv.boat)}
         <p class="note">白い線が潮位、青い棒が潮流の速さ。潮流は満潮と干潮の間で速く、満潮・干潮の前後で止まる（潮止まり）。今は ${S.esc(tideLabel(tv))}。</p>
         <div class="actions"><button type="button" class="btn" data-act="closeModal">閉じる</button></div></div>`);
@@ -2143,7 +2141,7 @@ function renderChips(el, items) {
       if (it.title) node.title = it.title;
       let kEl = null;
       let bEl = null;
-      if (it.text == null) {
+      if (it.text == null && it.html == null) {
         kEl = document.createElement('span');
         kEl.className = 'k';
         bEl = document.createElement('b');
@@ -2157,7 +2155,12 @@ function renderChips(el, items) {
       c.node.className = cls;
       c.cls = cls;
     }
-    if (it.text != null) {
+    if (it.html != null) {
+      if (c.v !== it.html) {
+        c.node.innerHTML = it.html;
+        c.v = it.html;
+      }
+    } else if (it.text != null) {
       if (c.text !== it.text) {
         c.node.textContent = it.text;
         c.text = it.text;
@@ -3321,9 +3324,26 @@ function tideLabel(v, compact = false) {
   const c = currentAt(v.world.cond, t, v.boat.x, v.boat.y);
   const tp = tidePhase(v.world.cond, t, v.boat.x, v.boat.y);
   const kt = Math.hypot(c.x, c.y) * 1.944;
+  // きびしい: the direction and the speed only — the phase (止まり・動き始め…) is read from the graph (PLAN_R15 段1)
+  const hard = !!(app.profile && app.profile.difficulty === 'hard');
+  if (hard) return compact ? `${compass8(c.x, c.y)}${kt.toFixed(1)}kt` : `${compass8(c.x, c.y)}へ ${kt.toFixed(1)}kt`;
   const phase = tp.slack > 0.5 ? '止まり' : tp.running > 0.5 ? '効いている' : tp.rising ? '動き始め' : '緩み始め';
   if (tp.slack > 0.5) return `潮止まり ${kt.toFixed(1)}kt`;
   return compact ? `${compass8(c.x, c.y)}${kt.toFixed(1)}kt ${phase}` : `${compass8(c.x, c.y)}へ ${kt.toFixed(1)}kt（${phase}）`;
+}
+
+/** The span of the trip's tide graph (the day's sailing hours, or the night trip's): [t0, t1] in game seconds. */
+function tripSpan(v) {
+  const hours = dayTimes(v.day);
+  return v.night ? [hours.night.depart, hours.night.end] : [hours.depart, hours.end];
+}
+
+/** The small tide graph for the top bar (PC only): the curve is rebuilt when the day, the trip or the boat's place (500 m cells) changes. */
+function tideSparkHtml(v) {
+  const [t0, t1] = tripSpan(v);
+  const key = `${v.day}|${v.night ? 1 : 0}|${Math.round(v.boat.x / 500)}|${Math.round(v.boat.y / 500)}`;
+  if (!app.tideSpark || app.tideSpark.key !== key) app.tideSpark = { key, body: S.tideSparkBody(v.world.cond, t0, t1, v.boat) };
+  return S.tideSparkWrap(app.tideSpark.body + S.tideSparkNow(t0, t1, v.world.time));
 }
 
 // the rod holders' places on deck (3D): 右舷・左舷, and the medium boat's bow holders
@@ -3356,6 +3376,8 @@ function updateHud(now) {
   if (!opMode) add('sog', '対地', `${(sog * 1.944).toFixed(1)}kt ${sog > 0.05 ? compass8(b.vx, b.vy) : ''}`);
   add('depth', '水深', last ? `${last.bottom.toFixed(1)}m` : '--');
   items.push({ id: 'tide', k: '潮', v: tideLabel(v, narrow), cls: 'chip-btn', tag: 'button', act: 'tideGraph', title: 'タイドグラフ（潮位と潮流）' });
+  // a small tide graph beside it, the yellow line moving with the clock (PC only: the phones keep the chip)
+  if (!app.isPhone) items.push({ id: 'tidespark', html: tideSparkHtml(v), cls: 'chip-btn chip-graph', tag: 'button', act: 'tideGraph', title: 'タイドグラフ（押すと大きく）' });
   {
     // 流れ: where the boat goes with the engine stopped (the stream and the wind together); amber when it differs from the tide chip
     const dn = driftNow(v);

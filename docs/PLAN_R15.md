@@ -49,6 +49,12 @@
 - スマホの検査（mobile）で `.chip-graph` が無いこと。
 - `npm run lint`・`npm test`・`npm run build:page`・`npm run e2e`・`node tests/e2e/mobile.cjs`。
 
+### 実施メモ（段1）
+
+- 変えたファイル：`src/ui/screens.js`（`tideSparkBody`・`tideSparkNow`・`tideSparkWrap`・`tideSparkSvg`）、`src/ui/main.js`（`tripSpan`・`tideSparkHtml`・`renderChips` が `html` の札を扱う・`tideLabel` が「きびしい」で局面の語を外す）、`styles.css`、`src/ui/manual.js`、`tests/tidespark.test.js`、e2e・mobile。
+- 計画と違う所：(1) 「PC の並び（`inst`）のとき」は、コードの `inst` が横持ちスマホの並びなので、`!app.isPhone` で見た。(2) 帯の高さの検査：計画は「3行以上に折れない（100px 以下）。折れるなら幅150」だったが、グラフを足す前から帯は3行（86px）で、幅150にしても行数は変わらない。幅は190のままにし、検査を「3行（120px）以内・DEV の札を除く」にした。
+- 「きびしい」の文字の省き方は、大きなグラフの下の「今は…」の文にも同じく効く（同じ `tideLabel`）。
+
 ---
 
 ## 段2：操業ごとの答え合わせ（Sonnet 5.5・high）

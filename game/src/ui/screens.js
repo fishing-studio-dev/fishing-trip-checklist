@@ -75,6 +75,38 @@ export function tideGraphSvg(cond, t0, t1, now = null, at = null, nowLabel = '�
   ${bars}<polyline points="${line}" fill="none" stroke="#ffffff" stroke-width="2"/>${turnLabels}${hours.join('')}${nowMark}</svg>`;
 }
 
+/**
+ * 海の上の小さな潮のグラフ（PLAN_R15 段1）: the day's tide in a strip for the bar at the top of the sea screen.
+ * Bars: the stream's speed; line: the height; ticks every 3 hours; a yellow line for the present time (no text).
+ * Split in two so the caller can keep the curve and swap only the "now" line.
+ */
+const SPARK_W = 190;
+const sparkX = (t, t0, t1) => 2 + ((t - t0) / (t1 - t0)) * (SPARK_W - 4);
+export function tideSparkBody(cond, t0, t1, at = null) {
+  const pts = tideCurve(cond, t0, t1, 900, at && at.x, at && at.y);
+  const x = (t) => sparkX(t, t0, t1);
+  const y = (h) => 26 - (h / 2.6) * 20;
+  const bars = pts.map((p) => {
+    const hgt = Math.min(20, p.speed * 40);
+    return `<rect x="${(x(p.t) - 1.5).toFixed(1)}" y="${(34 - hgt).toFixed(1)}" width="3" height="${hgt.toFixed(1)}" fill="#7fd3ff" opacity=".55"/>`;
+  }).join('');
+  const line = pts.map((p) => `${x(p.t).toFixed(1)},${y(p.h).toFixed(1)}`).join(' ');
+  const ticks = [];
+  for (let h = Math.ceil(t0 / 10800) * 3; h * 3600 <= t1; h += 3) ticks.push(`<text x="${x(h * 3600).toFixed(1)}" y="39.5" fill="#9fb3c8" font-size="8" text-anchor="middle">${h % 24}</text>`);
+  return `${bars}<polyline points="${line}" fill="none" stroke="#ffffff" stroke-width="1.5"/>${ticks.join('')}`;
+}
+export function tideSparkNow(t0, t1, now) {
+  if (now == null || now < t0 || now > t1) return '';
+  const nx = sparkX(now, t0, t1).toFixed(1);
+  return `<line x1="${nx}" y1="2" x2="${nx}" y2="34" stroke="#ffd84d" stroke-width="1.5"/>`;
+}
+export function tideSparkWrap(inner) {
+  return `<svg viewBox="0 0 ${SPARK_W} 40" width="${SPARK_W}" height="40" role="img" aria-label="今日の潮（線：潮位、棒：潮流、黄色：今）"><rect width="${SPARK_W}" height="40" rx="4" fill="#0d2238"/>${inner}</svg>`;
+}
+export function tideSparkSvg(cond, t0, t1, now = null, at = null) {
+  return tideSparkWrap(tideSparkBody(cond, t0, t1, at) + tideSparkNow(t0, t1, now));
+}
+
 /** 全画面（ユーザー要望）: the label follows the state (main.js keeps it current). */
 export function fullscreenButton() {
   const on = typeof document !== 'undefined' && !!(document.fullscreenElement || document.webkitFullscreenElement);
