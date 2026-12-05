@@ -1,7 +1,7 @@
 // The sounder screen's pure parts (PLAN_R16B): the layout, the scale steps and, from 段2, the settings and their commands.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sounderLayout, scaleStep, gainLut, sounderCommand, loadSounderSet, saveSounderSet, SOUNDER_SET_DEFAULT, SOUNDER_RANGES } from '../src/ui/sounderLogic.js';
+import { sounderLayout, scaleStep, gainLut, sounderCommand, loadSounderSet, saveSounderSet, SOUNDER_SET_DEFAULT, SOUNDER_RANGES, zoomWindow, bzTopOf, zoomStep } from '../src/ui/sounderLogic.js';
 import { INST_COLORS, INST_LUT32, instLevel } from '../src/ui/instColors.js';
 import { SONAR_COLORS, sonarLevel } from '../src/ui/sonarView.js';
 
@@ -124,4 +124,58 @@ test('the knobs cannot reach the simulation: the command takes no voyage and the
     assert.ok(!/from '\.\.\/core\/voyage/.test(src), `${f} imports the voyage`);
     assert.ok(!/world\.rng|Math\.random/.test(src), `${f} uses a random source`);
   }
+});
+
+test('the zoom windows: bottom lock keeps the bottom as a flat line, bottom zoom one window for all, part zoom from its own start', () => {
+  assert.deepEqual(zoomWindow('bl', { bottom: 42.3 }, { span: 10 }), { top: 32.3, bottom: 44.3 });
+  assert.deepEqual(zoomWindow('bz', { bottom: 42.3 }, { span: 10 }, 30), { top: 30, bottom: 42.5 });
+  assert.deepEqual(zoomWindow('mz', { bottom: 42.3 }, { span: 20, mz: 25 }), { top: 25, bottom: 45 });
+  // the bottom sits at 5/6 of the bottom-lock window whatever the depth
+  for (const b of [12, 42.3, 120]) {
+    const w = zoomWindow('bl', { bottom: b }, { span: 10 });
+    assert.ok(Math.abs((b - w.top) / (w.bottom - w.top) - 10 / 12) < 1e-6);
+  }
+});
+
+test('the bottom zoom starts at the middle bottom less the span, to the metre', () => {
+  assert.equal(bzTopOf([40, 41, 42], 10), 31);
+  assert.equal(bzTopOf([40, 42], 10), 31);
+  assert.equal(bzTopOf([5], 10), 0);
+  assert.equal(bzTopOf([], 10), 0);
+  assert.equal(zoomStep(5), 1);
+  assert.equal(zoomStep(10), 2);
+  assert.equal(zoomStep(20), 5);
+});
+
+test('the zoom commands: the mode turns off -> bl -> bz -> mz -> off, a zoom takes the frequency back to the main one, the span turns 5 -> 10 -> 20 -> 5', () => {
+  let s = SOUNDER_SET_DEFAULT;
+  const seen = [];
+  for (let i = 0; i < 4; i++) {
+    s = sounderCommand(s, 'zoom', {});
+    seen.push(s.zoom);
+  }
+  assert.deepEqual(seen, ['bl', 'bz', 'mz', 'off']);
+  assert.equal(sounderCommand({ ...SOUNDER_SET_DEFAULT, freq: 'dual' }, 'zoom', {}).freq, 'main');
+  const sp = [];
+  s = SOUNDER_SET_DEFAULT;
+  for (let i = 0; i < 3; i++) {
+    s = sounderCommand(s, 'span', {});
+    sp.push(s.span);
+  }
+  assert.deepEqual(sp, [20, 5, 10]);
+});
+
+test('the part zoom start moves 1 m a step and stops at the surface and at the bottom of the picture less the span', () => {
+  const ctx = { autoRange: 40, maxRange: 200 };
+  let s = { ...SOUNDER_SET_DEFAULT, zoom: 'mz', mz: 20 };
+  for (let i = 0; i < 100; i++) s = sounderCommand(s, 'mzDown', ctx);
+  assert.equal(s.mz, 30); // 40 m shown, 10 m span
+  for (let i = 0; i < 100; i++) s = sounderCommand(s, 'mzUp', ctx);
+  assert.equal(s.mz, 0);
+  // by hand: 20-80 m shown, so the start stops at 70
+  let t = { ...SOUNDER_SET_DEFAULT, rangeMode: 'manual', range: 60, shift: 20, zoom: 'mz', mz: 25 };
+  for (let i = 0; i < 100; i++) t = sounderCommand(t, 'mzDown', ctx);
+  assert.equal(t.mz, 70);
+  // a wider span pulls the start back
+  assert.equal(sounderCommand({ ...SOUNDER_SET_DEFAULT, mz: 30 }, 'span', { autoRange: 40 }).mz, 20);
 });

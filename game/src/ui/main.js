@@ -1168,11 +1168,12 @@ document.addEventListener('keydown', (e) => {
       break;
     case '4':
     case '5':
+    case '6':
     case '8':
     case '9':
     case '0':
-      // the sounder's knobs: 4 5 = gain (down / up), 8 9 = range (shorter / longer), 0 = automatic range
-      if (app.voyage) sounderControl({ 4: 'gainDown', 5: 'gainUp', 8: 'rangeDown', 9: 'rangeUp', 0: 'rangeAuto' }[k]);
+      // the sounder's knobs: 4 5 = gain (down / up), 6 = zoom, 8 9 = range (shorter / longer), 0 = automatic range
+      if (app.voyage) sounderControl({ 4: 'gainDown', 5: 'gainUp', 6: 'zoom', 8: 'rangeDown', 9: 'rangeUp', 0: 'rangeAuto' }[k]);
       break;
     case 'n':
       cycleSound();
@@ -2480,6 +2481,10 @@ function updateHudStatic() {
     $('sounderAuto').classList.toggle('hit', ss.rangeMode === 'auto');
     $('sounderSpeed').textContent = `送×${ss.speed}`;
     $('sounderWl').classList.toggle('hit', ss.wl);
+    $('sounderZoom').textContent = `拡大 ${{ off: '切', bl: '底追', bz: '底拡', mz: '部分' }[ss.zoom]}`;
+    $('sounderZoom').classList.toggle('hit', ss.zoom !== 'off');
+    $('sounderSpan').textContent = `幅${ss.span}`;
+    $('sounderMzUp').disabled = $('sounderMzDown').disabled = ss.zoom !== 'mz'; // (the start of the part zoom matters only there)
   }
   const sideCap = !!v.equip.sounder.side;
   $('sideToggle').hidden = !sideCap;

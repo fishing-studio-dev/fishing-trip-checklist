@@ -71,6 +71,7 @@ export function sounderCommand(set, cmd, ctx = {}) {
   const maxRange = ctx.maxRange || 250;
   const cap = rangeCap(maxRange);
   const shown = set.rangeMode === 'auto' ? ctx.autoRange || set.range : set.range;
+  const bottomShown = ctx.bottom != null ? ctx.bottom : set.rangeMode === 'auto' ? shown : set.shift + set.range; // the bottom of the picture (m)
   const fitShift = () => {
     s.shift = clampInt(s.shift, 0, Math.max(0, maxRange - s.range));
     s.shift = Math.round(s.shift / SHIFT_STEP) * SHIFT_STEP;
@@ -109,6 +110,20 @@ export function sounderCommand(set, cmd, ctx = {}) {
       break;
     case 'speed':
       s.speed = nextIn(SPEEDS, set.speed);
+      break;
+    case 'zoom':
+      // off -> bottom lock -> bottom zoom -> part zoom -> off; a zoom takes the left half, so the two frequencies are not shown side by side
+      s.zoom = nextIn(ZOOMS, set.zoom);
+      if (s.zoom !== 'off') s.freq = 'main';
+      break;
+    case 'span':
+      s.span = nextIn(SPANS, set.span);
+      s.mz = clampInt(s.mz, 0, Math.max(0, bottomShown - s.span));
+      break;
+    case 'mzUp':
+    case 'mzDown':
+      // where the part zoom starts: 1 m a step, from the surface to (the bottom of the picture - the span)
+      s.mz = clampInt(set.mz + (cmd === 'mzDown' ? 1 : -1), 0, Math.max(0, bottomShown - set.span));
       break;
     case 'wl':
       s.wl = !set.wl;
@@ -149,4 +164,31 @@ export function loadSounderSet(text) {
 
 export function saveSounderSet(set) {
   return JSON.stringify(set);
+}
+
+const round6 = (x) => Math.round(x * 1e6) / 1e6;
+
+/**
+ * The depth range (m) the zoom side shows for one ping column. bl (bottom lock): the bottom is a flat line, `span` above it
+ * and a fifth of `span` below. bz (bottom zoom): the same window for every column, from bzTop (the bottom's relief stays).
+ * mz (part zoom): from set.mz, `span` deep.
+ */
+export function zoomWindow(mode, col, set, bzTop = 0) {
+  const span = set.span;
+  if (mode === 'bl') return { top: round6(col.bottom - span), bottom: round6(col.bottom + span * 0.2) };
+  if (mode === 'bz') return { top: round6(bzTop), bottom: round6(bzTop + span * 1.25) };
+  return { top: round6(set.mz), bottom: round6(set.mz + span) };
+}
+
+/** The top of the bottom-zoom window: the middle of the bottoms now in view, less `span`, to the metre (never above the surface). */
+export function bzTopOf(bottoms, span) {
+  if (!bottoms.length) return 0;
+  const b = [...bottoms].sort((x, y) => x - y);
+  const mid = b.length % 2 ? b[(b.length - 1) / 2] : (b[b.length / 2 - 1] + b[b.length / 2]) / 2;
+  return Math.max(0, Math.round(mid - span));
+}
+
+/** The tick step (m) of the zoom side's own scale. */
+export function zoomStep(span) {
+  return span <= 5 ? 1 : span <= 10 ? 2 : 5;
 }

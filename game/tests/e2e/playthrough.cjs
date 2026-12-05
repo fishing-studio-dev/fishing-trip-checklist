@@ -236,6 +236,48 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const wheelGain = await page.evaluate(() => window.__ryoshi.app.sounderSet.gain);
       check('PLAN_R16B 段2: the wheel over the sounder raises the gain (7 -> 8)', wheelGain === 8, `gain ${wheelGain}`);
       await shot('28-sounder-knobs');
+      // PLAN_R16B 段3: 6 = zoom. The first press is the bottom lock: with the white line on (it marks each column's bottom in pure white), the left half
+      // shows that line flat, about 5/6 of the way down (a sixth up from the foot of the picture)
+      await page.click('#sounderWl');
+      await press('6');
+      await sleep(600);
+      const bl = await page.evaluate(() => {
+        const c = document.getElementById('sounder');
+        const dpr = c.width / c.clientWidth;
+        const plotW = Math.floor(c.clientWidth - 8 - 22 - 34);
+        const zw = Math.floor((plotW - 1) / 2);
+        const plotY = 17;
+        const plotH = Math.floor(c.clientHeight - plotY);
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        const x0 = 8 + 96; // (right of the depth readout, which covers the foot of the left edge)
+        const x1 = 8 + zw - 4;
+        let first = -1;
+        for (let y = 3; y < plotH && first < 0; y++) {
+          let n = 0;
+          for (let x = x0; x < x1; x++) {
+            const i = (Math.round((plotY + y) * dpr) * c.width + Math.round(x * dpr)) * 4;
+            if (d[i] === 255 && d[i + 1] === 255 && d[i + 2] === 255) n++;
+          }
+          if (n > (x1 - x0) * 0.8) first = y;
+        }
+        return { zoom: window.__ryoshi.app.sounderSet.zoom, frac: first < 0 ? null : first / plotH, cols: x1 - x0 };
+      });
+      check('PLAN_R16B 段3: 6 once gives the bottom lock (BL); the bottom (white line) is a flat line in the left half, about 5/6 of the way down', bl.zoom === 'bl' && bl.cols > 20 && bl.frac != null && bl.frac > 0.78 && bl.frac < 0.9, JSON.stringify(bl));
+      await shot('29-sounder-bl');
+      await press('6');
+      await sleep(400);
+      await shot('29-sounder-bz');
+      await press('6');
+      await sleep(400);
+      const mzSet = await page.evaluate(() => ({ z: window.__ryoshi.app.sounderSet.zoom, upOff: document.getElementById('sounderMzUp').disabled }));
+      await page.click('[data-act=sounderCmd][data-cmd=mzDown]');
+      const mz2 = await page.evaluate(() => window.__ryoshi.app.sounderSet.mz);
+      await shot('29-sounder-mz');
+      await page.click('#sounderWl'); // (the white line off again)
+      await press('6');
+      await sleep(300);
+      const zoomBack = await page.evaluate(() => ({ z: window.__ryoshi.app.sounderSet.zoom, upOff: document.getElementById('sounderMzUp').disabled }));
+      check('PLAN_R16B 段3: 6 four times in all is back to no zoom; 拡▲ ▼ can be pressed only at the part zoom (and move its start 1 m)', mzSet.z === 'mz' && !mzSet.upOff && mz2 === 21 && zoomBack.z === 'off' && zoomBack.upOff, JSON.stringify({ mzSet, mz2, zoomBack }));
     }
     for (let pass = 0; pass < 3; pass++) {
       await ff(480);

@@ -3,13 +3,13 @@
 import { isShown } from './shown.js';
 import { canvasDpr } from './canvasDpr.js';
 import { INST_COLORS, INST_LUT32 as LUT32 } from './instColors.js';
-import { sounderLayout, scaleStep, gainLut, SOUNDER_SET_DEFAULT } from './sounderLogic.js';
+import { sounderLayout, scaleStep, gainLut, zoomWindow, bzTopOf, zoomStep, SOUNDER_SET_DEFAULT } from './sounderLogic.js';
 
 const MONO = 'ui-monospace, Menlo, Consolas, monospace';
 
 export function createSounderView(canvas) {
   let autoRange = 40; // what the automatic range shows (it follows the depth, with hysteresis)
-  const shown = { range: 40, shift: 0, pxPerCol: 1 }; // what the last picture showed, for hit()
+  const shown = { range: 40, shift: 0, pxPerCol: 1, viewX0: 0 }; // what the last picture showed, for hit()
   let lutGain = -1;
   let lut = null; // the gain table of the setting now
   let img = null;
@@ -56,17 +56,33 @@ export function createSounderView(canvas) {
       lut = gainLut(set.gain);
       lutGain = set.gain;
     }
+    // with a zoom the picture is two halves: the zoom on the left, the usual picture on the right (both with the newest ping at their right edge)
+    const zoomOn = !opts.fit && set.zoom !== 'off';
+    const zw = Math.floor((plotW - 1) / 2);
+    const zoomPane = zoomOn ? { x0: 0, w: zw } : null;
+    const view = zoomOn ? { x0: zw + 1, w: plotW - zw - 1 } : { x0: 0, w: plotW };
     shown.range = r;
     shown.shift = shift;
     shown.pxPerCol = opts.fit ? plotW / Math.max(1, cols.length) : pxPerCol;
-    // the column shown at pixel column c of the picture
-    const colAt = (c) => {
-      const colIdx = opts.fit ? Math.floor((c * cols.length) / plotW) : cols.length - 1 - Math.floor((plotW - 1 - c) / pxPerCol);
+    shown.viewX0 = view.x0;
+    // the column shown at pixel column c of a pane
+    const colAt = (c, pane) => {
+      const colIdx = opts.fit ? Math.floor(((c - pane.x0) * cols.length) / pane.w) : cols.length - 1 - Math.floor((pane.x0 + pane.w - 1 - c) / pxPerCol);
       return colIdx >= 0 ? cols[colIdx] : null;
     };
+    // the bottom zoom's window is one for all columns: the middle of the bottoms in view
+    let bzTop = 0;
+    if (zoomOn && set.zoom === 'bz') {
+      const bottoms = [];
+      for (let c = 0; c < zw; c++) {
+        const col = colAt(c, zoomPane);
+        if (col) bottoms.push(col.bottom);
+      }
+      bzTop = bzTopOf(bottoms, set.span);
+    }
     // only the pings that arrived since the last picture are painted: the rest of the picture slides left
     const px32 = img32;
-    const paintCol = (c, col) => {
+    const paintCol = (c, col, top, bottom) => {
       if (!col) {
         const v0 = LUT32[0];
         for (let yPx = 0; yPx < plotH; yPx++) px32[yPx * plotW + c] = v0;
@@ -74,32 +90,43 @@ export function createSounderView(canvas) {
       }
       const bins = col.bins;
       const nb = bins.length;
-      const step = r / plotH / col.binSize;
-      const base = shift / col.binSize;
+      const depthSpan = bottom - top;
+      const step = depthSpan / plotH / col.binSize;
+      const base = top / col.binSize;
       for (let yPx = 0; yPx < plotH; yPx++) {
         const bi = Math.floor(base + (yPx + 0.5) * step);
         px32[yPx * plotW + c] = LUT32[bi >= 0 && bi < nb ? lut[bins[bi]] : 0];
       }
       if (set.wl) {
         // the white line: the first 0.4 m under the bottom, at least one pixel
-        const y0 = Math.max(0, Math.floor(((col.bottom - shift) / r) * plotH));
-        const y1 = Math.min(plotH, Math.max(y0 + 1, Math.ceil(((col.bottom + 0.4 - shift) / r) * plotH)));
+        const y0 = Math.max(0, Math.floor(((col.bottom - top) / depthSpan) * plotH));
+        const y1 = Math.min(plotH, Math.max(y0 + 1, Math.ceil(((col.bottom + 0.4 - top) / depthSpan) * plotH)));
         for (let yPx = y0; yPx < y1; yPx++) px32[yPx * plotW + c] = 0xffffffff;
       }
     };
+    const paintView = (c) => paintCol(c, colAt(c, view), shift, shift + r);
     const fresh = obs.pingCount - drawn.ping;
     const sig = `${plotW}x${plotH}|${r}|${shift}|${set.gain}|${set.wl}`;
-    const slide = !opts.fit && pxPerCol === 1 && drawn.valid && drawn.sig === sig && fresh >= 0 && fresh < plotW && fresh <= cols.length;
-    const n = opts.fit ? cols.length : Math.min(cols.length, Math.ceil(plotW / pxPerCol));
+    const slide = !opts.fit && !zoomOn && pxPerCol === 1 && drawn.valid && drawn.sig === sig && fresh >= 0 && fresh < plotW && fresh <= cols.length;
+    const n = opts.fit ? cols.length : Math.min(cols.length, Math.ceil(view.w / pxPerCol));
     if (slide && (fresh > 0 || drawn.last === last)) {
       if (fresh > 0) {
         for (let yPx = 0; yPx < plotH; yPx++) px32.copyWithin(yPx * plotW, yPx * plotW + fresh, (yPx + 1) * plotW);
-        for (let c = plotW - fresh; c < plotW; c++) paintCol(c, colAt(c));
+        for (let c = plotW - fresh; c < plotW; c++) paintView(c);
       }
     } else {
-      for (let c = 0; c < plotW; c++) paintCol(c, colAt(c));
+      for (let c = view.x0; c < plotW; c++) paintView(c);
+      if (zoomOn) {
+        for (let c = 0; c < zw; c++) {
+          const col = colAt(c, zoomPane);
+          const win = col ? zoomWindow(set.zoom, col, set, bzTop) : { top: 0, bottom: 1 };
+          paintCol(c, col, win.top, win.bottom);
+        }
+        const sepPx = (255 << 24) | (102 << 16) | (74 << 8) | 58; // #3a4a66
+        for (let yPx = 0; yPx < plotH; yPx++) px32[yPx * plotW + zw] = sepPx;
+      }
     }
-    drawn.valid = !opts.fit && pxPerCol === 1;
+    drawn.valid = !opts.fit && !zoomOn && pxPerCol === 1;
     drawn.ping = obs.pingCount;
     drawn.sig = sig;
     drawn.last = last;
@@ -123,19 +150,28 @@ export function createSounderView(canvas) {
         ctx.fillText(t, tx, 10);
         tx += ctx.measureText(t).width + 10;
       }
+      if (zoomOn) {
+        const zt = set.zoom === 'bl' ? `BL ${set.span}m` : set.zoom === 'bz' ? `BZ ${set.span}m` : `MZ ${set.mz}-${set.mz + set.span}m`;
+        ctx.textAlign = 'right';
+        ctx.fillText(zt, cssW - 6, 10);
+        ctx.textAlign = 'left';
+      }
       // minute marks: white and dark in turn every 30 s of the ping times
-      let runStart = 0;
-      let runSlot = null;
-      for (let c = 0; c <= plotW; c++) {
-        const col = c < plotW ? colAt(c) : null;
-        const slot = col ? Math.floor(col.t / 30) : null;
-        if (slot !== runSlot || c === plotW) {
-          if (runSlot !== null) {
-            ctx.fillStyle = runSlot % 2 === 0 ? '#e8eef4' : '#26364e';
-            ctx.fillRect(plotX + runStart, L.header, c - runStart, L.minute);
+      for (const pane of zoomOn ? [zoomPane, view] : [view]) {
+        let runStart = pane.x0;
+        let runSlot = null;
+        const end = pane.x0 + pane.w;
+        for (let c = pane.x0; c <= end; c++) {
+          const col = c < end ? colAt(c, pane) : null;
+          const slot = col ? Math.floor(col.t / 30) : null;
+          if (slot !== runSlot || c === end) {
+            if (runSlot !== null) {
+              ctx.fillStyle = runSlot % 2 === 0 ? '#e8eef4' : '#26364e';
+              ctx.fillRect(plotX + runStart, L.header, c - runStart, L.minute);
+            }
+            runStart = c;
+            runSlot = slot;
           }
-          runStart = c;
-          runSlot = slot;
         }
       }
       // the transmit line
@@ -175,6 +211,35 @@ export function createSounderView(canvas) {
       ctx.fillRect(sx, y - 0.5, 5, 1);
       ctx.fillText(`${d}`, sx + 7, Math.min(cssH - 2, y + 3));
     }
+    if (zoomOn) {
+      // the zoom side's own scale (on its left edge) and, beside the usual scale, the stretch the zoom shows
+      ctx.font = '10px sans-serif';
+      ctx.textAlign = 'left';
+      const label = (txt, y) => {
+        ctx.fillStyle = 'rgba(255,255,255,0.9)';
+        ctx.fillRect(plotX, y - 0.5, 4, 1);
+        ctx.strokeStyle = 'rgba(4,16,42,0.85)';
+        ctx.lineWidth = 3;
+        ctx.strokeText(txt, plotX + 6, y + 3);
+        ctx.lineWidth = 1;
+        ctx.fillText(txt, plotX + 6, y + 3);
+      };
+      if (set.zoom === 'bl') {
+        // metres above the bottom: the bottom is the flat line at 5/6 of the height
+        for (const k of [0, set.span / 2, set.span]) label(`${k}`, plotY + ((set.span - k) / (set.span * 1.2)) * plotH);
+      } else {
+        const win = set.zoom === 'bz' ? zoomWindow('bz', null, set, bzTop) : zoomWindow('mz', null, set);
+        const zs = zoomStep(set.span);
+        for (let d = Math.ceil(win.top / zs) * zs; d <= win.bottom + 1e-9; d += zs) label(`${d}`, plotY + ((d - win.top) / (win.bottom - win.top)) * plotH);
+        const y0 = Math.max(plotY, plotY + ((win.top - shift) / r) * plotH);
+        const y1 = Math.min(plotY + plotH, plotY + ((win.bottom - shift) / r) * plotH);
+        if (y1 > y0) {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(sx - 3, y0, 2, y1 - y0);
+        }
+      }
+      ctx.lineWidth = 1;
+    }
     // tana marker (where the automatic rig is fishing)
     ctx.font = '10px sans-serif';
     const pr = plotX + plotW; // the picture's right edge
@@ -198,7 +263,7 @@ export function createSounderView(canvas) {
           ctx.lineTo(pr - 10, ty);
           ctx.stroke();
           ctx.setLineDash([]);
-          ctx.fillText('タナ', pr - 84, ty + 3);
+          if (pr - 84 > plotX + view.x0 + 2) ctx.fillText('タナ', pr - 84, ty + 3);
         }
       }
     }
@@ -247,10 +312,16 @@ export function createSounderView(canvas) {
       }
       ctx.textAlign = 'left';
       ctx.font = 'bold 11px sans-serif';
-      const txt = top != null ? `反応 ${top.toFixed(0)}〜${bot.toFixed(0)}m・底から${Math.max(0, bottom - bot).toFixed(0)}m` : '反応なし';
-      const w = ctx.measureText(txt).width + 10;
+      let txt = top != null ? `反応 ${top.toFixed(0)}〜${bot.toFixed(0)}m・底から${Math.max(0, bottom - bot).toFixed(0)}m` : '反応なし';
+      let w = ctx.measureText(txt).width + 10;
+      if (zoomOn && w > view.w - 6) {
+        // the usual side is only half as wide: the short form
+        ctx.font = 'bold 10px sans-serif';
+        txt = top != null ? `${top.toFixed(0)}〜${bot.toFixed(0)}m 底${Math.max(0, bottom - bot).toFixed(0)}m` : '反応なし';
+        w = ctx.measureText(txt).width + 10;
+      }
       // top right, clear of the depth readout and of the bottom echo
-      const x0 = Math.max(plotX + 4, pr - w - 4);
+      const x0 = Math.max(plotX + view.x0 + 3, pr - w - 4);
       ctx.fillStyle = 'rgba(0,0,0,0.55)';
       ctx.fillRect(x0, plotY + 4, w, 16);
       ctx.fillStyle = top != null ? '#ffe680' : 'rgba(255,255,255,0.6)';
@@ -267,7 +338,7 @@ export function createSounderView(canvas) {
     const { plotW, plotH, plotX, plotY } = sounderLayout(cssW, cssH);
     const qx = px - plotX;
     const qy = py - plotY;
-    if (qx < 0 || qx >= plotW || qy < 0 || qy >= plotH) return null;
+    if (qx < shown.viewX0 || qx >= plotW || qy < 0 || qy >= plotH) return null; // (the zoom side picks nothing)
     const cols = obs.cols;
     const idx = cols.length - 1 - Math.floor((plotW - 1 - Math.floor(qx)) / shown.pxPerCol);
     const col = cols[idx];
