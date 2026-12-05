@@ -1,7 +1,7 @@
 // The sounder screen's pure parts (PLAN_R16B): the layout, the scale steps and, from 段2, the settings and their commands.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sounderLayout, scaleStep } from '../src/ui/sounderLogic.js';
+import { sounderLayout, scaleStep, gainLut, sounderCommand, loadSounderSet, saveSounderSet, SOUNDER_SET_DEFAULT, SOUNDER_RANGES } from '../src/ui/sounderLogic.js';
 import { INST_COLORS, INST_LUT32, instLevel } from '../src/ui/instColors.js';
 import { SONAR_COLORS, sonarLevel } from '../src/ui/sonarView.js';
 
@@ -35,4 +35,93 @@ test('the sounder, the side view and the sonar share one table of sixteen colour
   assert.equal(INST_LUT32[16], INST_LUT32[31]);
   assert.notEqual(INST_LUT32[15], INST_LUT32[16]);
   assert.equal(new Set(INST_LUT32).size, 16);
+});
+
+test('the gain table: 5 changes nothing, higher brings weak echoes up, lower takes them down; always 0 to 0, 255 to 255, never falling', () => {
+  const id = gainLut(5);
+  for (let i = 0; i < 256; i++) assert.equal(id[i], i);
+  assert.ok(gainLut(8)[128] > 128);
+  assert.ok(gainLut(2)[128] < 128);
+  for (let g = 0; g <= 10; g++) {
+    const t = gainLut(g);
+    assert.equal(t.length, 256);
+    assert.equal(t[0], 0);
+    assert.equal(t[255], 255);
+    for (let i = 1; i < 256; i++) assert.ok(t[i] >= t[i - 1], `gain ${g} value ${i}`);
+  }
+});
+
+test('the range keys: up from the automatic 40 m is 60 m by hand; down stops at 10 m; a 200 m sounder never reaches 250', () => {
+  const ctx = { autoRange: 40, maxRange: 200 };
+  let s = sounderCommand(SOUNDER_SET_DEFAULT, 'rangeUp', ctx);
+  assert.equal(s.rangeMode, 'manual');
+  assert.equal(s.range, 60);
+  for (let i = 0; i < 12; i++) s = sounderCommand(s, 'rangeDown', ctx);
+  assert.equal(s.range, 10);
+  for (let i = 0; i < 12; i++) s = sounderCommand(s, 'rangeUp', ctx);
+  assert.equal(s.range, 200);
+  const deep = { autoRange: 40, maxRange: 250 };
+  for (let i = 0; i < 12; i++) s = sounderCommand(s, 'rangeUp', deep);
+  assert.equal(s.range, 250);
+  assert.ok(SOUNDER_RANGES.includes(s.range));
+  // down from the automatic 40 m is 30 m
+  assert.equal(sounderCommand(SOUNDER_SET_DEFAULT, 'rangeDown', ctx).range, 30);
+});
+
+test('the shift: nothing in the automatic range; by hand 10 m a step down to maxRange - range; the automatic range puts it back', () => {
+  const ctx = { autoRange: 40, maxRange: 200 };
+  assert.deepEqual(sounderCommand(SOUNDER_SET_DEFAULT, 'shiftDown', ctx), SOUNDER_SET_DEFAULT);
+  let s = { ...SOUNDER_SET_DEFAULT, rangeMode: 'manual', range: 60 };
+  for (let i = 0; i < 30; i++) s = sounderCommand(s, 'shiftDown', ctx);
+  assert.equal(s.shift, 140);
+  s = sounderCommand(s, 'shiftUp', ctx);
+  assert.equal(s.shift, 130);
+  for (let i = 0; i < 30; i++) s = sounderCommand(s, 'shiftUp', ctx);
+  assert.equal(s.shift, 0);
+  s = sounderCommand({ ...s, shift: 100 }, 'rangeAuto', ctx);
+  assert.equal(s.rangeMode, 'auto');
+  assert.equal(s.shift, 0);
+  // a longer range pulls the shift back inside what the sounder sees
+  const t = sounderCommand({ ...SOUNDER_SET_DEFAULT, rangeMode: 'manual', range: 60, shift: 140 }, 'rangeUp', ctx);
+  assert.equal(t.range, 80);
+  assert.equal(t.shift, 120);
+});
+
+test('gain, speed and white line commands; the old settings are not changed', () => {
+  const before = { ...SOUNDER_SET_DEFAULT };
+  let s = sounderCommand(SOUNDER_SET_DEFAULT, 'gainUp', {});
+  assert.equal(s.gain, 6);
+  assert.deepEqual(SOUNDER_SET_DEFAULT, before);
+  for (let i = 0; i < 20; i++) s = sounderCommand(s, 'gainUp', {});
+  assert.equal(s.gain, 10);
+  for (let i = 0; i < 20; i++) s = sounderCommand(s, 'gainDown', {});
+  assert.equal(s.gain, 0);
+  let sp = SOUNDER_SET_DEFAULT;
+  const seen = [];
+  for (let i = 0; i < 4; i++) {
+    sp = sounderCommand(sp, 'speed', {});
+    seen.push(sp.speed);
+  }
+  assert.deepEqual(seen, [2, 0.5, 1, 2]);
+  assert.equal(sounderCommand(SOUNDER_SET_DEFAULT, 'wl', {}).wl, true);
+  assert.equal(sounderCommand(sounderCommand(SOUNDER_SET_DEFAULT, 'wl', {}), 'wl', {}).wl, false);
+});
+
+test('the kept settings: a broken or unknown text reads as the defaults, a good one comes back as it was', () => {
+  assert.deepEqual(loadSounderSet('{"gain":99,"speed":3}'), SOUNDER_SET_DEFAULT);
+  assert.deepEqual(loadSounderSet('not json'), SOUNDER_SET_DEFAULT);
+  assert.deepEqual(loadSounderSet(null), SOUNDER_SET_DEFAULT);
+  assert.deepEqual(loadSounderSet('[1,2]'), SOUNDER_SET_DEFAULT);
+  const set = { ...SOUNDER_SET_DEFAULT, gain: 7, rangeMode: 'manual', range: 80, shift: 20, speed: 2, wl: true };
+  assert.deepEqual(loadSounderSet(saveSounderSet(set)), set);
+});
+
+test('the knobs cannot reach the simulation: the command takes no voyage and the view never imports one', async () => {
+  assert.equal(sounderCommand.length <= 3, true);
+  const { readFileSync } = await import('node:fs');
+  for (const f of ['../src/ui/sounderLogic.js', '../src/ui/sounderView.js']) {
+    const src = readFileSync(new URL(f, import.meta.url), 'utf8');
+    assert.ok(!/from '\.\.\/core\/voyage/.test(src), `${f} imports the voyage`);
+    assert.ok(!/world\.rng|Math\.random/.test(src), `${f} uses a random source`);
+  }
 });

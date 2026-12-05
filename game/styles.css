@@ -286,6 +286,12 @@ textarea.paste { width: 100%; min-height: 90px; background: var(--panel-solid); 
 #hud:not(.phone-port):not(.phone-land) .hud-sonar .mini:active:not(:disabled) { transform: translateY(1px); }
 .hud-sonar #sonarTilt { display: inline-block; min-width: 2.4em; text-align: center; color: var(--text, #e8eef4); font-variant-numeric: tabular-nums; }
 #hud.phone-port .hud-sonar .pc-key, #hud.phone-land .hud-sonar .pc-key, #hud.phone-port .hud-sonar .panel-head > span:first-child, #hud.phone-land .hud-sonar .panel-head > span:first-child { display: none; }
+/* the sounder's second row of knobs (PLAN_R16B 段2): the same wrap as the sonar's; phones do not show it */
+.hud-sounder .panel-head { flex-wrap: wrap; row-gap: 3px; }
+.hud-sounder .panel-head > span:nth-child(2) { flex: 1 1 auto; white-space: normal; text-align: right; }
+.hud-sounder .panel-head > .sounder-row2 { flex: 0 0 100%; white-space: normal; overflow: visible; text-align: right; }
+.hud-sounder #sounderGain { display: inline-block; min-width: 2em; text-align: center; color: var(--text, #e8eef4); font-variant-numeric: tabular-nums; }
+#hud.phone-port .hud-sounder .pc-key, #hud.phone-land .hud-sounder .pc-key { display: none; }
 #hud.phone-port .hud-sonar { top: 8px; left: 8px; width: 166px; }
 #hud.phone-port .hud-sonar canvas { width: 150px; height: 150px; }
 #hud.phone-land .hud-sonar { top: 4px; left: 4px; width: 146px; }

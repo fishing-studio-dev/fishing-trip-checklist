@@ -34,6 +34,7 @@ import { saveMarkFromReview, markList, editSavedMark, removeSavedMark, removeSav
 import { drawSonar, sonarTap } from './sonarView.js';
 import { cellsFromBathy } from '../core/bathy.js';
 import { createSounderView } from './sounderView.js';
+import { loadSounderSet, saveSounderSet, sounderCommand } from './sounderLogic.js';
 import { demoObservation } from './sounderDemo.js';
 import { manualHtml, chapterFor } from './manual.js';
 import { sellPrice } from '../core/market.js';
@@ -102,7 +103,18 @@ function pickStorage() {
 }
 const store = pickStorage();
 
+// the sounder's knobs (PLAN_R16B 段2): kept in this browser, never in a save; they change the picture only
+const SOUNDER_SET_KEY = 'ryoshi-game:sounderSet';
+function readSounderSet() {
+  try {
+    return loadSounderSet(globalThis.localStorage.getItem(SOUNDER_SET_KEY));
+  } catch {
+    return loadSounderSet(null);
+  }
+}
+
 const app = {
+  sounderSet: readSounderSet(),
   profile: null,
   revision: 0,
   saveStatus: null,
@@ -1154,6 +1166,14 @@ document.addEventListener('keydown', (e) => {
       // the sonar's controls: , . = range, Y U = tilt (shallower / deeper), J = step
       if (app.voyage && app.voyage.sonar) sonarControl({ ',': 'rangeDown', '.': 'rangeUp', y: 'tiltUp', u: 'tiltDown', j: 'step' }[k]);
       break;
+    case '4':
+    case '5':
+    case '8':
+    case '9':
+    case '0':
+      // the sounder's knobs: 4 5 = gain (down / up), 8 9 = range (shorter / longer), 0 = automatic range
+      if (app.voyage) sounderControl({ 4: 'gainDown', 5: 'gainUp', 8: 'rangeDown', 9: 'rangeUp', 0: 'rangeAuto' }[k]);
+      break;
     case 'n':
       cycleSound();
       break;
@@ -1356,6 +1376,33 @@ $('sounder').addEventListener('click', (ev) => {
   toast(`棚：反応 ${p.value.toFixed(0)}m に合わせます`);
   updateHudStatic();
 });
+/** A sounder knob (a key, a button, the wheel): only the picture's settings change; it is drawn again at once. */
+function sounderControl(cmdName) {
+  const v = app.voyage;
+  if (!v || app.screen !== 'sea') return;
+  const spec = v.equip.sounder;
+  const ctx = { autoRange: sounderView.autoRange(), maxRange: spec.maxRange, hasLow: !!spec.low };
+  app.sounderSet = sounderCommand(app.sounderSet, cmdName, ctx);
+  try {
+    globalThis.localStorage.setItem(SOUNDER_SET_KEY, saveSounderSet(app.sounderSet));
+  } catch {
+    // not remembered; still works for this session
+  }
+  sounderAt = 0;
+  updateHudStatic();
+}
+// the wheel over the pictures: over the sounder it turns the gain (up = more), over the sonar the tilt (down = deeper);
+// the page does not scroll
+$('sounder').addEventListener('wheel', (ev) => {
+  if (!ev.deltaY) return;
+  ev.preventDefault();
+  sounderControl(ev.deltaY < 0 ? 'gainUp' : 'gainDown');
+}, { passive: false });
+$('sonar').addEventListener('wheel', (ev) => {
+  if (!ev.deltaY) return;
+  ev.preventDefault();
+  sonarControl(ev.deltaY > 0 ? 'tiltDown' : 'tiltUp');
+}, { passive: false });
 /** A sonar control (a key, a button): the picture is drawn again at once and the labels follow. */
 function sonarControl(cmdName) {
   const v = app.voyage;
@@ -1945,6 +1992,9 @@ document.addEventListener('click', (e) => {
       toast(`印を整理しました（残した印 ${savedToday(app.profile).length}）`);
       break;
     }
+    case 'sounderCmd':
+      sounderControl(b.dataset.cmd);
+      break;
     case 'sonarCmd':
       // a press on a tilt key already moved it on pointerdown (and goes on while held); a keyboard activation has no pointer
       if (b.dataset.rep && e.detail > 0) break;
@@ -2423,6 +2473,13 @@ function updateHudStatic() {
     $('sonarGain').textContent = `G${v.sonar.gainStep}`;
     $('sonarSector').textContent = v.sonar.sector >= 360 ? '全周' : v.sonar.sector >= 168 ? '半周' : '扇形';
     $('sonarTrainL').disabled = $('sonarTrainR').disabled = v.sonar.sector >= 360; // (turning the sector means something only when it is narrowed)
+  }
+  {
+    const ss = app.sounderSet;
+    $('sounderGain').textContent = `G${ss.gain}`;
+    $('sounderAuto').classList.toggle('hit', ss.rangeMode === 'auto');
+    $('sounderSpeed').textContent = `送×${ss.speed}`;
+    $('sounderWl').classList.toggle('hit', ss.wl);
   }
   const sideCap = !!v.equip.sounder.side;
   $('sideToggle').hidden = !sideCap;
@@ -4172,7 +4229,7 @@ function frame(now) {
       heavyDrawn = true;
       sounderSeen = v.obs.pingCount;
       sounderAt = now;
-      sounderView.draw(v.obs, { lines: isOperating(v) && v.op.lines ? v.op.lines : null, waterTemp: v.world.cond.waterTemp, readout: !!v.equip.sounder.readout, freqLabel: v.equip.sounder.freq && v.equip.sounder.freq.main });
+      sounderView.draw(v.obs, { lines: isOperating(v) && v.op.lines ? v.op.lines : null, waterTemp: v.world.cond.waterTemp, readout: !!v.equip.sounder.readout, set: app.sounderSet, freqLabel: v.equip.sounder.freq && v.equip.sounder.freq.main });
     }
     lap(SEC.sounder);
     if (v.phase === 'docked') arriveAndSettle();

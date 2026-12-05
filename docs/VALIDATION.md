@@ -1,5 +1,12 @@
 # 検証記録
 
+## 2026-12-05 — PLAN_R16B 段2：魚探を手で合わせる（C370・C371）
+
+- `node tools/simgolden.mjs`：`sim` 4つが前と同じ（a57e7e08・1252ee62・660e2326・3b8bb95b）。操作は画面の側だけで、`sounderCommand` は voyage を受け取らず、`sounderLogic.js`・`sounderView.js` は `core/voyage` を読み込まず乱数も使わない（テストで確かめている）。
+- lint クリーン、`npm test` 399件（`tests/sounderlogic.test.js` に6件足した：感度の表・レンジ・シフト・感度/送り/WL・保存の読み戻し・釣果に触れない形）、PC e2e 188/188（足した4件：感＋2回で G7 かつ明るい画素〔色表の8番以上〕が増える、レ＋で手動・0 で自動、ホイールで感度が上がる、再読み込みで設定が残る）、スマホ 160/160、`build:page` 成功。
+- e2e の直し：ソナーの `[data-cmd=gainUp]` が魚探の同じ名前のボタンに当たるので `[data-act=sonarCmd]` を足した。
+- 目視：`tests/e2e/out/28-sounder-knobs.png`（見出しの2行目・G8 で絵が明るくなり雑音が増える・上の帯 `G 8`）。
+
 ## 2026-12-05 — PLAN_R16B 段1：魚探の色と画面の印（C368・C369）
 
 - `node tools/simgolden.mjs`：`sim` 4つが前と同じ（a57e7e08・1252ee62・660e2326・3b8bb95b）。`data.js` に `freq` を足しても海の計算は変わらない。

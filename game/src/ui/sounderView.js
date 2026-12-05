@@ -3,21 +3,24 @@
 import { isShown } from './shown.js';
 import { canvasDpr } from './canvasDpr.js';
 import { INST_COLORS, INST_LUT32 as LUT32 } from './instColors.js';
-import { sounderLayout, scaleStep } from './sounderLogic.js';
+import { sounderLayout, scaleStep, gainLut, SOUNDER_SET_DEFAULT } from './sounderLogic.js';
 
 const MONO = 'ui-monospace, Menlo, Consolas, monospace';
 
 export function createSounderView(canvas) {
-  let range = 40;
+  let autoRange = 40; // what the automatic range shows (it follows the depth, with hysteresis)
+  const shown = { range: 40, shift: 0, pxPerCol: 1 }; // what the last picture showed, for hit()
+  let lutGain = -1;
+  let lut = null; // the gain table of the setting now
   let img = null;
   let img32 = null;
   let off = null;
-  const drawn = { valid: false, ping: 0, w: 0, h: 0, r: 0, last: null }; // what the offscreen picture shows now
+  const drawn = { valid: false, ping: 0, sig: '', last: null }; // what the offscreen picture shows now
   function chooseRange(bottom, cap = 100) {
     // down to the deepest the sounder can see (the sea reaches about 200 m in the far trench)
     const want = Math.max(20, Math.min(cap, Math.ceil((bottom + 8) / 10) * 10));
-    if (want > range || want < range - 10) range = want; // hysteresis
-    return range;
+    if (want > autoRange || want < autoRange - 10) autoRange = want; // hysteresis
+    return autoRange;
   }
   function draw(obs, opts = {}) {
     if (!isShown(canvas)) return; // not on screen (display:none): its size would read as 0
@@ -42,7 +45,25 @@ export function createSounderView(canvas) {
       drawn.valid = false;
     }
     const last = cols[cols.length - 1];
-    const r = chooseRange(last ? last.bottom : 30, last ? Math.round(last.bins.length * last.binSize) : 100);
+    const autoR = chooseRange(last ? last.bottom : 30, last ? Math.round(last.bins.length * last.binSize) : 100);
+    // the knobs (they change this picture only; the recorded columns are as they were)
+    const set = opts.set || SOUNDER_SET_DEFAULT;
+    const manual = set.rangeMode === 'manual';
+    const r = manual ? set.range : autoR;
+    const shift = manual ? set.shift : 0;
+    const pxPerCol = set.speed; // picture pixels per ping column: ×1 one, ×2 two, ×0.5 every other column
+    if (lutGain !== set.gain) {
+      lut = gainLut(set.gain);
+      lutGain = set.gain;
+    }
+    shown.range = r;
+    shown.shift = shift;
+    shown.pxPerCol = opts.fit ? plotW / Math.max(1, cols.length) : pxPerCol;
+    // the column shown at pixel column c of the picture
+    const colAt = (c) => {
+      const colIdx = opts.fit ? Math.floor((c * cols.length) / plotW) : cols.length - 1 - Math.floor((plotW - 1 - c) / pxPerCol);
+      return colIdx >= 0 ? cols[colIdx] : null;
+    };
     // only the pings that arrived since the last picture are painted: the rest of the picture slides left
     const px32 = img32;
     const paintCol = (c, col) => {
@@ -54,41 +75,39 @@ export function createSounderView(canvas) {
       const bins = col.bins;
       const nb = bins.length;
       const step = r / plotH / col.binSize;
+      const base = shift / col.binSize;
       for (let yPx = 0; yPx < plotH; yPx++) {
-        const bi = Math.floor((yPx + 0.5) * step);
-        px32[yPx * plotW + c] = LUT32[bi < nb ? bins[bi] : 0];
+        const bi = Math.floor(base + (yPx + 0.5) * step);
+        px32[yPx * plotW + c] = LUT32[bi >= 0 && bi < nb ? lut[bins[bi]] : 0];
+      }
+      if (set.wl) {
+        // the white line: the first 0.4 m under the bottom, at least one pixel
+        const y0 = Math.max(0, Math.floor(((col.bottom - shift) / r) * plotH));
+        const y1 = Math.min(plotH, Math.max(y0 + 1, Math.ceil(((col.bottom + 0.4 - shift) / r) * plotH)));
+        for (let yPx = y0; yPx < y1; yPx++) px32[yPx * plotW + c] = 0xffffffff;
       }
     };
     const fresh = obs.pingCount - drawn.ping;
-    const slide = !opts.fit && drawn.valid && drawn.w === plotW && drawn.h === plotH && drawn.r === r && fresh >= 0 && fresh < plotW && fresh <= cols.length;
-    const n = opts.fit ? cols.length : Math.min(cols.length, plotW);
+    const sig = `${plotW}x${plotH}|${r}|${shift}|${set.gain}|${set.wl}`;
+    const slide = !opts.fit && pxPerCol === 1 && drawn.valid && drawn.sig === sig && fresh >= 0 && fresh < plotW && fresh <= cols.length;
+    const n = opts.fit ? cols.length : Math.min(cols.length, Math.ceil(plotW / pxPerCol));
     if (slide && (fresh > 0 || drawn.last === last)) {
       if (fresh > 0) {
         for (let yPx = 0; yPx < plotH; yPx++) px32.copyWithin(yPx * plotW, yPx * plotW + fresh, (yPx + 1) * plotW);
-        for (let c = plotW - fresh; c < plotW; c++) paintCol(c, cols[cols.length - plotW + c] || null);
+        for (let c = plotW - fresh; c < plotW; c++) paintCol(c, colAt(c));
       }
     } else {
-      for (let c = 0; c < plotW; c++) {
-        const colIdx = opts.fit ? Math.floor((c * cols.length) / plotW) : cols.length - plotW + c;
-        paintCol(c, colIdx >= 0 ? cols[colIdx] : null);
-      }
+      for (let c = 0; c < plotW; c++) paintCol(c, colAt(c));
     }
-    drawn.valid = !opts.fit;
+    drawn.valid = !opts.fit && pxPerCol === 1;
     drawn.ping = obs.pingCount;
-    drawn.w = plotW;
-    drawn.h = plotH;
-    drawn.r = r;
+    drawn.sig = sig;
     drawn.last = last;
     off.getContext('2d').putImageData(img, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#05122b';
     ctx.fillRect(0, 0, cssW, cssH);
     ctx.drawImage(off, plotX, plotY, plotW, plotH);
-    // the column shown at each pixel column of the picture (for the minute marks and the A-scope)
-    const colAt = (c) => {
-      const colIdx = opts.fit ? Math.floor((c * cols.length) / plotW) : cols.length - plotW + c;
-      return colIdx >= 0 ? cols[colIdx] : null;
-    };
     ctx.font = `10px ${MONO}`;
     ctx.textBaseline = 'alphabetic';
     if (L.header) {
@@ -98,7 +117,8 @@ export function createSounderView(canvas) {
       ctx.fillStyle = '#d7f2ff';
       ctx.textAlign = 'left';
       let tx = 6;
-      for (const t of [opts.freqLabel || '', `R ${r}m`, 'G 5', '送 ×1']) {
+      const rText = `R ${shift > 0 ? `${shift}-${shift + r}m` : `${r}m`}${manual ? ' 手' : ''}`;
+      for (const t of [opts.freqLabel || '', rText, `G ${set.gain}`, `送 ×${set.speed}`]) {
         if (!t) continue;
         ctx.fillText(t, tx, 10);
         tx += ctx.measureText(t).width + 10;
@@ -135,9 +155,10 @@ export function createSounderView(canvas) {
       if (last) {
         const nb = last.bins.length;
         const step = r / plotH / last.binSize;
+        const base = shift / last.binSize;
         for (let yPx = 0; yPx < plotH; yPx++) {
-          const bi = Math.floor((yPx + 0.5) * step);
-          const v = bi < nb ? last.bins[bi] : 0;
+          const bi = Math.floor(base + (yPx + 0.5) * step);
+          const v = bi >= 0 && bi < nb ? lut[last.bins[bi]] : 0;
           if (v < 8) continue;
           ctx.fillStyle = INST_COLORS[Math.min(15, v >> 4)];
           ctx.fillRect(ax + 1, plotY + yPx, Math.max(1, Math.round((v / 255) * 20)), 1);
@@ -149,8 +170,8 @@ export function createSounderView(canvas) {
     ctx.fillStyle = 'rgba(255,255,255,0.85)';
     ctx.textAlign = 'left';
     const stepM = scaleStep(r);
-    for (let d = stepM; d <= r; d += stepM) {
-      const y = plotY + (d / r) * plotH;
+    for (let d = (Math.floor(shift / stepM) + 1) * stepM; d <= shift + r + 1e-9; d += stepM) {
+      const y = plotY + ((d - shift) / r) * plotH;
       ctx.fillRect(sx, y - 0.5, 5, 1);
       ctx.fillText(`${d}`, sx + 7, Math.min(cssH - 2, y + 3));
     }
@@ -160,7 +181,8 @@ export function createSounderView(canvas) {
     if (opts.lines) {
       for (const l of opts.lines) {
         if (l.phase === 'idle' || l.phase === 'prep' || l.phase === 'unhook') continue;
-        const y = plotY + (l.depth / r) * plotH;
+        const y = plotY + ((l.depth - shift) / r) * plotH;
+        if (y < plotY - 5 || y > plotY + plotH + 5) continue; // (shifted out of the picture)
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.moveTo(pr - 1, y);
@@ -168,7 +190,7 @@ export function createSounderView(canvas) {
         ctx.lineTo(pr - 9, y + 5);
         ctx.fill();
         if (l.tana != null) {
-          const ty = plotY + (l.tana / r) * plotH;
+          const ty = plotY + ((l.tana - shift) / r) * plotH;
           ctx.strokeStyle = 'rgba(255,255,255,0.45)';
           ctx.setLineDash([3, 3]);
           ctx.beginPath();
@@ -247,9 +269,14 @@ export function createSounderView(canvas) {
     const qy = py - plotY;
     if (qx < 0 || qx >= plotW || qy < 0 || qy >= plotH) return null;
     const cols = obs.cols;
-    const col = cols[cols.length - plotW + Math.floor(qx)];
+    const idx = cols.length - 1 - Math.floor((plotW - 1 - Math.floor(qx)) / shown.pxPerCol);
+    const col = cols[idx];
     if (!col) return null;
-    return { col, depth: (qy / plotH) * range };
+    return { col, depth: shown.shift + (qy / plotH) * shown.range };
   }
-  return { draw, hit };
+  /** The range the automatic mode shows now (the buttons step from it when the player takes the range by hand). */
+  function autoRangeNow() {
+    return autoRange;
+  }
+  return { draw, hit, autoRange: autoRangeNow };
 }

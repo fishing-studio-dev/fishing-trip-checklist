@@ -210,6 +210,32 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const pickPref = await page.evaluate(() => window.__ryoshi.app.voyage.tanaPref.handline);
       check('PLAN_R16B 段1: a tap on the sounder picture picks the layer for 棚の「反応」 (the picture moved: the tap still lands on the right depth)', pickPref.mode === 'echo' && pickPref.value > 0, JSON.stringify(pickPref));
       await page.click('[data-act=tanaMode][data-mode=auto]');
+      // PLAN_R16B 段2: the knobs. 感＋ twice makes G7 and more of the picture bright (colour 8 and over); レ＋ takes the range by hand; 0 brings the automatic range back
+      const brightOf = () => page.evaluate((colors) => {
+        const c = document.getElementById('sounder');
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        const want = new Set(colors.map((h) => (parseInt(h.slice(1, 3), 16) << 16) | (parseInt(h.slice(3, 5), 16) << 8) | parseInt(h.slice(5, 7), 16)));
+        let n = 0;
+        for (let i = 0; i < d.length; i += 4) if (want.has((d[i] << 16) | (d[i + 1] << 8) | d[i + 2])) n++;
+        return n;
+      }, ['#e6e632', '#f0b428', '#f08228', '#eb5028', '#dc2828', '#b41e1e', '#8c1a14', '#701410']);
+      await sleep(500);
+      const bright0 = await brightOf();
+      await page.click('[data-act=sounderCmd][data-cmd=gainUp]');
+      await page.click('[data-act=sounderCmd][data-cmd=gainUp]');
+      await sleep(600);
+      const gainLabel = (await page.textContent('#sounderGain')).trim();
+      const bright1 = await brightOf();
+      check('PLAN_R16B 段2: 感＋ twice makes G7 and the picture gets more bright pixels', gainLabel === 'G7' && bright1 > bright0, `${gainLabel}, bright ${bright0} -> ${bright1}`);
+      await page.click('[data-act=sounderCmd][data-cmd=rangeUp]');
+      const man = await page.evaluate(() => ({ set: window.__ryoshi.app.sounderSet, auto: document.getElementById('sounderAuto').classList.contains('hit') }));
+      await press('0');
+      const aut = await page.evaluate(() => ({ set: window.__ryoshi.app.sounderSet, auto: document.getElementById('sounderAuto').classList.contains('hit') }));
+      check('PLAN_R16B 段2: レ＋ takes the range by hand (自動 loses its light), the key 0 brings the automatic range back', man.set.rangeMode === 'manual' && !man.auto && aut.set.rangeMode === 'auto' && aut.auto, JSON.stringify({ man, aut }));
+      await page.evaluate(() => document.getElementById('sounder').dispatchEvent(new window.WheelEvent('wheel', { deltaY: -100, cancelable: true })));
+      const wheelGain = await page.evaluate(() => window.__ryoshi.app.sounderSet.gain);
+      check('PLAN_R16B 段2: the wheel over the sounder raises the gain (7 -> 8)', wheelGain === 8, `gain ${wheelGain}`);
+      await shot('28-sounder-knobs');
     }
     for (let pass = 0; pass < 3; pass++) {
       await ff(480);
@@ -493,6 +519,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // ---------------------------------------------------------------- reload -> restore
     await page.reload();
     await page.waitForSelector('#portChart');
+    // PLAN_R16B 段2: the gain set at sea (8) is kept in this browser and read back; put the defaults back for the rest of the run
+    const keptSet = await page.evaluate(() => ({ kept: JSON.parse(localStorage.getItem('ryoshi-game:sounderSet') || '{}'), now: window.__ryoshi.app.sounderSet }));
+    check('PLAN_R16B 段2: the sounder settings survive a reload', keptSet.kept.gain === 8 && keptSet.now.gain === 8, JSON.stringify(keptSet));
+    await page.evaluate(() => {
+      localStorage.removeItem('ryoshi-game:sounderSet');
+      window.__ryoshi.app.sounderSet = { gain: 5, rangeMode: 'auto', range: 60, shift: 0, speed: 1, wl: false, zoom: 'off', span: 10, mz: 20, freq: 'main' };
+    });
     s = await st();
     check('A12: reload restores funds, both method levels, gear and knowledge', s.funds === snap.funds && s.xp === snap.xp && s.trollXp === snap.trollXp && s.troll === snap.troll && s.reports >= snap.reports && s.day === snap.day, JSON.stringify({ snap, now: s }));
     await page.click('[data-act=log]');
@@ -950,8 +983,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     for (let i = 0; i < 3; i++) await pg.click('[data-cmd=tiltDown]');
     const tiltNow = await pg.evaluate(() => ({ label: document.getElementById('sonarTilt').textContent, tilt: window.__ryoshi.app.voyage.sonar.tilt }));
     check('PLAN_R16: pressing 俯▼ three times makes the tilt 8°', tiltNow.label === '8°' && tiltNow.tilt === 8, JSON.stringify(tiltNow));
-    await pg.click('[data-cmd=gainUp]');
-    await pg.click('[data-cmd=gainUp]');
+    await pg.click('[data-act=sonarCmd][data-cmd=gainUp]');
+    await pg.click('[data-act=sonarCmd][data-cmd=gainUp]');
     const gainNow = await pg.textContent('#sonarGain');
     const trainOff = await pg.isDisabled('#sonarTrainL');
     await pg.click('#sonarSector');
@@ -960,8 +993,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     check('PLAN_R16 段3: 感＋ twice makes the gain G7; 全周 pressed once reads 半周 and ◀ ▶ can be pressed (they could not at 全周)', gainNow.trim() === 'G7' && sectorNow === '半周' && trainOff && trainOn, JSON.stringify({ gainNow, sectorNow, trainOff, trainOn }));
     await pg.click('#sonarSector');
     await pg.click('#sonarSector'); // back to 全周
-    await pg.click('[data-cmd=gainDown]');
-    await pg.click('[data-cmd=gainDown]');
+    await pg.click('[data-act=sonarCmd][data-cmd=gainDown]');
+    await pg.click('[data-act=sonarCmd][data-cmd=gainDown]');
     await ff(60); // a whole turn of the beam (about 20 s at ×1), so the picture is there to look at
     await sleep(500);
     const sbox = await pg.locator('#sonar').boundingBox();
