@@ -774,12 +774,14 @@ function sounderEffect(cur, item) {
   const a = cur.sounder;
   const b = item.sounder;
   return `<div class="table-wrap"><table class="data wrap"><tr><th>効果</th><th class="num">現在</th><th class="num">取り付け後</th></tr>
-  <tr><td>ビームの幅（狭いほど反応を分けて映す）</td><td class="num">${a.halfAngleDeg * 2}°</td><td class="num up">${b.halfAngleDeg * 2}°</td></tr>
+  <tr><td>高周波の幅（狭いほど真下だけを分けて映す）</td><td class="num">${a.halfAngleDeg * 2}°</td><td class="num up">${b.halfAngleDeg * 2}°</td></tr>
+  <tr><td>低周波（広く拾う）</td><td class="num">${a.low ? `あり（幅${a.low.halfAngleDeg * 2}°）` : 'なし'}</td><td class="num ${b.low && !a.low ? 'up' : ''}">${b.low ? `あり（幅${b.low.halfAngleDeg * 2}°）` : 'なし'}</td></tr>
   <tr><td>表示の細かさ</td><td class="num">${a.binSize}m</td><td class="num up">${b.binSize}m</td></tr>
   <tr><td>探れる深さ</td><td class="num">${a.maxRange}m</td><td class="num up">${b.maxRange}m</td></tr>
   <tr><td>弱い反応</td><td class="num">${a.gainK >= 800 ? 'よく拾う' : '標準'}</td><td class="num ${b.gainK > a.gainK ? 'up' : ''}">${b.gainK >= 800 ? 'よく拾う' : '標準'}</td></tr>
   <tr><td>反応の深さの数字</td><td class="num">${a.readout ? 'あり' : 'なし'}</td><td class="num ${b.readout && !a.readout ? 'up' : ''}">${b.readout ? 'あり' : 'なし'}</td></tr>
   <tr><td>左右の帯（サイドビュー）</td><td class="num">${a.side ? `左右${a.side.range}m` : 'なし'}</td><td class="num ${b.side && !a.side ? 'up' : ''}">${b.side ? `左右${b.side.range}mずつ` : 'なし'}</td></tr>
+  <tr><td>底質の帯</td><td class="num">${a.bottomId ? 'あり' : 'なし'}</td><td class="num ${b.bottomId && !a.bottomId ? 'up' : ''}">${b.bottomId ? 'あり（泥・砂・礫・岩）' : 'なし'}</td></tr>
   <tr><td>自作海底図</td><td class="num">${a.mapping ? 'あり' : 'なし'}</td><td class="num ${b.mapping && !a.mapping ? 'up' : ''}">${b.mapping ? 'あり（10mごと）' : 'なし'}</td></tr></table></div>`;
 }
 

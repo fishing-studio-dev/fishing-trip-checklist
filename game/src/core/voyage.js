@@ -278,8 +278,8 @@ export function stepVoyage(v) {
   // sounder pings on a fixed schedule, regardless of what the UI shows
   if (w.step % SIM.PING_EVERY_STEPS === 0) {
     const col = pingColumn(w, v.boat.x, v.boat.y, v.equip.sounder, v.obs.pingCount);
-    // a two-frequency sounder: the low frequency's column, one a second, only for the screen (the automatic tana, the marks and
-    // the fisher's sense read `obs.cols` as before; this one is not saved)
+    // a two-frequency sounder: the low frequency's column, one a second: the screen's low picture; the automatic tana reads it when the narrow beam shows nothing
+    // (the marks and the fisher's sense read `obs.cols` as before)
     if (v.equip.sounder.low && v.obs.pingCount % 2 === 0) {
       if (!v.obs.low) v.obs.low = [];
       v.obs.low.push({ ...pingColumn(w, v.boat.x, v.boat.y, v.equip.sounder.low, v.obs.pingCount), ping: v.obs.pingCount });
@@ -551,7 +551,7 @@ export function liveBaitSteps(v) {
     steps.push({ id: 'bait', ok: n > 0, text: n > 0 ? `活きアジ ${n}尾（魚倉）` : '活きアジがない → まず一本釣りでアジを釣る（T で一本釣りに）' });
   }
   const echo = midWaterEcho(v);
-  const rock = v.obs.cols.slice(-60).some((c) => c.bottomCenter - c.bottom > 1.5);
+  const rock = v.obs.cols.slice(-60).some((c) => c.bt === 3 || c.bottomCenter - c.bottom > 1.5);
   const face = reefFace(v, rock);
   steps.push(face ? { id: 'face', ...face } : { id: 'face', ok: false, text: '瀬や大きな根へ（潮が当たる側＝潮表にエサが溜まり、青物が付く）。海図の瀬・自分の印・ソナーが手掛かり' });
   // the stream: 青物 feed while it runs; at slack they stop

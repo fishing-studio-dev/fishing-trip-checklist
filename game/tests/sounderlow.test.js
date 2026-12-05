@@ -38,6 +38,8 @@ function es2Voyage({ withLow = true } = {}) {
 }
 
 test('the two-frequency sounders have a low frequency (wide, 0.5 m), the single one does not', () => {
+  assert.equal(EQUIPMENT.sounder_es1w.sounder.low.halfAngleDeg, 23);
+  assert.equal(EQUIPMENT.sounder_es1w.sounder.freq.low, '低 50k');
   for (const id of ['sounder_es2', 'sounder_sv1']) {
     const s = EQUIPMENT[id].sounder;
     assert.equal(s.low.halfAngleDeg, 23);
@@ -49,7 +51,7 @@ test('the two-frequency sounders have a low frequency (wide, 0.5 m), the single 
   assert.equal(EQUIPMENT.sounder_es1.sounder.freq.main, '50kHz');
 });
 
-test('the low-frequency columns do not change the simulation: the same sea and catch with or without them', () => {
+test('over the school the low-frequency columns do not change the result: the same sea and catch with or without them', () => {
   const a = es2Voyage({ withLow: true });
   const b = es2Voyage({ withLow: false });
   const la = fishFor(a.v, 300);
@@ -61,7 +63,7 @@ test('the low-frequency columns do not change the simulation: the same sea and c
   assert.deepEqual(la.landed, lb.landed);
 });
 
-test('a low column is made every second ping and at most 180 are kept; a saved voyage reads them back as none', () => {
+test('a low column is made every second ping and at most 180 are kept; a saved voyage keeps the newest 20 and reads them back', () => {
   const { dep, v } = es2Voyage();
   advanceVoyage(v, 20); // 40 pings
   assert.equal(v.obs.pingCount, 40);
@@ -71,16 +73,17 @@ test('a low column is made every second ping and at most 180 are kept; a saved v
   advanceVoyage(v, 400);
   assert.equal(v.obs.low.length, LOW_COLS);
   const snap = snapshotVoyage(v, NOW);
-  assert.deepEqual(snap.data.obs.low, []);
+  assert.equal(snap.data.obs.low.length, 20);
   const r = restoreVoyage(JSON.parse(JSON.stringify(snap)), dep.activeVoyage);
   assert.ok(r.ok, r.reason);
-  assert.deepEqual(r.voyage.obs.low, []);
+  assert.equal(r.voyage.obs.low.length, 20);
+  assert.ok(r.voyage.obs.low.every((c) => c.bins instanceof Uint8Array && c.ping % 2 === 0));
   // and the voyage goes on making them
   advanceVoyage(r.voyage, 10);
-  assert.equal(r.voyage.obs.low.length, 10);
+  assert.equal(r.voyage.obs.low.length, 30);
 });
 
-test('beside a small school the low frequency sees it and the high one does not (beam widths 46° and 28°)', () => {
+test('beside a small school the low frequency sees it and the high one does not (beam widths 46° and 12°)', () => {
   const spec = EQUIPMENT.sounder_es2.sounder;
   const school = denseSchool({ a: { x: 1500, y: 1500 }, sigmaH: 6, fixedOffBottom: 5 });
   const p = createProfile({ worldSeed: 1, now: NOW });
@@ -94,9 +97,9 @@ test('beside a small school the low frequency sees it and the high one does not 
   assert.ok(Math.abs(depthAt(1500, 1500) - 39.4) < 0.5, `depth ${depthAt(1500, 1500)}`);
   const lowSeen = mean(24, spec.low);
   const highSeen = mean(24, spec);
-  assert.ok(lowSeen >= 0.3, `low ${lowSeen}`);
-  assert.ok(highSeen < 0.1, `high ${highSeen}`);
-  // 20 m away both see it, 28 m away neither does
-  assert.ok(mean(20, spec.low) >= 0.5 && mean(20, spec) >= 0.5, `20 m: ${mean(20, spec.low)} ${mean(20, spec)}`);
-  assert.ok(mean(28, spec.low) < 0.1 && mean(28, spec) < 0.1, `28 m: ${mean(28, spec.low)} ${mean(28, spec)}`);
+  assert.ok(lowSeen >= 0.5, `low ${lowSeen}`);
+  assert.ok(highSeen < 0.05, `high ${highSeen}`);
+  // 16 m away both see it, 28 m away neither does
+  assert.ok(mean(16, spec.low) >= 0.9 && mean(16, spec) >= 0.9, `16 m: ${mean(16, spec.low)} ${mean(16, spec)}`);
+  assert.ok(mean(28, spec.low) < 0.15 && mean(28, spec) < 0.15, `28 m: ${mean(28, spec.low)} ${mean(28, spec)}`);
 });

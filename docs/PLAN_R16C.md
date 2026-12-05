@@ -249,6 +249,12 @@ PLAN_R16（ソナー）・PLAN_R16B（魚探の画面と操作）の続き。こ
    - **稼ぎの確かめ**（1つずつ走らせる。1本 3〜6分）：`node tools/econone.mjs <漁法> 10,11,12,13 5 cruiser_2` の `avg net` が、handline 133,072・otoshikomi 39,574・oyogase 126,305・jigging 174,337。`node tools/econone.mjs <漁法> 10,11,12,13 3 skiff_1` は handline 24,227・jigging 71,773（和船は ES-1 のまま＝今と同じ）。同じ計算なので同じ値になる。**どれかが 1% を超えて違ったら、未決事項に書いて止まる。**
    - `npm run score` を走らせ、前回との差を VALIDATION に書く（search は悪くなってよい。「いい反応まで」が 1.3 倍を超えたら未決事項）。
 
+### 段2 実施メモ（2026-12-05、Sonnet 5.5）
+
+- 計画どおりに実装した。`tests/sounderlow.test.js` の書き換えは名指しの3件（題と中身）。ほかに「二周波の読み」「保存→再開」「ES-1W が付く」は新規 `tests/twofreq.test.js` に置いた。
+- 稼ぎの6つ・`simgolden`（`core`・`sim`）とも計画の値と一致。未決事項は書かなかった。
+- 売り場の表（`sounderEffect`）に、計画の「高周波の幅」「低周波」の行と、「底質の帯」の行を足した（「自作海底図」の行の書き換えは段3）。
+
 ---
 
 ## 段3：線の測深と自作海底図（Sonnet 5.5・high）

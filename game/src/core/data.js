@@ -784,14 +784,23 @@ export const EQUIPMENT = {
     desc: '下向きの単周波（50kHz、幅約44°）。広く拾うが粗い。水深と魚群の反応を時間の履歴で映す。',
     sounder: { halfAngleDeg: 22, binSize: 0.5, maxRange: 200, noise: 0.12, gainK: 350, freq: { main: '50kHz' } },
   },
+  sounder_es1w: {
+    id: 'sounder_es1w',
+    type: 'sounder',
+    mount: 'sounder',
+    name: '二周波魚探 ES-1W',
+    price: 35000,
+    desc: '小型の操舵席にも付く二周波。高周波（200kHz・幅15°）で真下を細かく、低周波（50kHz・幅46°）で広く拾い、左右に並べて見られる。',
+    sounder: { halfAngleDeg: 7.5, binSize: 0.5, maxRange: 200, noise: 0.1, gainK: 450, low: { halfAngleDeg: 23, binSize: 0.5, maxRange: 200, noise: 0.1, gainK: 450 }, freq: { main: '高 200k', low: '低 50k' } },
+  },
   sounder_es2: {
     id: 'sounder_es2',
     type: 'sounder',
     mount: 'sounder_l',
-    name: '二周波魚探 ES-2',
+    name: 'プロッタ魚探 ES-2',
     price: 70000,
-    desc: '高周波（200kHz）と低周波（50kHz）の二周波。高周波は真下を細かく、低周波は広く拾う。左右に並べて見られる。反応の深さを数字で出す。大型の操舵室に付ける。',
-    sounder: { halfAngleDeg: 14, binSize: 0.25, maxRange: 250, noise: 0.05, gainK: 850, readout: true, bottomId: true, low: { halfAngleDeg: 23, binSize: 0.5, maxRange: 250, noise: 0.08, gainK: 850 }, freq: { main: '高 200k', low: '低 50k' } },
+    desc: '高周波（200kHz・幅12°）と低周波（50kHz・幅46°）の二周波。高周波は真下を細かく、低周波は広く拾う。左右に並べて見られる。反応の深さを数字で出す。大型の操舵室に付ける。',
+    sounder: { halfAngleDeg: 6, binSize: 0.25, maxRange: 250, noise: 0.05, gainK: 850, readout: true, bottomId: true, low: { halfAngleDeg: 23, binSize: 0.5, maxRange: 250, noise: 0.08, gainK: 850 }, freq: { main: '高 200k', low: '低 50k' } },
   },
   sounder_sv1: {
     id: 'sounder_sv1',
@@ -799,8 +808,8 @@ export const EQUIPMENT = {
     mount: 'sounder_l',
     name: 'サイドビュー魚探 SV-1',
     price: 180000,
-    desc: 'ES-2と同じ二周波の魚探（高周波200kHzと低周波50kHz、左右に並べて見られる）に加え、船の左右それぞれ60mの海底と底近くの魚を帯状に映す。測った水深を10mごとに記録し、自分だけの細かい海図（自作海底図）を作る。大型の操舵室に付ける。',
-    sounder: { halfAngleDeg: 14, binSize: 0.25, maxRange: 250, noise: 0.05, gainK: 850, readout: true, bottomId: true, low: { halfAngleDeg: 23, binSize: 0.5, maxRange: 250, noise: 0.08, gainK: 850 }, freq: { main: '高 200k', low: '低 50k' }, side: { range: 60, res: 5 }, mapping: true },
+    desc: 'ES-2と同じ二周波の魚探（高周波200kHz・幅12°と低周波50kHz・幅46°、左右に並べて見られる）に加え、船の左右それぞれ60mの海底と底近くの魚を帯状に映す。測った水深を10mごとに記録し、自分だけの細かい海図（自作海底図）を作る。大型の操舵室に付ける。',
+    sounder: { halfAngleDeg: 6, binSize: 0.25, maxRange: 250, noise: 0.05, gainK: 850, readout: true, bottomId: true, low: { halfAngleDeg: 23, binSize: 0.5, maxRange: 250, noise: 0.08, gainK: 850 }, freq: { main: '高 200k', low: '低 50k' }, side: { range: 60, res: 5 }, mapping: true },
   },
   reel_hand: {
     id: 'reel_hand',
@@ -902,9 +911,21 @@ export const EQUIPMENT = {
 // What each upgrade changes and where you will notice it in play — shown when
 // buying and right after fitting (players could not tell what ES-2 did).
 export const GUIDES = {
+  sounder_es1w: {
+    changes: [
+      '二周波になる。高周波（幅15°）は真下だけを細かく映し、低周波（幅46°）は広く拾う。左右に並べて見られる（キー 7）。',
+      '低周波だけに映る反応は、真下ではなく横にいる。青物やマダイは、低周波に先に映る。',
+      '雑音が少し減り、弱い反応を少し拾う。表示の細かさ・探れる深さは ES-1 と同じ。',
+    ],
+    inPlay: [
+      '走って探すときは低周波、止める場所を決めるときは高周波。',
+      '自動の棚は高周波を読み、何も映らないときだけ低周波の反応に合わせる。',
+    ],
+    note: '魚の種類・食い気・どの漁が良いかは表示しません（見立てはプレイヤーが行う）。',
+  },
   sounder_es2: {
     changes: [
-      'ビームが細くなる（幅44°→28°）。真下の狭い範囲だけを映すので、群れの真上にいるときだけ反応が濃く出て、外れるとすぐ薄くなる。近くの別の群れや底の起伏が混ざりにくい。',
+      '高周波のビームがとても細くなる（幅12°）。低周波は幅46°。真下の狭い範囲だけを映すので、群れの真上にいるときだけ反応が濃く出て、外れるとすぐ薄くなる。近くの別の群れや底の起伏が混ざりにくい。',
       '感度が上がり雑音が減る。ES-1ではほとんど見えなかった薄い反応（散らばったマダイ、群れの縁）が青〜緑で映る。',
       '表示の細かさが2倍（0.5m→0.25m）。底べったりの反応が底の線から離れて見え、群れの上端・下端がはっきりする。',
       '魚群反応の深さを数字で表示する（例：「反応 21〜25m・底から3m」）。',

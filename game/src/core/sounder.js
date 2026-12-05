@@ -272,10 +272,18 @@ export function pushColumn(obs, col) {
  * Returns the sinker depth; hooks sit 1.0–4.0 m above it.
  */
 export function readTana(obs, method, maxDepth, nCols = 12) {
-  const cols = obs.cols.slice(-nCols);
+  const r = readCols(obs.cols.slice(-nCols), method, maxDepth, null);
+  if (r.source !== 'bottom' || !obs.low || !obs.low.length) return r;
+  // 二周波: nothing under the boat on the narrow beam — the wide beam may show fish beside it (the same seconds: half as many columns)
+  const lo = readCols(obs.low.slice(-Math.ceil(nCols / 2)), method, maxDepth, obs.cols[obs.cols.length - 1].bottom);
+  return lo.source === 'echo' ? { ...lo, band: 'low' } : r;
+}
+
+/** The strongest echo of these columns (averaged), as a tana; `bottomOf` overrides the last column's seabed (the narrow beam's is the true one). */
+function readCols(cols, method, maxDepth, bottomOf) {
   if (!cols.length) return { tana: null, source: 'none', echoDepth: null };
   const last = cols[cols.length - 1];
-  const bottom = last.bottom;
+  const bottom = bottomOf != null ? bottomOf : last.bottom;
   const bin = last.binSize;
   const nBins = last.bins.length;
   const avg = new Float32Array(nBins);
@@ -284,7 +292,7 @@ export function readTana(obs, method, maxDepth, nCols = 12) {
   let bestV = 0;
   for (let i = 0; i < nBins; i++) {
     const z = (i + 0.5) * bin;
-    if (z < 2.5 || z > bottom - 0.8) continue;
+    if (z < 2.5 || z > Math.min(bottom, last.bottom) - 0.8) continue;
     if (avg[i] > bestV) {
       bestV = avg[i];
       best = i;
