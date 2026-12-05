@@ -33,6 +33,7 @@ const LABEL_CLASS = {
   昨日の情報あり: 'good',
   自分の実績あり: 'good',
   似た条件の記録あり: 'good',
+  前は釣れなかった: 'warn',
   情報が古い: 'warn',
   反応なしの報告あり: 'warn',
   まだ話が少ない: '',
@@ -487,6 +488,7 @@ export function portScreen(app) {
   return `<div class="sheet wide port-sheet">
   <div class="port-head"><h1>港 <span class="tag">${esc(calendarOf(today).label)}・${app.nightTrip ? `夕方${fmtClock(dayTimes(today).night.depart)} 出港（イカ釣り）` : `朝${fmtClock(dayTimes(today).depart)} 出港`}</span></h1><nav class="port-tabs" role="tablist">${tabs}</nav></div>
   ${page('today', `
+  ${portGoalsHtml(app, today)}
   ${todayStrip(app, today)}
   ${app.notice ? `<div class="card" style="margin-bottom:12px;border-color:var(--warn)"><p>${esc(app.notice)}</p></div>` : ''}
   ${!p.logs.length && !app.guideOff ? firstDayCard() : ''}
@@ -536,6 +538,74 @@ export function portScreen(app) {
 function baitNote(used) {
   const parts = Object.entries(used || {}).map(([sp, c]) => [sp, c.s + c.m + c.l]).filter(([, n]) => n > 0);
   return parts.length ? `<p class="note">活きエサに使った魚：${parts.map(([sp, n]) => `${esc(SPECIES[sp].name)}${n}${SPECIES[sp].unit}`).join('・')}（売上には入りません）</p>` : '';
+}
+
+/**
+ * 帰港の画面の祝い（PLAN_R15 段3）: what today's landing deserves a word for, from the ledger (today's line is the last) and the receipt.
+ * Returns [{ text, good }]; nothing to say gives [].
+ */
+export function receiptCheers(profile, r) {
+  const out = [];
+  const ledger = profile.ledger || [];
+  const today = ledger[ledger.length - 1];
+  if (today && today.day === r.day) {
+    const before = ledger.slice(0, -1);
+    const best = before.reduce((m, l) => Math.max(m, l.net), -Infinity);
+    const c = calendarOf(today.day);
+    const season = ledger.filter((l) => { const k = calendarOf(l.day); return k.year === c.year && k.seasonIndex === c.seasonIndex; });
+    if (today.net > best && today.net >= 10000) out.push({ text: '自己最高の水揚げ', good: true });
+    else if (season.length >= 3 && season.every((l) => l === today || l.net < today.net)) out.push({ text: '今季いちばん', good: true });
+    const prev = before[before.length - 1];
+    if (prev) {
+      const d = today.net - prev.net;
+      if (d > 0) out.push({ text: `前の日より +${money(d)}`, good: true });
+      else if (d < 0) out.push({ text: `前の日より −${money(-d)}`, good: false });
+    }
+  }
+  for (const x of r.newRecords || []) if (x.kind === 'first') out.push({ text: `初めての魚：${SPECIES[x.species].name}`, good: true });
+  for (const [mId, x] of Object.entries(r.xp || {})) if (x.levelAfter > x.levelBefore && METHODS[mId]) out.push({ text: `${METHODS[mId].name} Lv${x.levelBefore}→Lv${x.levelAfter}`, good: true });
+  for (const o of r.orders || []) if (o.done) out.push({ text: `注文を納めた：${o.from}`, good: true });
+  return out;
+}
+
+/**
+ * 今の目標（PLAN_R15 段3）: up to three lines at the top of the port's first page — the order that is due first, the next thing to buy,
+ * and the 図鑑. Everything from what the player already has (nothing about the sea).
+ */
+export function portGoals(profile, today) {
+  const out = [];
+  const od = activeOrders(profile, today).slice().sort((a, b) => a.lastDay - b.lastDay)[0];
+  if (od) {
+    const left = od.lastDay - today;
+    out.push({ id: 'order', text: `注文：${od.from}へ ${SPECIES[od.species].name} ${Math.round((od.kg - (od.filledKg || 0)) * 10) / 10}kg（${left <= 0 ? '今日まで' : `あと${left}日`}）` });
+  }
+  const model = BOATS[profile.boat.model];
+  const owned = new Set([...Object.values(profile.boat.slots || {}), ...(profile.storage || [])].filter(Boolean).map((x) => x.itemId));
+  const wants = [];
+  for (const it of Object.values(EQUIPMENT)) {
+    if (owned.has(it.id) || !model.slots.some((sl) => fits(it, sl))) continue;
+    const price = itemPrice(profile, it);
+    if (price > profile.funds) wants.push({ name: it.name, price });
+  }
+  for (const o of boatOffers(profile)) {
+    if (BOATS[o.model].holdKg <= model.holdKg) continue;
+    const pay = planBoatPurchase(profile, o.id).payable;
+    if (pay > profile.funds) wants.push({ name: `${o.kind === 'used' ? '中古' : '新艇'}${BOATS[o.model].name}`, price: pay });
+  }
+  wants.sort((a, b) => a.price - b.price);
+  if (wants.length) out.push({ id: 'buy', text: `次の買い物：${wants[0].name} まであと ${money(wants[0].price - profile.funds)}` });
+  const fish = Object.keys(SPECIES).filter((sp) => !SPECIES[sp].bait);
+  const got = fish.filter((sp) => (profile.records || {})[sp]).length;
+  if (got < fish.length) out.push({ id: 'zukan', text: `図鑑 ${got}/${fish.length}種` });
+  return out;
+}
+
+function portGoalsHtml(app, today) {
+  if (app.phoneLand) return ''; // (a phone held sideways: the page is already as tall as it may be)
+  let goals = portGoals(app.profile, today);
+  if (!goals.length) return '';
+  if (app.isPhone) goals = [goals[0]]; // (one line on a phone: the first thing there is)
+  return `<div class="port-goals" id="portGoals"><span class="pg-k">今の目標</span>${goals.map((g) => `<span class="pg-line pg-${g.id}">${esc(g.text)}</span>`).join('')}</div>`;
 }
 
 export function receiptScreen(app) {
@@ -601,6 +671,7 @@ export function receiptScreen(app) {
   const verdict = `<div class="card full result-card"><div class="result-line"><span class="rk">今日の結果</span><b class="rv ${r.net >= 0 ? 'good' : 'bad'}">${r.net >= 0 ? '+' : '−'}${money(Math.abs(r.net))}</b><span class="rs">売上 ${money(r.sales)}・${nFish}尾 ${kgAll.toFixed(1)}kg・資金 ${money(r.fundsAfter)}</span>${best && SPECIES[best[0]] ? `<span class="rs hit">最大 ${esc(SPECIES[best[0]].name)} ${best[1].w.toFixed(2)}kg</span>` : ''}</div></div>`;
   return `<div class="sheet"><h1>帰港・水揚げ <span class="tag">${r.day}日目</span></h1>
   <div class="grid">${verdict}</div>
+  ${receiptCheers(app.profile, r).length ? `<div class="cheers" id="receiptCheers">${receiptCheers(app.profile, r).map((c) => `<span class="tag ${c.good ? 'good' : ''}">${esc(c.text)}</span>`).join('')}</div>` : ''}
   <p class="lead">魚倉の魚を一括で水揚げし、出漁経費を精算しました（自動）。${r.heardCount ? `海上で無線で聞いた話${r.heardCount}件も記録しました。` : ''}</p>
   <div class="grid">
     ${planHtml}
@@ -967,12 +1038,20 @@ export function opReviewCard(app) {
       <div class="mk-memo"><b>${esc(r.head)}</b></div>
       <ul class="op-review-lines">${r.lines.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></li>`;
   };
+  // what stays of today's operations (A6a): they join the log, which the morning's candidates read as 「自分の記録」
+  const by = new Map();
+  for (const l of logs) {
+    const k = `${l.area}・${METHODS[l.methodId].name}`;
+    by.set(k, (by.get(k) || 0) + l.count);
+  }
+  const kept = [...by.entries()].slice(0, 3).map(([k, n]) => `${k}：${n}尾`).join('、') + (by.size > 3 ? ' ほか' : '');
   const rows = logs.map((l, i) => row(l, i));
   const shown = rows.slice(0, 6).join('');
   const rest = rows.slice(6).join('');
   return `<div class="card full" id="opReview"><h2>今日の操業の答え合わせ</h2>
     <p class="note">帰港後に、その日の海を振り返って書いています。海の上では分からなかったことも含みます。</p>
-    <ul class="mk-list op-review-list">${shown}</ul>${rest ? `<details><summary>残りの操業（${logs.length - 6}回）</summary><ul class="mk-list op-review-list">${rest}</ul></details>` : ''}</div>`;
+    <ul class="mk-list op-review-list">${shown}</ul>${rest ? `<details><summary>残りの操業（${logs.length - 6}回）</summary><ul class="mk-list op-review-list">${rest}</ul></details>` : ''}
+    <p class="note" id="opKept">今日の操業は日誌に残り、明日からの候補の「自分の記録」に入ります（${esc(kept)}）。</p></div>`;
 }
 
 /** 今日の海の答え合わせ: where the fish fed best anywhere on the map today, and why (after the day; see dayreview.js). */

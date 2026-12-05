@@ -309,6 +309,7 @@ export function buildCandidates({ knowledge, logs, today, forecast, profile }) {
     else if (live.some((e) => e.origin.obsDay === today - 1)) labels.push('昨日の情報あり');
     if (own.withCatch) labels.push('自分の実績あり');
     if (own.similar.length) labels.push('似た条件の記録あり');
+    if (own.same.length && own.same.every((l) => !(l.count > 0))) labels.push('前は釣れなかった'); // every record of the place and method of the player's own is 0 fish
     if (live.length && freshest <= today - 2) labels.push('情報が古い');
     if (negatives.some((e) => !e.superseded && e.origin.obsDay >= today - 1)) labels.push('反応なしの報告あり');
     if (live.length <= 1 && !own.same.length) labels.push('まだ話が少ない');

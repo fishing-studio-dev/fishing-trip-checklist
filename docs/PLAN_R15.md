@@ -151,6 +151,11 @@
 - e2e に1件：港の画面に「今の目標」の行（`#portGoals`）がある。
 - `lint`・`test`・`build:page`・`e2e`・`mobile`。
 
+### 実施メモ（段3）
+
+- 変えたファイル：`src/core/knowledge.js`（札「前は釣れなかった」）、`src/ui/screens.js`（`receiptCheers`・`portGoals`・`portGoalsHtml`・`LABEL_CLASS`・操業の答え合わせの下の一文）、`src/ui/main.js`（`app.phoneLand`）、`styles.css`、`tests/stage3r15.test.js`、e2e。
+- 計画と違う所：スマホは「1行に縮める」だけでは横持ちが 1.1画面を超えたので、横持ちでは出さない（計画の順どおり）。「今の目標」の次の買い物は、船の買い替えも「魚倉の大きい船」だけに絞った（小さい船への買い替えは「次の」ではないため）。
+
 ---
 
 ## 段4：和船の区域を「岸から9.3km」に（Sonnet 5.5・medium）

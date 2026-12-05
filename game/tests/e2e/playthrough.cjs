@@ -293,6 +293,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.click('[data-act=briefView]');
     const portText = await page.textContent('#screen');
     check('peers\' talk shows observation time and the time it was heard', /昨日\d\d:\d\dの水揚げ/.test(portText) && /今朝03:30に港で聞いた/.test(portText));
+    {
+      // PLAN_R15 段3: 今の目標 at the top of the port's first page
+      const pg = await page.evaluate(() => {
+        const el = document.getElementById('portGoals');
+        const first = document.querySelector('.port-page[data-page=today] > *');
+        return el ? { lines: el.querySelectorAll('.pg-line').length, text: el.textContent, top: first === el } : null;
+      });
+      check('PLAN_R15 段3: 港の最初の画面のいちばん上に「今の目標」の行がある（次の買い物か図鑑）', pg && pg.lines >= 1 && pg.top && /次の買い物|図鑑|注文/.test(pg.text), JSON.stringify(pg));
+    }
     check('M4: the forecast tells the season (water temperature trend)', /季節：春 1日目（4月1日ごろ）・水温の/.test(portText));
     check('R2: the season card shows the date, the sun and the fish in season', /春になりました/.test(portText) && /日の出・日の入り/.test(portText) && /旬の魚/.test(portText) && /朝05:00 出港/.test(portText));
     // 段1: the season card has three tabs (季節・潮回り・タイドグラフ); the choice is kept
@@ -360,6 +369,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         return el ? { rows: el.querySelectorAll('.op-review-row').length, lines: el.querySelectorAll('.op-review-lines li').length, tag: !!el.querySelector('.tag'), text: el.textContent.slice(0, 120) } : null;
       });
       check('PLAN_R15 段2: 帰港の画面に「今日の操業の答え合わせ」があり、操業ごとに判定と理由の行が1つ以上ある', orv && orv.rows >= 1 && orv.lines >= orv.rows && orv.tag, JSON.stringify(orv));
+      const ck = await page.evaluate(() => ({ cheers: [...document.querySelectorAll('#receiptCheers .tag')].map((x) => x.textContent), kept: (document.getElementById('opKept') || {}).textContent || '' }));
+      check('PLAN_R15 段3: 帰港の画面に祝いの札（初めての魚など）と、操業が日誌に残る一文がある', ck.cheers.some((t) => /初めての魚/.test(t)) && /日誌に残り/.test(ck.kept) && /自分の記録/.test(ck.kept), JSON.stringify(ck));
     }
     await shot('04-day1-receipt');
     await page.click('[data-act=toPort]');

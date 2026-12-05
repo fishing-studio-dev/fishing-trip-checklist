@@ -2386,6 +2386,7 @@ function readViewport() {
   viewW = window.innerWidth;
   viewH = window.innerHeight;
   app.isPhone = viewW <= 900 || viewH <= 520; // (the same test as the CSS's phone media query)
+  app.phoneLand = viewH <= 520 && viewW > viewH; // (a phone held sideways: the port page has no room for 今の目標)
 }
 window.addEventListener('resize', readViewport);
 window.addEventListener('orientationchange', readViewport);
