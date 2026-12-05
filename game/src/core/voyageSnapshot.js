@@ -22,7 +22,7 @@ function decodeCol(c) {
 
 /** The voyage as the plain object that is written out (the instrument history packed, the track in whole metres, the depths as tiles). */
 function snapshotBody(v) {
-  const obs = { ...v.obs, cols: v.obs.cols.slice(-KEEP_COLS).map(encodeCol), side: (v.obs.side || []).slice(-KEEP_COLS).map((c) => ({ t: c.t, vals: Array.from(c.vals), x: c.x, y: c.y, h: c.h })) };
+  const obs = { ...v.obs, low: [], cols: v.obs.cols.slice(-KEEP_COLS).map(encodeCol), side: (v.obs.side || []).slice(-KEEP_COLS).map((c) => ({ t: c.t, vals: Array.from(c.vals), x: c.x, y: c.y, h: c.h })) };
   // the track is only drawn on the chart: whole metres are enough
   const track = v.track.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y), t: Math.round(p.t) }));
   // measured depths: packed as map tiles (compact)
@@ -63,6 +63,7 @@ export function restoreVoyage(raw, activeVoyage) {
   const v = JSON.parse(JSON.stringify(snap.data));
   v.obs.cols = v.obs.cols.map(decodeCol);
   v.obs.side = (v.obs.side || []).map((c) => ({ t: c.t, vals: Uint8Array.from(c.vals), x: c.x, y: c.y, h: c.h }));
+  v.obs.low = []; // the low frequency's picture is not saved (it fills again within a few seconds)
   v.bathy = { cells: cellsFromBathy(v.bathy) };
   // the sonar: the settings come back, the picture starts empty (saves of an earlier shape are read the same way)
   if (v.sonar && v.equip && v.equip.sonarId && EQUIPMENT[v.equip.sonarId]) v.sonar = reviveSonar(v.sonar, EQUIPMENT[v.equip.sonarId].sonar);

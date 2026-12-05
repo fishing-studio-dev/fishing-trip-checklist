@@ -5,7 +5,7 @@
 import { SIM, TIME, PORT, BOATS, EQUIPMENT, METHODS, SPECIES, CREW, LONGLINE_LINES, HUNCH } from './data.js';
 import { createWorld, normalizeSchool, schoolCenter, schoolTotal, takeFish, returnFish, tidePhase } from './world.js';
 import { createBoatRuntime, stepBoat, autopilotCommand, routeToPort, clearPath } from './boat.js';
-import { createObservation, pingColumn, pushColumn } from './sounder.js';
+import { createObservation, pingColumn, pushColumn, LOW_COLS } from './sounder.js';
 import { sideColumn } from './sideview.js';
 import { MARK_KINDS, MARK_LIMITS, MARK_CATS, cleanText, newVoyageMark, pushVoyageMark, bearingOf } from './marks.js';
 import { surfaceCues, visibleCues, cueDistance } from './surface.js';
@@ -278,6 +278,13 @@ export function stepVoyage(v) {
   // sounder pings on a fixed schedule, regardless of what the UI shows
   if (w.step % SIM.PING_EVERY_STEPS === 0) {
     const col = pingColumn(w, v.boat.x, v.boat.y, v.equip.sounder, v.obs.pingCount);
+    // a two-frequency sounder: the low frequency's column, one a second, only for the screen (the automatic tana, the marks and
+    // the fisher's sense read `obs.cols` as before; this one is not saved)
+    if (v.equip.sounder.low && v.obs.pingCount % 2 === 0) {
+      if (!v.obs.low) v.obs.low = [];
+      v.obs.low.push({ ...pingColumn(w, v.boat.x, v.boat.y, v.equip.sounder.low, v.obs.pingCount), ping: v.obs.pingCount });
+      if (v.obs.low.length > LOW_COLS) v.obs.low.shift();
+    }
     pushColumn(v.obs, col);
     // a mapping sounder: the strip to port and starboard, and the depths it measured
     if (v.equip.sounder.side) {

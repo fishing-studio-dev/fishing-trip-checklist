@@ -116,6 +116,13 @@ export function sounderCommand(set, cmd, ctx = {}) {
       s.zoom = nextIn(ZOOMS, set.zoom);
       if (s.zoom !== 'off') s.freq = 'main';
       break;
+    case 'freq':
+      // a two-frequency sounder: high (the usual) -> low -> both side by side; a sounder with one frequency has nothing to turn.
+      // The side-by-side picture and a zoom do not go together, so a change away from the main frequency puts the zoom off.
+      if (!ctx.hasLow) break;
+      s.freq = nextIn(FREQS, set.freq);
+      if (s.freq !== 'main') s.zoom = 'off';
+      break;
     case 'span':
       s.span = nextIn(SPANS, set.span);
       s.mz = clampInt(s.mz, 0, Math.max(0, bottomShown - s.span));

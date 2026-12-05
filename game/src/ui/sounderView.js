@@ -56,19 +56,32 @@ export function createSounderView(canvas) {
       lut = gainLut(set.gain);
       lutGain = set.gain;
     }
-    // with a zoom the picture is two halves: the zoom on the left, the usual picture on the right (both with the newest ping at their right edge)
+    // the picture is one pane, or two halves: a zoom (zoom left, the usual picture right) or both frequencies (low left, high right).
+    // Each pane has its own columns; a low-frequency column is one a second, so it is drawn twice as wide to show the same time.
     const zoomOn = !opts.fit && set.zoom !== 'off';
+    const hasLow = !opts.fit && !!opts.hasLow;
+    const freq = zoomOn || !hasLow ? 'main' : set.freq;
+    const lowCols = hasLow ? obs.low || [] : [];
     const zw = Math.floor((plotW - 1) / 2);
-    const zoomPane = zoomOn ? { x0: 0, w: zw } : null;
-    const view = zoomOn ? { x0: zw + 1, w: plotW - zw - 1 } : { x0: 0, w: plotW };
+    const mkPane = (x0, w, src, mult, zoom = false) => ({ x0, w, cols: src, mult, zoom });
+    let panes;
+    if (zoomOn) panes = [mkPane(0, zw, cols, 1, true), mkPane(zw + 1, plotW - zw - 1, cols, 1)];
+    else if (freq === 'dual') panes = [mkPane(0, zw, lowCols, 2), mkPane(zw + 1, plotW - zw - 1, cols, 1)];
+    else if (freq === 'low') panes = [mkPane(0, plotW, lowCols, 2)];
+    else panes = [mkPane(0, plotW, cols, 1)];
+    const zoomPane = zoomOn ? panes[0] : null;
+    const view = panes[panes.length - 1];
+    const plain = !zoomOn && freq === 'main';
     shown.range = r;
     shown.shift = shift;
-    shown.pxPerCol = opts.fit ? plotW / Math.max(1, cols.length) : pxPerCol;
+    shown.pxPerCol = opts.fit ? plotW / Math.max(1, cols.length) : pxPerCol * view.mult;
     shown.viewX0 = view.x0;
+    shown.noHit = freq === 'low'; // (the low frequency's picture picks nothing: a layer is chosen on the high frequency's)
     // the column shown at pixel column c of a pane
-    const colAt = (c, pane) => {
-      const colIdx = opts.fit ? Math.floor(((c - pane.x0) * cols.length) / pane.w) : cols.length - 1 - Math.floor((pane.x0 + pane.w - 1 - c) / pxPerCol);
-      return colIdx >= 0 ? cols[colIdx] : null;
+    const colAt = (c, p) => {
+      const src = p.cols;
+      const colIdx = opts.fit ? Math.floor(((c - p.x0) * src.length) / p.w) : src.length - 1 - Math.floor((p.x0 + p.w - 1 - c) / (pxPerCol * p.mult));
+      return colIdx >= 0 ? src[colIdx] : null;
     };
     // the bottom zoom's window is one for all columns: the middle of the bottoms in view
     let bzTop = 0;
@@ -107,26 +120,30 @@ export function createSounderView(canvas) {
     const paintView = (c) => paintCol(c, colAt(c, view), shift, shift + r);
     const fresh = obs.pingCount - drawn.ping;
     const sig = `${plotW}x${plotH}|${r}|${shift}|${set.gain}|${set.wl}`;
-    const slide = !opts.fit && !zoomOn && pxPerCol === 1 && drawn.valid && drawn.sig === sig && fresh >= 0 && fresh < plotW && fresh <= cols.length;
-    const n = opts.fit ? cols.length : Math.min(cols.length, Math.ceil(view.w / pxPerCol));
+    const slide = !opts.fit && plain && pxPerCol === 1 && drawn.valid && drawn.sig === sig && fresh >= 0 && fresh < plotW && fresh <= cols.length;
+    const nShown = opts.fit ? cols.length : Math.min(view.cols.length, Math.ceil(view.w / (pxPerCol * view.mult)));
+    const secondsShown = Math.round(nShown * 0.5 * (opts.fit ? 1 : view.mult));
     if (slide && (fresh > 0 || drawn.last === last)) {
       if (fresh > 0) {
         for (let yPx = 0; yPx < plotH; yPx++) px32.copyWithin(yPx * plotW, yPx * plotW + fresh, (yPx + 1) * plotW);
         for (let c = plotW - fresh; c < plotW; c++) paintView(c);
       }
     } else {
-      for (let c = view.x0; c < plotW; c++) paintView(c);
-      if (zoomOn) {
-        for (let c = 0; c < zw; c++) {
-          const col = colAt(c, zoomPane);
-          const win = col ? zoomWindow(set.zoom, col, set, bzTop) : { top: 0, bottom: 1 };
-          paintCol(c, col, win.top, win.bottom);
+      for (const p of panes) {
+        for (let c = p.x0; c < p.x0 + p.w; c++) {
+          const col = colAt(c, p);
+          if (p.zoom) {
+            const win = col ? zoomWindow(set.zoom, col, set, bzTop) : { top: 0, bottom: 1 };
+            paintCol(c, col, win.top, win.bottom);
+          } else paintCol(c, col, shift, shift + r);
         }
+      }
+      if (panes.length === 2) {
         const sepPx = (255 << 24) | (102 << 16) | (74 << 8) | 58; // #3a4a66
-        for (let yPx = 0; yPx < plotH; yPx++) px32[yPx * plotW + zw] = sepPx;
+        for (let yPx = 0; yPx < plotH; yPx++) px32[yPx * plotW + panes[0].w] = sepPx;
       }
     }
-    drawn.valid = !opts.fit && !zoomOn && pxPerCol === 1;
+    drawn.valid = !opts.fit && plain && pxPerCol === 1;
     drawn.ping = obs.pingCount;
     drawn.sig = sig;
     drawn.last = last;
@@ -145,7 +162,8 @@ export function createSounderView(canvas) {
       ctx.textAlign = 'left';
       let tx = 6;
       const rText = `R ${shift > 0 ? `${shift}-${shift + r}m` : `${r}m`}${manual ? ' 手' : ''}`;
-      for (const t of [opts.freqLabel || '', rText, `G ${set.gain}`, `送 ×${set.speed}`]) {
+      const freqTexts = freq === 'dual' ? [opts.freqLow || '', opts.freqLabel || ''] : [(freq === 'low' ? opts.freqLow : opts.freqLabel) || ''];
+      for (const t of [...freqTexts, rText, `G ${set.gain}`, `送 ×${set.speed}`]) {
         if (!t) continue;
         ctx.fillText(t, tx, 10);
         tx += ctx.measureText(t).width + 10;
@@ -157,7 +175,7 @@ export function createSounderView(canvas) {
         ctx.textAlign = 'left';
       }
       // minute marks: white and dark in turn every 30 s of the ping times
-      for (const pane of zoomOn ? [zoomPane, view] : [view]) {
+      for (const pane of panes) {
         let runStart = pane.x0;
         let runSlot = null;
         const end = pane.x0 + pane.w;
@@ -188,13 +206,14 @@ export function createSounderView(canvas) {
       ctx.fillRect(ax, plotY, L.ascope, plotH);
       ctx.fillStyle = '#3a4a66';
       ctx.fillRect(ax, plotY, 1, plotH);
-      if (last) {
-        const nb = last.bins.length;
-        const step = r / plotH / last.binSize;
-        const base = shift / last.binSize;
+      const aCol = view.cols[view.cols.length - 1]; // (the newest ping of the picture on the right: the low frequency's in a low-only picture)
+      if (aCol) {
+        const nb = aCol.bins.length;
+        const step = r / plotH / aCol.binSize;
+        const base = shift / aCol.binSize;
         for (let yPx = 0; yPx < plotH; yPx++) {
           const bi = Math.floor(base + (yPx + 0.5) * step);
-          const v = bi >= 0 && bi < nb ? lut[last.bins[bi]] : 0;
+          const v = bi >= 0 && bi < nb ? lut[aCol.bins[bi]] : 0;
           if (v < 8) continue;
           ctx.fillStyle = INST_COLORS[Math.min(15, v >> 4)];
           ctx.fillRect(ax + 1, plotY + yPx, Math.max(1, Math.round((v / 255) * 20)), 1);
@@ -237,6 +256,20 @@ export function createSounderView(canvas) {
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(sx - 3, y0, 2, y1 - y0);
         }
+      }
+      ctx.lineWidth = 1;
+    }
+    if (freq === 'dual') {
+      // the two pictures' names over each (under the 反応 figures, which sit in the top corner of the right one)
+      ctx.font = `bold 10px ${MONO}`;
+      ctx.textAlign = 'left';
+      ctx.lineWidth = 3;
+      for (const [p, t] of [[panes[0], opts.freqLow], [panes[1], opts.freqLabel]]) {
+        if (!t) continue;
+        ctx.strokeStyle = 'rgba(4,16,42,0.85)';
+        ctx.strokeText(t, plotX + p.x0 + 4, plotY + 31);
+        ctx.fillStyle = '#d7f2ff';
+        ctx.fillText(t, plotX + p.x0 + 4, plotY + 31);
       }
       ctx.lineWidth = 1;
     }
@@ -293,9 +326,9 @@ export function createSounderView(canvas) {
     ctx.font = '10px sans-serif';
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
     ctx.textAlign = 'right';
-    ctx.fillText(`← ${Math.round(n / 2)}秒`, pr - 4, cssH - 5);
+    ctx.fillText(`← ${secondsShown}秒`, pr - 4, cssH - 5);
     // ES-2: the depth of the echo layer as numbers (from what the sounder shows)
-    if (opts.readout && cols.length) {
+    if (opts.readout && cols.length && freq !== 'low') {
       let top = null;
       let bot = null;
       let bottom = last.bottom;
@@ -338,7 +371,7 @@ export function createSounderView(canvas) {
     const { plotW, plotH, plotX, plotY } = sounderLayout(cssW, cssH);
     const qx = px - plotX;
     const qy = py - plotY;
-    if (qx < shown.viewX0 || qx >= plotW || qy < 0 || qy >= plotH) return null; // (the zoom side picks nothing)
+    if (shown.noHit || qx < shown.viewX0 || qx >= plotW || qy < 0 || qy >= plotH) return null; // (the zoom side picks nothing)
     const cols = obs.cols;
     const idx = cols.length - 1 - Math.floor((plotW - 1 - Math.floor(qx)) / shown.pxPerCol);
     const col = cols[idx];

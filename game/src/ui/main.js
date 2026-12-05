@@ -1169,11 +1169,12 @@ document.addEventListener('keydown', (e) => {
     case '4':
     case '5':
     case '6':
+    case '7':
     case '8':
     case '9':
     case '0':
-      // the sounder's knobs: 4 5 = gain (down / up), 6 = zoom, 8 9 = range (shorter / longer), 0 = automatic range
-      if (app.voyage) sounderControl({ 4: 'gainDown', 5: 'gainUp', 6: 'zoom', 8: 'rangeDown', 9: 'rangeUp', 0: 'rangeAuto' }[k]);
+      // the sounder's knobs: 4 5 = gain (down / up), 6 = zoom, 7 = frequency, 8 9 = range (shorter / longer), 0 = automatic range
+      if (app.voyage) sounderControl({ 4: 'gainDown', 5: 'gainUp', 6: 'zoom', 7: 'freq', 8: 'rangeDown', 9: 'rangeUp', 0: 'rangeAuto' }[k]);
       break;
     case 'n':
       cycleSound();
@@ -2484,6 +2485,9 @@ function updateHudStatic() {
     $('sounderZoom').textContent = `拡大 ${{ off: '切', bl: '底追', bz: '底拡', mz: '部分' }[ss.zoom]}`;
     $('sounderZoom').classList.toggle('hit', ss.zoom !== 'off');
     $('sounderSpan').textContent = `幅${ss.span}`;
+    $('sounderFreq').hidden = !v.equip.sounder.low; // (only a two-frequency sounder has one to turn)
+    $('sounderFreq').textContent = { main: '高', low: '低', dual: '併記' }[ss.freq];
+    $('sounderFreq').classList.toggle('hit', ss.freq !== 'main');
     $('sounderMzUp').disabled = $('sounderMzDown').disabled = ss.zoom !== 'mz'; // (the start of the part zoom matters only there)
   }
   const sideCap = !!v.equip.sounder.side;
@@ -4234,7 +4238,7 @@ function frame(now) {
       heavyDrawn = true;
       sounderSeen = v.obs.pingCount;
       sounderAt = now;
-      sounderView.draw(v.obs, { lines: isOperating(v) && v.op.lines ? v.op.lines : null, waterTemp: v.world.cond.waterTemp, readout: !!v.equip.sounder.readout, set: app.sounderSet, freqLabel: v.equip.sounder.freq && v.equip.sounder.freq.main });
+      sounderView.draw(v.obs, { lines: isOperating(v) && v.op.lines ? v.op.lines : null, waterTemp: v.world.cond.waterTemp, readout: !!v.equip.sounder.readout, set: app.sounderSet, hasLow: !!v.equip.sounder.low, freqLow: v.equip.sounder.freq && v.equip.sounder.freq.low, freqLabel: v.equip.sounder.freq && v.equip.sounder.freq.main });
     }
     lap(SEC.sounder);
     if (v.phase === 'docked') arriveAndSettle();

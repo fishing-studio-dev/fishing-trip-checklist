@@ -179,3 +179,18 @@ test('the part zoom start moves 1 m a step and stops at the surface and at the b
   // a wider span pulls the start back
   assert.equal(sounderCommand({ ...SOUNDER_SET_DEFAULT, mz: 30 }, 'span', { autoRange: 40 }).mz, 20);
 });
+
+test('the frequency key: high -> low -> both -> high on a two-frequency sounder; nothing on a single one; away from high the zoom goes off', () => {
+  const both = { hasLow: true };
+  const seen = [];
+  let s = SOUNDER_SET_DEFAULT;
+  for (let i = 0; i < 4; i++) {
+    s = sounderCommand(s, 'freq', both);
+    seen.push(s.freq);
+  }
+  assert.deepEqual(seen, ['low', 'dual', 'main', 'low']);
+  assert.deepEqual(sounderCommand(SOUNDER_SET_DEFAULT, 'freq', { hasLow: false }), SOUNDER_SET_DEFAULT);
+  assert.equal(sounderCommand({ ...SOUNDER_SET_DEFAULT, zoom: 'bl' }, 'freq', both).zoom, 'off');
+  // a zoom takes the picture back to the high frequency
+  assert.equal(sounderCommand({ ...SOUNDER_SET_DEFAULT, freq: 'dual' }, 'zoom', both).freq, 'main');
+});

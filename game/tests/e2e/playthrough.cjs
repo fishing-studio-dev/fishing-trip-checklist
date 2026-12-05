@@ -235,6 +235,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await page.evaluate(() => document.getElementById('sounder').dispatchEvent(new window.WheelEvent('wheel', { deltaY: -100, cancelable: true })));
       const wheelGain = await page.evaluate(() => window.__ryoshi.app.sounderSet.gain);
       check('PLAN_R16B 段2: the wheel over the sounder raises the gain (7 -> 8)', wheelGain === 8, `gain ${wheelGain}`);
+      check('PLAN_R16B 段4: a one-frequency sounder (ES-1) has no frequency button', await page.isHidden('#sounderFreq'));
       await shot('28-sounder-knobs');
       // PLAN_R16B 段3: 6 = zoom. The first press is the bottom lock: with the white line on (it marks each column's bottom in pure white), the left half
       // shows that line flat, about 5/6 of the way down (a sixth up from the foot of the picture)
@@ -1050,6 +1051,31 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       return seen.size;
     });
     check('PLAN_R16 段2: after a turn the sonar picture has at least 4 colours (the 16 steps, the rings and the figures)', sonarColors >= 4, `${sonarColors} colours`);
+    // PLAN_R16B 段4: the side-view sounder (SV-1) has two frequencies; 7 twice puts the low and the high picture side by side
+    await pg.keyboard.press('7');
+    await pg.keyboard.press('7');
+    await sleep(700);
+    const dual = await pg.evaluate(() => {
+      const a = window.__ryoshi.app;
+      const c = document.getElementById('sounder');
+      const dpr = c.width / c.clientWidth;
+      const plotW = Math.floor(c.clientWidth - 8 - 22 - 34);
+      const zw = Math.floor((plotW - 1) / 2);
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      const colors = (x0, x1) => {
+        const seen = new Set();
+        for (let y = 20; y < c.clientHeight - 4; y += 2) for (let x = x0; x < x1; x += 2) {
+          const i = (Math.round(y * dpr) * c.width + Math.round(x * dpr)) * 4;
+          seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
+        }
+        return seen.size;
+      };
+      return { freq: a.sounderSet.freq, label: document.getElementById('sounderFreq').textContent, hidden: document.getElementById('sounderFreq').hidden, low: a.voyage.obs.low.length, left: colors(8 + 2, 8 + zw - 2), right: colors(8 + zw + 3, 8 + plotW - 2) };
+    });
+    check('PLAN_R16B 段4: on the SV-1, 7 twice shows 併記 (low | high), with low columns made and both halves drawn', dual.freq === 'dual' && dual.label === '併記' && !dual.hidden && dual.low > 10 && dual.left >= 4 && dual.right >= 4, JSON.stringify(dual));
+    await shot('30-sounder-dual');
+    await pg.keyboard.press('7'); // back to the high frequency alone
+    await sleep(200);
     await pg.mouse.move(sbox.x + sbox.width * 0.3, sbox.y + sbox.height * 0.7);
     await sleep(250);
     await shot('26-sonar');

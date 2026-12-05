@@ -8,6 +8,7 @@ import { hashFloat, noise1 } from './rng.js';
 import { ECHO, ECHO_WATER, FRINGE } from './data.js';
 
 export const HISTORY_COLS = 360; // 180 game seconds at 2 pings/s
+export const LOW_COLS = 180; // the low frequency's columns kept for the screen: one a second, the same 180 s
 
 export function createObservation() {
   return {
