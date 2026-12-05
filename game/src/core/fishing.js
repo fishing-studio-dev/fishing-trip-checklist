@@ -215,7 +215,6 @@ export function stepOperation(op, ctx, dt) {
   if (op.state === 'ended') return;
   const method = METHODS[op.methodId];
   const targets = methodSpecies(method);
-  const maxKg = maxFishKg(targets);
   const { world, boat } = ctx;
   const t = world.time;
   const bottom = depthAt(boat.x, boat.y);
@@ -470,7 +469,7 @@ export function stepOperation(op, ctx, dt) {
           h.acc += lambda * dt;
           if (h.acc >= 1) {
             const room = ctx.capacityKg - ctx.hold.kg - inFlightKg(op) - (ctx.reservedKg || 0);
-            if (room < maxKg) {
+            if (room < maxFishKg(world.schools[d.best].species)) { // (the biggest of the fish that is about to bite, not of every target: a クエ-sized gap kept the hold 18 kg short)
               h.acc = 1;
               op.stats.holdBlocked += 1;
               continue;
@@ -588,7 +587,7 @@ export function stepOperation(op, ctx, dt) {
           h.acc += method.biteRateMax * act * (d.total / (d.total + method.densityHalf)) * dt;
           if (h.acc >= 1) {
             const room = ctx.capacityKg - ctx.hold.kg - inFlightKg(op) - (ctx.reservedKg || 0);
-            if (room < maxKg) {
+            if (room < maxFishKg(world.schools[d.best].species)) { // (the biggest of the fish that is about to bite, not of every target: a クエ-sized gap kept the hold 18 kg short)
               h.acc = 1;
               op.stats.holdBlocked += 1;
               break;

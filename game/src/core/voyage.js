@@ -1225,7 +1225,7 @@ function finishOperation(v) {
   if (op.methodId === 'longline') say(v, `揚げ縄終了：浸け${log.longline.soakMin}分、${log.count}${unit}（${log.kg.toFixed(1)}kg）。`);
   else say(v, `操業終了：${mins}分で${log.count}${unit}（${log.kg.toFixed(1)}kg）。${endReasonText(log.endReason)}`);
   emit(v, { type: 'opEnded', logId: log.id });
-  if (log.endReason === 'hold_full') say(v, '魚倉が満杯です。帰港して水揚げしましょう。', 'warn');
+  if (log.endReason === 'hold_full') say(v, `魚倉が満杯です（残り${Math.max(0, v.capacityKg - v.hold.kg).toFixed(1)}kgでは、この魚は入りません）。帰港して水揚げしましょう。`, 'warn');
   if (after === 'redrift') v.autopilot = { kind: 'redrift', route: [v.redriftTarget], leg: 0 };
   else if (after === 'route') runRoute(v);
   else if (after === 'haul') {

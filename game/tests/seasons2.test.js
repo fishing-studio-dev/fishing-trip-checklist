@@ -44,7 +44,8 @@ test('the sun moves with the season, and so do the working hours (R18)', () => {
   for (const d of [1, 13, 30, 46]) {
     const h = dayTimes(d);
     assert.equal(h.depart, Math.round((h.sunrise - 3600) / 600) * 600);
-    assert.ok(h.end <= h.sunset && h.end >= h.sunset - 2400);
+    assert.equal(h.end, Math.min(14 * 3600, Math.round((h.sunset - 1800) / 600) * 600)); // home by 14:00 at the latest (2026-12-04)
+    assert.equal(h.warn, h.end - 3600);
     assert.ok(h.night.depart < h.sunset);
   }
   // the voyage starts and ends by the sun

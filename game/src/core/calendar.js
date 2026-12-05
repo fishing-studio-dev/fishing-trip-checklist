@@ -137,17 +137,18 @@ export function sunTimes(day) {
 }
 
 const roundTo = (t, step) => Math.round(t / step) * step;
+const DAY_TRIP_END_LATEST = 14 * 3600; // the day trip's automatic return, at the latest (warning an hour before)
 
 /**
  * The working hours of the day (R18): out an hour before sunrise, home by
- * sunset — the return warning an hour before the automatic return, which
- * starts half an hour before sunset. The evening trip (イカ釣り) leaves an hour
+ * 14:00 (or half an hour before sunset when that is earlier) — the return
+ * warning an hour before the automatic return. The evening trip (イカ釣り) leaves an hour
  * before sunset and fishes into the night, home by 23:30 at the latest.
  */
 export function dayTimes(day) {
   const sun = sunTimes(day);
   const depart = roundTo(sun.rise - 3600, 600);
-  const end = roundTo(sun.set - 1800, 600);
+  const end = Math.min(DAY_TRIP_END_LATEST, roundTo(sun.set - 1800, 600)); // (ユーザー 2026-12-04: home by 14:00 at the latest; the afternoon dragged)
   // イカ釣り（第3期）: out just before sunset, the lamps lit at dusk, fishing on into
   // the night — home by about eight hours after sunset, 03:00 at the latest
   // (times past midnight run on from 24:00: 25:30 is 01:30 the next morning)

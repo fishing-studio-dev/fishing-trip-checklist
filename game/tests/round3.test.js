@@ -88,7 +88,7 @@ function kueVoyage(method, { aji = 0 } = {}) {
   const dep = markDeparture(p, NOW);
   const kue = { id: 'KUE', species: 'kue', a: { x: n2.x, y: n2.y }, counts: { s: 6, m: 10, l: 4 }, sigmaH: 25, sigmaZ: 4, activityOverride: 2, orbitR: 0 };
   const v = createVoyage(dep, { scenario: { conditions: { ...CALM, tideAmp: 0 }, schools: [kue] }, start: { x: n2.x, y: n2.y, heading: 0 }, radio: [] });
-  v.world.time = 16 * 3600;
+  v.world.time = 9 * 3600; // (within the day trip: home by 14:00)
   if (aji) v.hold.counts.aji.m = aji;
   assert.ok(setMethod(v, method).ok);
   advanceVoyage(v, 3);
