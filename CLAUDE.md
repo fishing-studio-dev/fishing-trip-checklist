@@ -16,6 +16,7 @@ This repository holds two separate products. Keep them separate.
 - Candidates and labels are built only from what the player has heard/logged + the forecast — never from the live fish state.
 - Realism of the fishing is the star; money and boat choice stay simple. One boat, upgraded / replaced (new or used).
 - Do not add manual fishing minigames, QTE, breakdowns/maintenance, or complex management.
+- (user decision, 2026-12-05) Instruments (sounder, sonar, plotter) follow the real ones as closely as possible in behaviour and look, without copying a product's name, logo or design. PC is the reference screen (phones only have to keep working). No lost fish (ばらし) except a big fish cutting the line. One boat's landings never lower the price. The sea view becomes a light 2.5D picture, not 3D. Order of work: `docs/PLAN_R14.md`.
 
 ## Commands (run inside `game/`)
 
