@@ -360,6 +360,65 @@ PLAN_R16（ソナー）・PLAN_R16B（魚探の画面と操作）の続き。こ
 
 ---
 
+## 段5：手直し — 店の魚探の比較表が札に収まらない（Sonnet 5.5・medium）
+
+**見つけたこと（計画役が段1〜4のあと画面で確かめた）**：装備の店の魚探の札（幅 217px）で、比較表が 456〜570px に広がり、左の列が 38px に潰れて1文字ずつ縦に折れる。値の欄（`td.num`）が折り返さないのに、値に長い文（「あり（真下の線。線の間が 90m 以内なら面に補う）」など）を入れたのが原因。これは計画（段3・段4の表の文）の見落とし。
+
+**直し方（試作済み：表は 217px に収まり、左の列は 91px）**。値は短い語だけにして、説明は表の下の1文に出す。
+
+1. `game/styles.css`：`table.data.wrap td.num { white-space: nowrap; }` の行のすぐ下に、次の3行を足す。
+
+```css
+table.data.fx { table-layout: fixed; }
+table.data.fx th:first-child { width: 42%; }
+table.data.fx th, table.data.fx td, table.data.fx td.num { white-space: normal; overflow-wrap: anywhere; }
+```
+
+2. `game/src/ui/screens.js`：`mapText` と `sounderEffect` を、次の2つにそのまま置き換える（ほかの表は変えない）。
+
+```js
+function mapText(m) {
+  return m === 'swath' ? '面' : m ? '線' : 'なし';
+}
+
+function sounderEffect(cur, item) {
+  const a = cur.sounder;
+  const b = item.sounder;
+  const yn = (x) => (x ? 'あり' : 'なし');
+  const up = (now, was) => (now && !was ? 'up' : '');
+  return `<div class="table-wrap"><table class="data wrap fx"><tr><th>効果</th><th class="num">現在</th><th class="num">取付後</th></tr>
+  <tr><td>高周波の幅</td><td class="num">${a.halfAngleDeg * 2}°</td><td class="num up">${b.halfAngleDeg * 2}°</td></tr>
+  <tr><td>低周波の幅</td><td class="num">${a.low ? `${a.low.halfAngleDeg * 2}°` : 'なし'}</td><td class="num ${up(b.low, a.low)}">${b.low ? `${b.low.halfAngleDeg * 2}°` : 'なし'}</td></tr>
+  <tr><td>細かさ</td><td class="num">${a.binSize}m</td><td class="num up">${b.binSize}m</td></tr>
+  <tr><td>探れる深さ</td><td class="num">${a.maxRange}m</td><td class="num up">${b.maxRange}m</td></tr>
+  <tr><td>感度</td><td class="num">${a.gainK >= 800 ? '高い' : '標準'}</td><td class="num ${b.gainK >= 800 && a.gainK < 800 ? 'up' : ''}">${b.gainK >= 800 ? '高い' : '標準'}</td></tr>
+  <tr><td>反応の深さの数字</td><td class="num">${yn(a.readout)}</td><td class="num ${up(b.readout, a.readout)}">${yn(b.readout)}</td></tr>
+  <tr><td>左右の帯</td><td class="num">${a.side ? `${a.side.range}m` : 'なし'}</td><td class="num ${up(b.side, a.side)}">${b.side ? `${b.side.range}m` : 'なし'}</td></tr>
+  <tr><td>底質の帯</td><td class="num">${yn(a.bottomId)}</td><td class="num ${up(b.bottomId, a.bottomId)}">${yn(b.bottomId)}</td></tr>
+  <tr><td>自作海底図</td><td class="num">${mapText(a.mapping)}</td><td class="num ${b.mapping && b.mapping !== a.mapping ? 'up' : ''}">${mapText(b.mapping)}</td></tr></table></div>
+  <p class="note">幅は狭いほど真下だけを分けて映す。自作海底図の「線」は真下だけを測り（線の間が 90m 以内なら面に補う）、「面」は左右それぞれ水深と同じ幅まで一度に測る。「なし」でも、その日の航跡には水深の色が付く。</p>`;
+}
+```
+
+3. `game/src/ui/screens.js` の `sounderDemo`：注の最後の文「ES-2では右のマダイの薄い反応と、群れの上下の形が見えるようになる。」を「感度の高い機種では右のマダイの薄い反応と、群れの上下の形が見えるようになる。」に替える（ES-1W の札にも同じ注が出るため）。
+
+4. `game/tests/e2e/playthrough.cjs`：「search tools」の場面（`await pg.click('[data-act=buy][data-item=sonar_cs1][data-slot=hull_sonar]');` のすぐ前。中型・ES-1 を付けた装備の画面）に、次を足す。
+
+```js
+    // PLAN_R16C 段5: the sounder comparison tables fit their cards (they used to spread to 2–3 times the card's width)
+    const fxFit = await pg.evaluate(() => [...document.querySelectorAll('table.data.fx')].map((t) => Math.round(t.getBoundingClientRect().width - t.parentElement.getBoundingClientRect().width)));
+    check('PLAN_R16C 段5: the sounder comparison tables fit their cards (no sideways spread)', fxFit.length >= 3 && fxFit.every((d) => d <= 1), JSON.stringify(fxFit));
+```
+
+**通すこと**：lint、`npm test`（424件のまま）、`node tools/simgolden.mjs`（`core`・`sim` とも段4と同じ）、`npm run build:page`、PC e2e（198件）、スマホ 160/160。古い文（「取り付け後」を魚探の表で読む、など）を見ているテストがあれば、新しい文に合わせる（ねらいは変えない）。DECISIONS に C390（魚探の比較表は短い語＋下に1文。理由：札の幅 217px に収める）、VALIDATION・STATUS に1項ずつ。
+
+**計画役が確かめた、直さないもの**：
+- 「長いコマの主」の海図の回数（段4の報告）。始まりの木でも同じ範囲（(a) 2〜3回）で、海図の最大は 1.2 倍以内。控えの1回がたまたま 0回だったと判断し、受け入れる。
+- 自作海底図（ES-1 は航跡の色だけ・ES-2 は線＋補い・SV-1 は幅）と 5m の等深線（10m の間に薄い線）は、画面で確かめて計画どおり。
+- `npm run score` の中型・落とし込み Lv10 の最大（192,755）は参考値の範囲外。値段と稼ぎはブロック9でまとめて直す。
+
+---
+
 ## 段と担当
 
 | 段 | 中身 | モデル | 思考 |
@@ -368,6 +427,7 @@ PLAN_R16（ソナー）・PLAN_R16B（魚探の画面と操作）の続き。こ
 | 2 | 機種の段（ES-1W）と細い高周波、二周波の棚読み | Sonnet 5.5 | high |
 | 3 | 線の測深と自作海底図 | Sonnet 5.5 | high |
 | 4 | 海図の等深線・説明・手引き・性能 | Sonnet 5.5 | medium |
+| 5 | 手直し：店の魚探の比較表を札に収める | Sonnet 5.5 | medium |
 | 次 | PLAN_R17（景色を 2.5D に：見本が先） | 計画役 | high |
 
 ## あとで決めること（遊んでから）
