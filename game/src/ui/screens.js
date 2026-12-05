@@ -151,7 +151,7 @@ export function perfCard(app) {
   const pf = app.perf || { quality: 'auto', show: false };
   const q = (id, label) => `<button type="button" class="btn small${pf.quality === id ? ' primary' : ''}" data-act="perfQuality" data-q="${id}">${label}</button>`;
   return `<div class="card perf"><h2>表示の軽さ</h2>
-    <p class="note">動きがカクつくときは、画質を下げると軽くなります（今すぐ効きます）。「軽い」「いちばん軽い」では、海の絵の動きを半分にして、さらに軽くします。「性能表示」を入にすると、海の上で画面の左上にコマ数などの数字が出ます（重いときの報告に使えます）。</p>
+    <p class="note">動きがカクつくときは、画質を下げると軽くなります（今すぐ効きます）。「軽い」「いちばん軽い」では、海の絵の動きを半分にして、さらに軽くします。「性能表示」を入にすると、海の上で画面の左上にコマ数などの数字が出ます（重いときの報告に使えます）。いちばん下の2行は、長いコマ（50ms 超）をいちばん長引かせた部分の回数と、直近10秒で各部分（海の計算・海図・魚探・ソナー・3D・帯）がいちばん長くかかった時間です。</p>
     <div class="actions">${q('auto', '自動')}${q('light', '軽い')}${q('lowest', 'いちばん軽い')}<button type="button" class="btn small${pf.show ? ' primary' : ''}" data-act="perfShow">性能表示：${pf.show ? '入' : '切'}</button></div>
     <p class="note">魚群アラーム：魚探に、底から2m以上浮いた強い反応が3回続けて映ると、音とメッセージで知らせます。</p>
     <div class="actions"><button type="button" class="btn small${app.fishAlarm !== false ? ' primary' : ''}" data-act="fishAlarm">魚群アラーム：${app.fishAlarm !== false ? '入' : '切'}</button></div>

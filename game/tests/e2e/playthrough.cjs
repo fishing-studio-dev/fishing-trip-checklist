@@ -1684,6 +1684,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const boxOn = await pg.evaluate(() => !document.getElementById('perfBox').hidden);
     const kept = await pg.evaluate(() => JSON.parse(localStorage.getItem('ryoshi-game:perf') || '{}'));
     check('表示の軽さ: 「いちばん軽い」 draws the picture at ×0.6, the readout comes on, both are remembered', prLow <= 0.75 && boxOn && kept.quality === 'lowest' && kept.show === true, JSON.stringify({ prLow, boxOn, kept }));
+    // PLAN_R15 段5: the readout names the section that led the long frames and gives each section's maximum
+    await pg.waitForFunction(() => /長いコマの主/.test(document.getElementById('perfBox').textContent), null, { timeout: 8000 });
+    const boxText = await pg.evaluate(() => document.getElementById('perfBox').textContent);
+    const parts = await pg.evaluate(() => window.__ryoshi.perfParts());
+    check('PLAN_R15 段5: 性能表示に「長いコマの主」と「最大：」の行があり、perfParts() が区間の数字を返す', /長いコマの主：.*（直近10秒）/.test(boxText) && /最大：海の計算 \d+ms／海図 \d+ms／魚探 \d+ms／ソナー \d+ms／3D \d+ms／帯 \d+ms/.test(boxText) && parts.frames > 0 && typeof parts.max['3D'] === 'number', boxText.split('\n').slice(-2).join(' | '));
     await pg.click('[data-act=perfShow]');
     await pg.click('[data-act=perfQuality][data-q=auto]');
     // 魚群アラーム: on by default; the port's card switches it off and on, and the choice is remembered

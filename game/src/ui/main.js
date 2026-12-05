@@ -3794,8 +3794,73 @@ try {
 } catch {
   /* not supported */
 }
+// PLAN_R15 段5: where a frame's time goes. A frame is cut into sections and each is timed with performance.now() (only while the
+// readout is on). The last 10 seconds of frames live in a ring of fixed arrays, so a frame adds nothing to the garbage.
+const SEC_NAMES = ['海の計算', '海図', '魚探', 'ソナー', '3D', '帯', 'そのほか'];
+const SEC_SHOWN = 6; // (the last, そのほか, is not listed in the maximum line)
+const SEC = { sim: 0, chart: 1, sounder: 2, sonar: 3, scene3d: 4, hud: 5, other: 6 };
+const RING = 1024; // (a frame comes at most every 12 ms: 833 in 10 seconds)
+const LONG_FRAME_MS = 50;
+const secRing = new Float32Array(RING * SEC_NAMES.length);
+const ringAt = new Float64Array(RING);
+const ringLong = new Int8Array(RING); // the longest section of a frame over 50 ms, or -1
+const secNow = new Float64Array(SEC_NAMES.length);
+let ringHead = 0;
+let lapAt = 0;
+let perfOn = false;
+/** Gives the time since the last lap to section `i`. */
+function lap(i) {
+  if (!perfOn) return;
+  const t = performance.now();
+  secNow[i] += t - lapAt;
+  lapAt = t;
+}
+/** The last 10 seconds, per section: the maximum, the average, and how many long frames each section led. */
+function perfSummary(now) {
+  const n = SEC_NAMES.length;
+  const max = new Array(n).fill(0);
+  const sum = new Array(n).fill(0);
+  const longBy = new Array(n).fill(0);
+  let frames = 0;
+  for (let i = 0; i < RING; i++) {
+    if (ringAt[i] <= 0 || now - ringAt[i] >= 10000) continue;
+    frames++;
+    for (let k = 0; k < n; k++) {
+      const x = secRing[i * n + k];
+      if (x > max[k]) max[k] = x;
+      sum[k] += x;
+    }
+    if (ringLong[i] >= 0) longBy[ringLong[i]]++;
+  }
+  const avg = sum.map((x) => (frames ? x / frames : 0));
+  const named = (arr) => Object.fromEntries(SEC_NAMES.map((nm, k) => [nm, arr[k]]));
+  return { frames, long: longBy.reduce((a, b) => a + b, 0), max: named(max), avg: named(avg), longBy: named(longBy) };
+}
+/** The two readout lines: who led the long frames, and the maximum of each section. */
+function perfPartsLines(now) {
+  const sm = perfSummary(now);
+  const lead = SEC_NAMES.map((nm, k) => [nm, sm.longBy[nm]]).filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1]);
+  const l1 = `長いコマの主：${lead.length ? lead.map(([nm, c]) => `${nm} ${c}回`).join('・') : 'なし'}（直近10秒）`;
+  const l2 = `最大：${SEC_NAMES.slice(0, SEC_SHOWN).map((nm) => `${nm} ${sm.max[nm].toFixed(0)}ms`).join('／')}`;
+  return `${l1}\n${l2}`;
+}
 function perfSample(jsMs, realDt, now) {
   if (!app.perf.show) return;
+  if (perfOn) {
+    const i = ringHead;
+    ringHead = (ringHead + 1) % RING;
+    ringAt[i] = now;
+    let top = 0;
+    let dom = -1;
+    for (let k = 0; k < SEC_NAMES.length; k++) {
+      secRing[i * SEC_NAMES.length + k] = secNow[k];
+      if (secNow[k] > top) {
+        top = secNow[k];
+        dom = k;
+      }
+    }
+    ringLong[i] = jsMs > LONG_FRAME_MS ? dom : -1;
+  }
   perfStat.js.push(jsMs);
   perfStat.dts.push(realDt * 1000);
   if (now - perfStat.at < 500) return;
@@ -3810,7 +3875,7 @@ function perfSample(jsMs, realDt, now) {
   perfStat.long = perfStat.long.filter(([s]) => now - s < 10000);
   const worst = perfStat.long.reduce((a, [, d]) => Math.max(a, d), 0);
   const info = scene && scene.info ? scene.info() : null;
-  $('perfBox').textContent = `${(1000 / avgDt).toFixed(0)}fps  処理${avgJs.toFixed(1)}ms(最大${maxJs.toFixed(0)})\n解像度×${PIXEL_STEPS[pixelStep]}  上限${minFrameMs > 20 ? 30 : 60}fps  質:${app.perf.quality}\n長い処理 10秒に${perfStat.long.length}回(最大${worst.toFixed(0)}ms)${info ? `\n描画${info.calls}回・${(info.triangles / 1000).toFixed(0)}k三角形・${info.width}x${info.height}` : ''}`;
+  $('perfBox').textContent = `${(1000 / avgDt).toFixed(0)}fps  処理${avgJs.toFixed(1)}ms(最大${maxJs.toFixed(0)})\n解像度×${PIXEL_STEPS[pixelStep]}  上限${minFrameMs > 20 ? 30 : 60}fps  質:${app.perf.quality}\n長い処理 10秒に${perfStat.long.length}回(最大${worst.toFixed(0)}ms)${info ? `\n描画${info.calls}回・${(info.triangles / 1000).toFixed(0)}k三角形・${info.width}x${info.height}` : ''}\n${perfPartsLines(now)}`;
 }
 
 // Frame pacing: a 90/120 Hz screen asks for a frame every 8-11 ms, twice the work for no gain (the picture is slow water and a
@@ -3917,6 +3982,11 @@ function frame(now) {
   }
   lastRunAt = now;
   const jsT0 = performance.now();
+  perfOn = !!app.perf.show;
+  if (perfOn) {
+    secNow.fill(0);
+    lapAt = jsT0;
+  }
   const realDt = Math.min(0.1, Math.max(0, (now - lastFrame) / 1000));
   lastFrame = now;
   realTime += realDt;
@@ -3947,8 +4017,10 @@ function frame(now) {
       v.alarmOn = app.fishAlarm;
       // the simulation gets a slice of each frame (11 ms; 22 ms at 30 fps): on a slow phone at a high speed the game then runs a
       // little slower than the clock instead of freezing the screen. What is not done stays owed, but never more than a few frames' worth.
+      lap(SEC.other);
       const budgetEnd = performance.now() + (minFrameMs > 20 ? 22 : 11);
       app.carry = advanceVoyage(v, realDt * scale, app.carry, SIM.MAX_STEPS_PER_ADVANCE, () => performance.now() > budgetEnd);
+      lap(SEC.sim);
       app.carry = Math.min(app.carry, Math.max(1, realDt * scale * 4));
     }
     const n = consumeEvents(v);
@@ -3965,7 +4037,9 @@ function frame(now) {
     });
     // the voyage in progress is saved every few seconds (and when the page is hidden)
     if (v.phase === 'sea' && now - lastVoyageSave > 10000) saveVoyageNow();
+    lap(SEC.other);
     updateHud(now);
+    lap(SEC.hud);
     const trollSel = v.method === 'troll' || isTrolling(v);
     const llPlan = v.method === 'longline' && !isOperating(v) && !lineInWater(v);
     let route = null;
@@ -3989,6 +4063,7 @@ function frame(now) {
     const many = v.equip.lineCount > 1;
     const chartLines = (v.lines || []).filter((l) => l.state !== 'aboard').map((l) => ({ line: l, label: `${many ? `${lineNo(v, l)}番 ` : ''}${longlineLabel(l, l === v.line ? v.op : null, v.world.time)}` }));
     updateGuide(v, now);
+    lap(SEC.other);
     if (now - bathyAt > 500 && !heavyDrawn) { // (the colour layer and contours of the measured depths: only the tiles whose cells changed are built again, a few ms at a time)
       bathyAt = now;
       heavyDrawn = true;
@@ -4018,12 +4093,14 @@ function frame(now) {
     if (now - chartAt >= 100) chartAt = now; // (at most 10 looks a second; most of them paint nothing: the map layer only moves)
     else chartSkip = true;
     if (!chartSkip && drawChart($('chart'), staticMap, v, { big: app.chartBig, span: CHART_SPANS[app.chartSpanIdx], dev: DEV, reports: reps, route, hint, lines: chartLines, bathy: bathyNow, saved: app.profile.marks, selected: app.markSel, fullMap: app.fullMap, smallSpan: SMALL_SPANS[app.smallSpanIdx], layers: app.chartLayers, pan: app.chartPan, ahead: !!app.chartAhead, driftLine: driftLinePts(v), driftStart: app.driftStart })) heavyDrawn = true;
+    lap(SEC.chart);
     if ((app.sonarOpen || hudMode().inst) && v.sonar && now - sonarAt > 200 && !heavyDrawn) {
       sonarAt = now;
       heavyDrawn = true;
       const marks = [...(app.profile.marks || []), ...v.obs.marks.filter((m) => m.kind !== 'auto')];
       drawSonar($('sonar'), v.sonar, v.boat, marks);
     }
+    lap(SEC.sonar);
     const sideCap = v.equip.sounder.side;
     if (app.sounderOpen && sideCap && app.sideOpen) {
       if (now - sideAt > 200 && !heavyDrawn) {
@@ -4038,8 +4115,10 @@ function frame(now) {
       sounderAt = now;
       sounderView.draw(v.obs, { lines: isOperating(v) && v.op.lines ? v.op.lines : null, waterTemp: v.world.cond.waterTemp, readout: !!v.equip.sounder.readout });
     }
+    lap(SEC.sounder);
     if (v.phase === 'docked') arriveAndSettle();
   }
+  lap(SEC.other);
   // while the enlarged chart covers the view, the 3D only needs a slow refresh
   frameNo++;
   // when the player asked for a lighter picture (or the page had to fall back to 30 frames a second) the sea is drawn every
@@ -4126,9 +4205,11 @@ function frame(now) {
         newLandings,
       });
     }
+    lap(SEC.scene3d);
     snapCamera = false;
     if (layoutEdit) placeBoatHandle(); // (the mark follows the boat as drawn)
   }
+  lap(SEC.other);
   perfSample(performance.now() - jsT0, realDt, now);
   requestAnimationFrame(frame);
 }
@@ -4204,6 +4285,7 @@ function devApi() {
     app,
     calendarDays,
     renderInfo: () => (scene && scene.info ? scene.info() : null),
+    perfParts: () => perfSummary(performance.now()),
     state() {
       const v = app.voyage;
       return {
