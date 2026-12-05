@@ -235,6 +235,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await page.evaluate(() => document.getElementById('sounder').dispatchEvent(new window.WheelEvent('wheel', { deltaY: -100, cancelable: true })));
       const wheelGain = await page.evaluate(() => window.__ryoshi.app.sounderSet.gain);
       check('PLAN_R16B 段2: the wheel over the sounder raises the gain (7 -> 8)', wheelGain === 8, `gain ${wheelGain}`);
+      // PLAN_R16B 段5: the PC window looks like the sonar's (dark case, darker head) and a lit key keeps its yellow
+      const look = await page.evaluate(() => ({ bg: window.getComputedStyle(document.getElementById('sounderPanel')).backgroundColor, head: window.getComputedStyle(document.querySelector('#sounderPanel .panel-head')).backgroundColor, auto: window.getComputedStyle(document.getElementById('sounderAuto')).color, key: window.getComputedStyle(document.getElementById('sounderWl')).backgroundImage }));
+      check('PLAN_R16B 段5: the sounder window has the instrument look (case #14171b, head #1b1f24, keys with depth) and the lit 自動 key stays yellow', look.bg === 'rgb(20, 23, 27)' && look.head === 'rgb(27, 31, 36)' && look.auto === 'rgb(255, 216, 77)' && /gradient/.test(look.key), JSON.stringify(look));
       check('PLAN_R16B 段4: a one-frequency sounder (ES-1) has no frequency button', await page.isHidden('#sounderFreq'));
       await shot('28-sounder-knobs');
       // PLAN_R16B 段3: 6 = zoom. The first press is the bottom lock: with the white line on (it marks each column's bottom in pure white), the left half

@@ -279,11 +279,13 @@ textarea.paste { width: 100%; min-height: 90px; background: var(--panel-solid); 
 .hud-sonar .panel-head > .sonar-row2 { flex: 0 0 100%; white-space: normal; overflow: visible; text-align: right; }
 .hud-sonar #sonarGain { display: inline-block; min-width: 2em; text-align: center; color: var(--text, #e8eef4); font-variant-numeric: tabular-nums; }
 /* the PC's window looks like an instrument: a dark case, a darker head, keys with a little depth (phones keep the plain look) */
-#hud:not(.phone-port):not(.phone-land) .hud-sonar { background: #14171b; border: 1px solid #2c3138; }
-#hud:not(.phone-port):not(.phone-land) .hud-sonar .panel-head { background: #1b1f24; }
-#hud:not(.phone-port):not(.phone-land) .hud-sonar canvas { outline: 1px solid #000; background: #04102a; }
-#hud:not(.phone-port):not(.phone-land) .hud-sonar .mini { background: linear-gradient(#3a3f46, #24282d); border: 1px solid #0c0d0f; border-radius: 4px; color: #e8eef4; font-size: 10px; min-width: 26px; height: 22px; padding: 0 6px; }
-#hud:not(.phone-port):not(.phone-land) .hud-sonar .mini:active:not(:disabled) { transform: translateY(1px); }
+#hud:not(.phone-port):not(.phone-land) .hud-sonar, #hud:not(.phone-port):not(.phone-land) .hud-sounder { background: #14171b; border: 1px solid #2c3138; }
+#hud:not(.phone-port):not(.phone-land) .hud-sonar .panel-head, #hud:not(.phone-port):not(.phone-land) .hud-sounder .panel-head { background: #1b1f24; }
+#hud:not(.phone-port):not(.phone-land) .hud-sonar canvas, #hud:not(.phone-port):not(.phone-land) .hud-sounder canvas { outline: 1px solid #000; background: #04102a; }
+#hud:not(.phone-port):not(.phone-land) .hud-sonar .mini, #hud:not(.phone-port):not(.phone-land) .hud-sounder .mini { background: linear-gradient(#3a3f46, #24282d); border: 1px solid #0c0d0f; border-radius: 4px; color: #e8eef4; font-size: 10px; min-width: 26px; height: 22px; padding: 0 6px; }
+#hud:not(.phone-port):not(.phone-land) .hud-sonar .mini:active:not(:disabled), #hud:not(.phone-port):not(.phone-land) .hud-sounder .mini:active:not(:disabled) { transform: translateY(1px); }
+/* the lit keys keep the yellow: 印に残す, the range's 自動, the white line, the zoom and the frequency when they are on */
+#hud:not(.phone-port):not(.phone-land) .hud-sounder .mini.hit { border-color: var(--hit); color: var(--hit); font-weight: 700; }
 .hud-sonar #sonarTilt { display: inline-block; min-width: 2.4em; text-align: center; color: var(--text, #e8eef4); font-variant-numeric: tabular-nums; }
 #hud.phone-port .hud-sonar .pc-key, #hud.phone-land .hud-sonar .pc-key, #hud.phone-port .hud-sonar .panel-head > span:first-child, #hud.phone-land .hud-sonar .panel-head > span:first-child { display: none; }
 /* the sounder's second row of knobs (PLAN_R16B 段2): the same wrap as the sonar's; phones do not show it */
