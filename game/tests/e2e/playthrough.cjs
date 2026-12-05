@@ -992,6 +992,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await pg.click('[data-act=buyBoatConfirm]');
     await pg.click('[data-act=closeModal]');
     await pg.click('[data-act=equip]');
+    // PLAN_R16C 段5: the sounder comparison tables fit their cards (they used to spread to 2–3 times the card's width)
+    const fxFit = await pg.evaluate(() => [...document.querySelectorAll('table.data.fx')].map((t) => Math.round(t.getBoundingClientRect().width - t.parentElement.getBoundingClientRect().width)));
+    check('PLAN_R16C 段5: the sounder comparison tables fit their cards (no sideways spread)', fxFit.length >= 3 && fxFit.every((d) => d <= 1), JSON.stringify(fxFit));
     await pg.click('[data-act=buy][data-item=sonar_cs1][data-slot=hull_sonar]');
     const confS = await pg.textContent('#modal');
     await pg.click('[data-act=buyConfirm]');

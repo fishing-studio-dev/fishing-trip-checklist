@@ -747,7 +747,7 @@ function sounderDemo(cur, item) {
   return `<div class="sdemo-wrap"><h3>同じ海を通ったときの見え方（例）</h3>
     <div class="sdemo"><figure><canvas data-sdemo="${esc(cur.id)}"></canvas><figcaption>今：${esc(cur.name)}</figcaption></figure>
     <figure><canvas data-sdemo="${esc(item.id)}"></canvas><figcaption>取り付け後：${esc(item.name)}</figcaption></figure></div>
-    <p class="note">例の海（船は左から右へ毎秒1mで180秒通過）：左に底から6mのアジの群れ、中ほどに上のほうの小さな群れ、右に底へ薄く散ったマダイ。ES-2では右のマダイの薄い反応と、群れの上下の形が見えるようになる。</p></div>`;
+    <p class="note">例の海（船は左から右へ毎秒1mで180秒通過）：左に底から6mのアジの群れ、中ほどに上のほうの小さな群れ、右に底へ薄く散ったマダイ。感度の高い機種では右のマダイの薄い反応と、群れの上下の形が見えるようになる。</p></div>`;
 }
 
 function haulerEffect(profile, item) {
@@ -772,22 +772,25 @@ function longlineEffect(item) {
 
 /** What a sounder's depth mapping is, for the shop's table. */
 function mapText(m) {
-  return m === 'swath' ? 'あり（左右それぞれ水深と同じ幅まで）' : m ? 'あり（真下の線。線の間が 90m 以内なら面に補う）' : 'なし（その日の航跡に水深の色）';
+  return m === 'swath' ? '面' : m ? '線' : 'なし';
 }
 
 function sounderEffect(cur, item) {
   const a = cur.sounder;
   const b = item.sounder;
-  return `<div class="table-wrap"><table class="data wrap"><tr><th>効果</th><th class="num">現在</th><th class="num">取り付け後</th></tr>
-  <tr><td>高周波の幅（狭いほど真下だけを分けて映す）</td><td class="num">${a.halfAngleDeg * 2}°</td><td class="num up">${b.halfAngleDeg * 2}°</td></tr>
-  <tr><td>低周波（広く拾う）</td><td class="num">${a.low ? `あり（幅${a.low.halfAngleDeg * 2}°）` : 'なし'}</td><td class="num ${b.low && !a.low ? 'up' : ''}">${b.low ? `あり（幅${b.low.halfAngleDeg * 2}°）` : 'なし'}</td></tr>
-  <tr><td>表示の細かさ</td><td class="num">${a.binSize}m</td><td class="num up">${b.binSize}m</td></tr>
+  const yn = (x) => (x ? 'あり' : 'なし');
+  const up = (now, was) => (now && !was ? 'up' : '');
+  return `<div class="table-wrap"><table class="data wrap fx"><tr><th>効果</th><th class="num">現在</th><th class="num">取付後</th></tr>
+  <tr><td>高周波の幅</td><td class="num">${a.halfAngleDeg * 2}°</td><td class="num up">${b.halfAngleDeg * 2}°</td></tr>
+  <tr><td>低周波の幅</td><td class="num">${a.low ? `${a.low.halfAngleDeg * 2}°` : 'なし'}</td><td class="num ${up(b.low, a.low)}">${b.low ? `${b.low.halfAngleDeg * 2}°` : 'なし'}</td></tr>
+  <tr><td>細かさ</td><td class="num">${a.binSize}m</td><td class="num up">${b.binSize}m</td></tr>
   <tr><td>探れる深さ</td><td class="num">${a.maxRange}m</td><td class="num up">${b.maxRange}m</td></tr>
-  <tr><td>弱い反応</td><td class="num">${a.gainK >= 800 ? 'よく拾う' : '標準'}</td><td class="num ${b.gainK > a.gainK ? 'up' : ''}">${b.gainK >= 800 ? 'よく拾う' : '標準'}</td></tr>
-  <tr><td>反応の深さの数字</td><td class="num">${a.readout ? 'あり' : 'なし'}</td><td class="num ${b.readout && !a.readout ? 'up' : ''}">${b.readout ? 'あり' : 'なし'}</td></tr>
-  <tr><td>左右の帯（サイドビュー）</td><td class="num">${a.side ? `左右${a.side.range}m` : 'なし'}</td><td class="num ${b.side && !a.side ? 'up' : ''}">${b.side ? `左右${b.side.range}mずつ` : 'なし'}</td></tr>
-  <tr><td>底質の帯</td><td class="num">${a.bottomId ? 'あり' : 'なし'}</td><td class="num ${b.bottomId && !a.bottomId ? 'up' : ''}">${b.bottomId ? 'あり（泥・砂・礫・岩）' : 'なし'}</td></tr>
-  <tr><td>自作海底図</td><td class="num">${mapText(a.mapping)}</td><td class="num ${b.mapping && !a.mapping ? 'up' : ''}">${mapText(b.mapping)}</td></tr></table></div>`;
+  <tr><td>感度</td><td class="num">${a.gainK >= 800 ? '高い' : '標準'}</td><td class="num ${b.gainK >= 800 && a.gainK < 800 ? 'up' : ''}">${b.gainK >= 800 ? '高い' : '標準'}</td></tr>
+  <tr><td>反応の深さの数字</td><td class="num">${yn(a.readout)}</td><td class="num ${up(b.readout, a.readout)}">${yn(b.readout)}</td></tr>
+  <tr><td>左右の帯</td><td class="num">${a.side ? `${a.side.range}m` : 'なし'}</td><td class="num ${up(b.side, a.side)}">${b.side ? `${b.side.range}m` : 'なし'}</td></tr>
+  <tr><td>底質の帯</td><td class="num">${yn(a.bottomId)}</td><td class="num ${up(b.bottomId, a.bottomId)}">${yn(b.bottomId)}</td></tr>
+  <tr><td>自作海底図</td><td class="num">${mapText(a.mapping)}</td><td class="num ${b.mapping && b.mapping !== a.mapping ? 'up' : ''}">${mapText(b.mapping)}</td></tr></table></div>
+  <p class="note">幅は狭いほど真下だけを分けて映す。自作海底図の「線」は真下だけを測り（線の間が 90m 以内なら面に補う）、「面」は左右それぞれ水深と同じ幅まで一度に測る。「なし」でも、その日の航跡には水深の色が付く。</p>`;
 }
 
 function extraLineCard(p) {

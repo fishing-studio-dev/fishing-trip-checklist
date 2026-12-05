@@ -134,6 +134,9 @@ table.data td.num, table.data th.num { text-align: right; }
 .card h3 { font-size: 14px; margin: 14px 0 6px; color: var(--sub); }
 table.data.wrap td { white-space: normal; }
 table.data.wrap td.num { white-space: nowrap; }
+table.data.fx { table-layout: fixed; }
+table.data.fx th:first-child { width: 42%; }
+table.data.fx th, table.data.fx td, table.data.fx td.num { white-space: normal; overflow-wrap: anywhere; }
 table.data.spec th:first-child { white-space: normal; }
 .card.playtest { border-style: dashed; }
 .card.offer { margin-top: 10px; background: rgba(255,255,255,.03); }
