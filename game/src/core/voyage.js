@@ -313,7 +313,7 @@ export function stepVoyage(v) {
 
   if (v.op) {
     if (v.op.state !== 'ended') {
-      const ctx = { world: w, boat: v.boat, obs: v.obs, hold: v.hold, capacityKg: v.capacityKg, reservedKg: allLines(v).reduce((a, l) => a + hookedKg(l), 0), onLand: (fish) => landFish(v, fish), keep: (fish) => keepFish(v, fish), takeBait: (sp) => takeLiveBait(v, sp), tanaPref: v.tanaPref ? v.tanaPref[v.op.methodId] : null };
+      const ctx = { world: w, boat: v.boat, obs: v.obs, hold: v.hold, capacityKg: v.capacityKg, reservedKg: allLines(v).reduce((a, l) => a + hookedKg(l), 0), onLand: (fish) => landFish(v, fish), keep: (fish, opts) => keepFish(v, fish, opts), takeBait: (sp) => takeLiveBait(v, sp), tanaPref: v.tanaPref ? v.tanaPref[v.op.methodId] : null };
       if (v.op.methodId === 'troll') stepTrollOperation(v.op, ctx, dt);
       else if (v.op.methodId === 'longline') stepLonglineOperation(v.op, v.line, ctx, dt);
       else stepOperation(v.op, ctx, dt);
@@ -609,9 +609,10 @@ function takeLiveBait(v, species) {
  * 取り込み: bring the fish aboard one by one. A fish goes into the hold only if it fits (`hold.kg + kg <= capacity`, the same sum
  * landFish makes); one that does not is skipped and the smaller ones after it may still go in. What does not fit is released
  * back to its school (the total of school + hold + hooks stays the same), with a line in the log.
+ * `opts.quiet` leaves the line out (a longline haul tells its releases once, in the closing message).
  * Returns { kept, released }.
  */
-function keepFish(v, fish) {
+function keepFish(v, fish, opts) {
   const kept = [];
   const released = [];
   let kg = v.hold.kg;
@@ -623,7 +624,7 @@ function keepFish(v, fish) {
   }
   if (kept.length) landFish(v, kept);
   for (const f of released) returnFish(v.world, f);
-  if (released.length) {
+  if (released.length && !(opts && opts.quiet)) {
     const by = {};
     for (const f of released) by[f.species] = (by[f.species] || 0) + 1;
     const what = Object.entries(by).map(([sp, n]) => `${SPECIES[sp].name}${n}${SPECIES[sp].unit}`).join('・');

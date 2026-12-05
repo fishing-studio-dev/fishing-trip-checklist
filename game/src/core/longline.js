@@ -224,7 +224,7 @@ export function stepLonglineOperation(op, set, ctx, dt) {
     const f = h.fish;
     h.fish = null;
     // what does not fit in the hold is released (the haul goes on to the end; only the fish kept are counted)
-    if (!takeAboard(op, ctx, [f]).length) {
+    if (!takeAboard(op, ctx, [f], { quiet: true }).length) {
       set.released = (set.released || 0) + 1;
       set.releasedKg = (set.releasedKg || 0) + f.kg;
       return;

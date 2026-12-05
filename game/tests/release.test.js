@@ -3,9 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createProfile, markDeparture } from '../src/core/profile.js';
-import { createVoyage, advanceVoyage, startOperation, stopOperation, isOperating, setMethod, addRoutePoint } from '../src/core/voyage.js';
+import { createVoyage, advanceVoyage, startOperation, stopOperation, isOperating, setMethod, addRoutePoint, haulLongline } from '../src/core/voyage.js';
 import { minFishKg, RELEASE_STREAK_STOP } from '../src/core/fishing.js';
-import { SPECIES } from '../src/core/data.js';
+import { SPECIES, PROGRESSION } from '../src/core/data.js';
 import { CALM, voyageWith, denseSchool, sawaraSchool, totalFish } from './helpers.js';
 
 const NOW = '2026-11-23T00:00:00.000Z';
@@ -80,6 +80,27 @@ test('曳縄: a small hold is never exceeded; what does not fit is released', ()
   assert.ok(v.logs[0].released > 0, `released ${v.logs[0].released}`);
   assert.equal(totalFish(v.world) + v.hold.count, before);
   void stopOperation;
+});
+
+test('延縄: a haul into a small hold tells no release line per fish; the closing message carries the count', () => {
+  const p = createProfile({ worldSeed: 5, now: NOW });
+  p.methods.longline.xp = PROGRESSION.xpTable[0];
+  p.boat.slots.stern_troll = { uid: 'L1', itemId: 'longline_ll1' };
+  const dep = markDeparture(p, NOW);
+  const madai = { id: 'MD', species: 'madai', a: { x: 1150, y: 1900 }, counts: { s: 36, m: 66, l: 18 }, sigmaH: 150, sigmaZ: 2, activityOverride: 1, orbitR: 0 };
+  const v = createVoyage(dep, { scenario: { conditions: CALM, schools: [madai] }, start: { x: 1150, y: 1580, heading: 0 }, method: 'longline' });
+  v.world.time = 8 * 3600;
+  v.nextTrackT = v.world.time + 10;
+  v.capacityKg = 3;
+  advanceVoyage(v, 2);
+  assert.ok(startOperation(v).ok);
+  for (let i = 0; i < 6000 && !(v.line && v.line.state === 'soaking'); i++) advanceVoyage(v, 1);
+  advanceVoyage(v, 2700);
+  assert.ok(haulLongline(v).ok);
+  for (let i = 0; i < 40000 && !(v.line && v.line.state === 'aboard'); i++) advanceVoyage(v, 1);
+  assert.ok(v.line.released > 0, `released ${v.line.released}`);
+  assert.equal(v.messages.filter((m) => /魚倉に入らないので/.test(m.text)).length, 0, 'no per-fish release line');
+  assert.ok(v.messages.some((m) => /揚げ縄終了.*リリース\d+尾/.test(m.text)), 'the closing message counts the releases');
 });
 
 test('minFishKg: the smallest size of one species or of several', () => {

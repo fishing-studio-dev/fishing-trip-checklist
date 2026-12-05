@@ -340,6 +340,12 @@
 4. `docs/VALIDATION.md` の段6の節に、上の表と採用した数字を書く。`docs/DECISIONS.md` に1行（落とし込みの当たりの数字の決め直し）。`docs/PLAN_R13.md` の未決事項1に「解決」と書く。
 5. `npm run lint`・`npm test`・`node tools/simgolden.mjs`（落とし込みの行だけ変わる。値を VALIDATION に）・`npm run build:page`・`npm run e2e`・`node tests/e2e/mobile.cjs`。
 
+### 段6b 実施メモ（2026-12-05）
+
+- 計画どおり実装した（`biteRateMax` 0.012・`densityHalf` 0.00002。延縄は `ctx.keep(fish, { quiet: true })`）。数字に寄った既存テストは落ちず、直していない。
+- 測り直し：`econone otoshikomi 1,2,3,4` 9,555（計画の表 9,554）。`otoprobe` は計画の値と同じ（74%・10%・100秒／283秒）。`simgolden` は段6と同じ。
+- 新しいテスト1件（`tests/release.test.js`）。lint・テスト 362・e2e 171/171・mobile 156/156。
+
 ## 段7：小型和船の区域（岸沿い）に漁場を足す — Sonnet 5.5・high
 
 **ユーザーの言葉**：「小型和船で行けるエリアが狭すぎる。距離的に現実的な線引きなら、この中にもう少しポイントを増やした方がいい。中型を買うまでが長いので、そこまでに遊び尽くすと離れてしまう」。
@@ -534,7 +540,7 @@ e. 手引き（`src/ui/manual.js` の「海域と漁場」の表）に7行足す
 
 ## 未決事項
 
-**1.（決定済み・2026-12-05：`biteRateMax` 0.012・`densityHalf` 0.00002 にする。上の「段6b」）段6の落とし込みの1日の稼ぎが、目安の上限を超えた（2026-12-05、段6の実装者）。**
+**1.（解決・2026-12-05：`biteRateMax` 0.012・`densityHalf` 0.00002 にした。段6b で実装済み）段6の落とし込みの1日の稼ぎが、目安の上限を超えた（2026-12-05、段6の実装者）。**
 
 測り方：`node tools/econone.mjs otoshikomi <日> 1 skiff_1`（Lv1・小型和船）。前＝段5までのコミット、後＝段6の実装（数字は計画どおり）。
 

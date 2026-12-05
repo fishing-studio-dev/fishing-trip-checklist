@@ -31,12 +31,13 @@ export function minFishKg(species) {
 /**
  * 取り込み: bring the fish aboard through ctx.keep (one by one; what does not fit in the hold is released back to its school).
  * Counts the releases in op.stats (and the streak of landings in which nothing fitted). Returns the fish that were kept.
+ * `opts.quiet` keeps the per-landing release line out of the log (a longline haul tells the releases once, at the end).
  * Without ctx.keep (a bare test context) every fish goes in through ctx.onLand as before.
  */
-export function takeAboard(op, ctx, fish) {
+export function takeAboard(op, ctx, fish, opts) {
   let kept = fish;
   let released = [];
-  if (ctx.keep) ({ kept, released } = ctx.keep(fish));
+  if (ctx.keep) ({ kept, released } = ctx.keep(fish, opts));
   else if (fish.length) ctx.onLand(fish);
   const st = op.stats;
   if (released.length) {
