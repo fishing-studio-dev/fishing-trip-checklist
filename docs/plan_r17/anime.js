@@ -844,6 +844,7 @@
     const tw = v.fps ? Math.floor(t * v.fps) / v.fps : t;
     const boilFrame = v.boil ? Math.floor(t * 6) : 0; // a hand-drawn line never sits quite still
     const col = (hex) => {
+      if (v.lineOnly) return 'rgba(0,0,0,0)';
       if (v.mono) return p.line;
       let c = mixHex(hex, p.tint[0], p.tint[1]);
       if (p.dark) c = mixHex(c, '#000010', p.dark);
@@ -875,7 +876,7 @@
     const hull = side.concat(side.slice(0, -1).reverse().map(([x, y]) => [-x, y]));
     const inset = (k) => hull.map(([x, y]) => [x * (1 - k / Math.max(0.2, Math.abs(x) + 0.25)), y === -2.12 ? y + k * 1.6 : y < -1.5 ? y + k * 0.8 : y === 0 ? y - k * 0.5 : y]);
     const outline = (k = 1, a = 0.95) => {
-      if (!v.outline) return;
+      if (!v.outline || v.fillOnly) return;
       ctx.strokeStyle = rgba(p.line, a);
       ctx.lineWidth = v.outline * k * u;
       ctx.lineJoin = 'round';
@@ -889,7 +890,7 @@
     // foam round the hull
     const savedBoil = v.boil;
     v.boil = 0;
-    for (let k = 0; k < 22; k++) {
+    for (let k = 0; k < (v.lineOnly ? 0 : 22); k++) {
       const s = h2(k, 80);
       const sgn = k % 2 ? 1 : -1;
       const [X, Y] = persp(sgn * (0.56 + 0.07 * Math.sin(tw * 1.5 + k)), -s * 1.7);
@@ -942,7 +943,7 @@
     v.boil = 0;
     path(inset(0.055));
     ctx.clip();
-    ctx.fillStyle = K === 'D' ? 'rgba(10,10,60,0.34)' : K === 'E' ? 'rgba(90,70,120,0.12)' : 'rgba(20,20,60,0.2)';
+    ctx.fillStyle = v.lineOnly ? 'rgba(0,0,0,0)' : K === 'D' ? 'rgba(10,10,60,0.34)' : K === 'E' ? 'rgba(90,70,120,0.12)' : 'rgba(20,20,60,0.2)';
     path([[0.12, 0], [0.6, 0], [0.6, -2.2], [0.2, -2.2]]);
     ctx.fill();
     ctx.restore();
@@ -956,7 +957,7 @@
     }
     v.boil = savedBoil;
     // planks
-    ctx.strokeStyle = rgba(p.line, K === 'E' ? 0.2 : 0.3);
+    ctx.strokeStyle = rgba(p.line, v.fillOnly ? 0 : K === 'E' ? 0.2 : 0.3);
     ctx.lineWidth = 0.8 * u;
     for (const px of [-0.26, -0.13, 0, 0.13, 0.26]) {
       path([[px, -0.05], [px * 0.9, -1.5]], false);
@@ -1006,13 +1007,13 @@
     ctx.moveTo(rx0, ry0);
     ctx.quadraticCurveTo((rx0 + rx1) / 2, (ry0 + ry1) / 2 - 6 * u, rx1, ry1 + dip);
     ctx.stroke();
-    ctx.strokeStyle = rgba(time === 'night' ? '#cfd8e8' : '#f6f6f0', 0.8);
+    ctx.strokeStyle = rgba(time === 'night' ? '#cfd8e8' : '#f6f6f0', v.lineOnly ? 0 : 0.8);
     ctx.lineWidth = 0.9 * u;
     ctx.beginPath();
     ctx.moveTo(rx1, ry1 + dip);
     ctx.lineTo(rx1 + 4 * u, ry1 + 0.3 * S);
     ctx.stroke();
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < (v.lineOnly ? 0 : 2); k++) {
       const ph = (tw * 0.5 + k * 0.5) % 1;
       ctx.strokeStyle = rgba(p.crest, 0.7 * (1 - ph));
       ctx.lineWidth = (K === 'C' ? 1.8 : 1) * u;
@@ -1094,7 +1095,7 @@
       ctx.moveTo(X, Y);
       ctx.lineTo(X, Y - 0.34 * S);
       ctx.stroke();
-      const lit = time === 'night';
+      const lit = time === 'night' && !v.lineOnly;
       ctx.fillStyle = lit ? '#fff3c8' : col('#e8e0c8');
       ctx.beginPath();
       ctx.arc(X, Y - 0.36 * S, 0.035 * S, 0, TAU);
@@ -1271,7 +1272,7 @@
       (v.sea || drawSea)(ctx, W, H, vid, time, t);
       if (!v.noFar) drawFarBoat(ctx, W, H, vid, time, t);
       drawBirds(ctx, W, H, vid, time, t);
-      drawBoat(ctx, W, H, vid, time, t);
+      (v.boatDraw || drawBoat)(ctx, W, H, vid, time, t);
       (v.post || post)(ctx, W, H, vid, time, t);
     }
     if (opts.panel) ctx.drawImage(panel(W, H), 0, 0);

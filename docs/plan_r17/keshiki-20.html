@@ -978,6 +978,7 @@
     const tw = v.fps ? Math.floor(t * v.fps) / v.fps : t;
     const boilFrame = v.boil ? Math.floor(t * 6) : 0; // a hand-drawn line never sits quite still
     const col = (hex) => {
+      if (v.lineOnly) return 'rgba(0,0,0,0)';
       if (v.mono) return p.line;
       let c = mixHex(hex, p.tint[0], p.tint[1]);
       if (p.dark) c = mixHex(c, '#000010', p.dark);
@@ -1009,7 +1010,7 @@
     const hull = side.concat(side.slice(0, -1).reverse().map(([x, y]) => [-x, y]));
     const inset = (k) => hull.map(([x, y]) => [x * (1 - k / Math.max(0.2, Math.abs(x) + 0.25)), y === -2.12 ? y + k * 1.6 : y < -1.5 ? y + k * 0.8 : y === 0 ? y - k * 0.5 : y]);
     const outline = (k = 1, a = 0.95) => {
-      if (!v.outline) return;
+      if (!v.outline || v.fillOnly) return;
       ctx.strokeStyle = rgba(p.line, a);
       ctx.lineWidth = v.outline * k * u;
       ctx.lineJoin = 'round';
@@ -1023,7 +1024,7 @@
     // foam round the hull
     const savedBoil = v.boil;
     v.boil = 0;
-    for (let k = 0; k < 22; k++) {
+    for (let k = 0; k < (v.lineOnly ? 0 : 22); k++) {
       const s = h2(k, 80);
       const sgn = k % 2 ? 1 : -1;
       const [X, Y] = persp(sgn * (0.56 + 0.07 * Math.sin(tw * 1.5 + k)), -s * 1.7);
@@ -1076,7 +1077,7 @@
     v.boil = 0;
     path(inset(0.055));
     ctx.clip();
-    ctx.fillStyle = K === 'D' ? 'rgba(10,10,60,0.34)' : K === 'E' ? 'rgba(90,70,120,0.12)' : 'rgba(20,20,60,0.2)';
+    ctx.fillStyle = v.lineOnly ? 'rgba(0,0,0,0)' : K === 'D' ? 'rgba(10,10,60,0.34)' : K === 'E' ? 'rgba(90,70,120,0.12)' : 'rgba(20,20,60,0.2)';
     path([[0.12, 0], [0.6, 0], [0.6, -2.2], [0.2, -2.2]]);
     ctx.fill();
     ctx.restore();
@@ -1090,7 +1091,7 @@
     }
     v.boil = savedBoil;
     // planks
-    ctx.strokeStyle = rgba(p.line, K === 'E' ? 0.2 : 0.3);
+    ctx.strokeStyle = rgba(p.line, v.fillOnly ? 0 : K === 'E' ? 0.2 : 0.3);
     ctx.lineWidth = 0.8 * u;
     for (const px of [-0.26, -0.13, 0, 0.13, 0.26]) {
       path([[px, -0.05], [px * 0.9, -1.5]], false);
@@ -1140,13 +1141,13 @@
     ctx.moveTo(rx0, ry0);
     ctx.quadraticCurveTo((rx0 + rx1) / 2, (ry0 + ry1) / 2 - 6 * u, rx1, ry1 + dip);
     ctx.stroke();
-    ctx.strokeStyle = rgba(time === 'night' ? '#cfd8e8' : '#f6f6f0', 0.8);
+    ctx.strokeStyle = rgba(time === 'night' ? '#cfd8e8' : '#f6f6f0', v.lineOnly ? 0 : 0.8);
     ctx.lineWidth = 0.9 * u;
     ctx.beginPath();
     ctx.moveTo(rx1, ry1 + dip);
     ctx.lineTo(rx1 + 4 * u, ry1 + 0.3 * S);
     ctx.stroke();
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < (v.lineOnly ? 0 : 2); k++) {
       const ph = (tw * 0.5 + k * 0.5) % 1;
       ctx.strokeStyle = rgba(p.crest, 0.7 * (1 - ph));
       ctx.lineWidth = (K === 'C' ? 1.8 : 1) * u;
@@ -1228,7 +1229,7 @@
       ctx.moveTo(X, Y);
       ctx.lineTo(X, Y - 0.34 * S);
       ctx.stroke();
-      const lit = time === 'night';
+      const lit = time === 'night' && !v.lineOnly;
       ctx.fillStyle = lit ? '#fff3c8' : col('#e8e0c8');
       ctx.beginPath();
       ctx.arc(X, Y - 0.36 * S, 0.035 * S, 0, TAU);
@@ -1405,7 +1406,7 @@
       (v.sea || drawSea)(ctx, W, H, vid, time, t);
       if (!v.noFar) drawFarBoat(ctx, W, H, vid, time, t);
       drawBirds(ctx, W, H, vid, time, t);
-      drawBoat(ctx, W, H, vid, time, t);
+      (v.boatDraw || drawBoat)(ctx, W, H, vid, time, t);
       (v.post || post)(ctx, W, H, vid, time, t);
     }
     if (opts.panel) ctx.drawImage(panel(W, H), 0, 0);
@@ -1591,7 +1592,7 @@
     // a first even layer, laid with the side of the lead, then the strokes over it
     const sg0 = ctx.createLinearGradient(0, 0, 0, hz);
     for (const [s0, c0] of p.sky) sg0.addColorStop(s0, c0);
-    ctx.globalAlpha = 0.5;
+    ctx.globalAlpha = 0.66;
     ctx.fillStyle = sg0;
     ctx.fillRect(0, 0, W, hz);
     ctx.globalAlpha = 1;
@@ -1599,7 +1600,7 @@
       const y = h2(i, 2) * hz;
       const j = h2(i, 5);
       const c = mixHex(rampHex(p.sky, y / hz), j < 0.3 ? paper : p.sky[0][1], j < 0.3 ? 0.5 : 0.25);
-      stroke(ctx, h2(i, 1) * W, y, (12 + h2(i, 3) * 20) * u, HA + (h2(i, 4) - 0.5) * 0.36, rgba(c, 0.3 + j * 0.25), (1.2 + h2(i, 6) * 1.6) * u);
+      stroke(ctx, h2(i, 1) * W, y, (12 + h2(i, 3) * 20) * u, HA + (h2(i, 4) - 0.5) * 0.36, rgba(c, 0.2 + j * 0.2), (1.2 + h2(i, 6) * 1.6) * u);
     }
     if (time === 'night') {
       for (let i = 0; i < 70; i++) stroke(ctx, h2(i, 7) * W, h2(i, 8) * hz * 0.9, 3 * u, 0.8, 'rgba(255,250,220,0.9)', 1.5 * u);
@@ -1713,7 +1714,7 @@
       ctx.fillRect(x - r, Math.max(y0, y - r), r * 2, Math.min(y1, y + r) - Math.max(y0, y - r));
     }
   }
-  function bgInk(ctx, W, H, p, time, e) {
+  function bgInk(ctx, W, H, p, time, e, opt) {
     const { hz, u, body } = e;
     const paper = time === 'night' ? '#18203c' : '#fbf7ec';
     ctx.fillStyle = paper;
@@ -1733,7 +1734,6 @@
         ctx.fill();
       }
     }
-    const ink = rgba(p.line, 0.85);
     if (body && p.body) {
       const R = 0.038 * H;
       const rg = ctx.createRadialGradient(body.x, body.y, R * 0.6, body.x, body.y, R * 3.4);
@@ -1745,11 +1745,6 @@
       ctx.beginPath();
       ctx.arc(body.x + 2 * u, body.y + 1 * u, R, 0, TAU);
       ctx.fill();
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 1.3 * u;
-      ctx.beginPath();
-      ctx.arc(body.x, body.y, R, 0.3, TAU - 0.5);
-      ctx.stroke();
     }
     CLOUDS[time].forEach(([cx, base, cw, ch], ci) => {
       const by = base * hz;
@@ -1763,19 +1758,6 @@
       x.fillStyle = sg;
       x.fillRect(0, 0, W, hz);
       ctx.drawImage(tc, 3 * u, 2 * u);
-      // the pen line: the rim between the shape and the same shape a little larger
-      const ring = cloudShape(W, hz, blobs, by, ink, 1.5 * u);
-      const rx = ring.getContext('2d');
-      rx.globalCompositeOperation = 'destination-out';
-      rx.fillStyle = '#000000';
-      for (const b of blobs) {
-        rx.beginPath();
-        rx.arc(b.x, b.y, b.r, 0, TAU);
-        rx.fill();
-      }
-      // a hand lifts the pen here and there
-      for (let k = 0; k < 7; k++) rx.fillRect((cx + (h2(ci * 5 + k, 33) - 0.5) * cw * 2.4) * W, 0, 12 * u, hz);
-      ctx.drawImage(ring, 0, 0);
     });
     for (const [isls, col, far] of [[ISL_FAR, p.islFar, true], [ISL_NEAR, p.islNear, false]]) {
       for (const isl of isls) {
@@ -1785,14 +1767,6 @@
         ctx.fillStyle = rgba(col, far ? 0.5 : 0.75);
         ctx.fill();
         ctx.restore();
-        _.ridgePath(ctx, W, H, isl);
-        ctx.strokeStyle = ink;
-        ctx.lineWidth = (far ? 1 : 1.4) * u;
-        ctx.lineJoin = 'round';
-        ctx.stroke();
-        if (!far) {
-          for (let i = 0; i < 14; i++) stroke(ctx, (isl.x - isl.w * 0.2 + isl.w * 0.9 * h2(isl.s + i, 34)) * W, hz - h2(isl.s + i, 35) * isl.h * H * 0.55, 9 * u, -1.1, rgba(p.line, 0.5), 1 * u);
-        }
       }
     }
     ctx.fillStyle = paper;
@@ -1805,7 +1779,53 @@
     ctx.fillRect(0, hz, W, H - hz);
     ctx.globalAlpha = 1;
     blooms(ctx, W, hz, H, 50, 40, time === 'night' ? [p.seaNear, p.seaFar] : ['#ffffff', p.seaNear, '#ffffff'], u);
+    if (!opt || opt.pen !== false) penLines(ctx, W, H, p, time, e);
+  }
+  /** The pen: sun or moon, clouds, islands, the horizon. Drawn over washes or paint already laid. */
+  function penLines(ctx, W, H, p, time, e) {
+    const { hz, u, body } = e;
+    const ink = rgba(p.line, 0.85);
     ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (body && p.body) {
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.3 * u;
+      ctx.beginPath();
+      ctx.arc(body.x, body.y, 0.038 * H, 0.3, TAU - 0.5);
+      ctx.stroke();
+    }
+    CLOUDS[time].forEach(([cx, base, cw, ch], ci) => {
+      const by = base * hz;
+      const blobs = _.cloudBlobs(ci, cx, base, cw, ch, W, hz, u);
+      // the rim between the shape and the same shape a little larger
+      const ring = cloudShape(W, hz, blobs, by, ink, 1.5 * u);
+      const rx = ring.getContext('2d');
+      rx.globalCompositeOperation = 'destination-out';
+      rx.fillStyle = '#000000';
+      for (const b of blobs) {
+        rx.beginPath();
+        rx.arc(b.x, b.y, b.r, 0, TAU);
+        rx.fill();
+      }
+      // a hand lifts the pen here and there; and the islands stand in front
+      for (let k = 0; k < 7; k++) rx.fillRect((cx + (h2(ci * 5 + k, 33) - 0.5) * cw * 2.4) * W, 0, 12 * u, hz);
+      for (const isl of ISL_FAR.concat(ISL_NEAR)) {
+        _.ridgePath(rx, W, H, isl);
+        rx.fill();
+      }
+      ctx.drawImage(ring, 0, 0);
+    });
+    for (const [isls, far] of [[ISL_FAR, true], [ISL_NEAR, false]]) {
+      for (const isl of isls) {
+        _.ridgePath(ctx, W, H, isl);
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = (far ? 1 : 1.4) * u;
+        ctx.stroke();
+        if (!far) {
+          for (let i = 0; i < 14; i++) stroke(ctx, (isl.x - isl.w * 0.2 + isl.w * 0.9 * h2(isl.s + i, 34)) * W, hz - h2(isl.s + i, 35) * isl.h * H * 0.55, 9 * u, -1.1, rgba(p.line, 0.5), 1 * u);
+        }
+      }
+    }
     stroke(ctx, W / 2, hz, W, 0.0015, ink, 1.3 * u);
   }
   function seaInk(ctx, W, H, vid, time, t) {
@@ -2561,6 +2581,7 @@
   reg('S', { like: 'A', clouds: 'soft', outline: 0, grain: 0, fps: 0, noBands: true, hz: 0.13, boat: { s: 0.19, y: 0.8, conv: 0.05, fore: 0.98 }, sea: seaField({ gain: 0.7, persp: 0.22 }), pal: PA });
   reg('T', { like: 'A', clouds: 'soft', outline: 0, grain: 0, fps: 0, hz: 0.47, draw: drawSide, pal: PA });
 
+  A._m = { mapPal, withLine, field, seaField, stroke, paperOf, cloudShape, blooms, bgPencil, seaPencil, bgInk, seaInk, penLines, bodyX };
   A.VARIANTS = 'ABCDEFGHIJKLMNOPQRST'.split('');
   A.LIST = [
     { id: 'A', group: 'アニメの画風', name: '澄んだデジタル背景', note: 'なめらかな空、下から影の付く雲、きらめく海。' },
