@@ -239,6 +239,66 @@
 - 確かめ：lint・テスト 354件・build:page・e2e 170/170・mobile 156/156。
 - 次：ユーザーが5日と6日を試す。アーティファクトの公開し直しはユーザーが行う。
 
+## 追加の段（ユーザーの試遊の指摘、2026-12-05）
+
+ブロックC（PLAN_R14）の前に入れる。ユーザーの言葉：「入らない魚はリリース」「ベイトが映ったら100%つく、落とせばほぼ当たる。反応は出ているけど付かないとき、いい反応でバリバリ付くとき、食う魚がいるかどうかで当たりの回数が変わる、を入れたい。弱くしすぎる必要はない」。**落とし込みの強さそのもの（1日の稼ぎ）はブロックDで直す。ここで変えるのは「ムラ」だけ。**
+
+## 段5：魚倉に入らない魚はリリースする（コア） — Sonnet 5.5・high
+
+**今の作り**：魚が掛かる瞬間に「魚倉の空き ≥ その群れの魚の一番重い大きさ」を確かめ、足りなければ掛けない（`holdBlocked`）。掛かっている魚がいなくなると `hold_full` で操業が止まる。
+
+**変えること**
+
+1. **掛かる瞬間の確かめをやめる**。`src/core/fishing.js` の2か所（`room < maxFishKg(world.schools[d.best].species)` の分岐）、`src/core/troll.js`（`room < maxFishKg(...)` の分岐）、`src/core/longline.js`（`ctx.roomKg() < fishMax` の分岐）を消す。`holdBlocked` の数え方と、それで `hold_full` にする行（fishing.js・troll.js の末尾）も消す。統計の欄 `holdBlocked` は 0 のまま残してよい（古いセーブ・日誌との互換）。
+2. **取り込みの瞬間に1尾ずつ確かめる**。`ctx` に `keep(fish[])` を足す（`src/core/voyage.js` の ctx を作る所と、延縄の ctx）。中身：魚を順に見て、`v.hold.kg + f.kg <= v.capacityKg` なら残す（`landFish` と同じ足し方で魚倉に入れる）。入らなければ `returnFish(world, f)` で群れに返す。返り値は `{ kept: [...], released: [...] }`。**順に見て、入らない魚は飛ばし、あとの小さい魚が入るなら入れる**。
+   - `fishing.js` の `unhook`、`troll.js` の取り込み、`longline.js` の `land` で、今 `ctx.onLand(fish)` を呼んでいる所を `const { kept, released } = ctx.keep(fish)` に変える。`op.landed`・`landedBy`・`landedKg`・`landedCount`・`landings` は **kept だけ**を数える。
+   - `released` は `op.stats.released`（尾数）と `op.stats.releasedKg` に足す（延縄は `set.released`）。`ctx.keep` が無い呼び出し（古いテストなど）のために、無ければ今までどおり `ctx.onLand(fish)` を呼ぶ形にしてよい。
+3. **止まる条件**（`fishing.js`・`troll.js`。延縄は止めない＝揚げ終わるまで続け、入らない魚は返す）：
+   - 取り込みのあと、`capacityKg − hold.kg` が「その漁法の狙う魚（`methodSpecies(method)`）のいちばん小さい大きさの kg」より小さい → `requestStop(op, 'hold_full')`。
+   - **入った魚が1尾もない取り込みが5回続いた** → `requestStop(op, 'hold_full')`（数える欄 `op.stats.releaseStreak`。1尾でも入ったら 0 に戻す）。
+4. **知らせ**（`voyage.js`）：リリースがあった取り込みごとに1行。「魚倉に入らないので、ブリ1尾（約9kg）をリリースした（残り3.4kg）」。複数の魚種なら「アジ3尾・サバ1尾」の形。種類は `warn` にしない（ふつうの知らせ）。`hold_full` で止まったときの知らせは今の1行のまま（「魚倉が満杯です（残り…）」。5回続いて止まったときは「魚倉に入る大きさの魚が掛からないので、操業を止めました（残り x.xkg）。」）。
+5. **日誌**：操業の記録（`voyage.js` で op から log を作る所）に `released`（尾数）を足す。操業終了の知らせの末尾に、あれば「（リリース N尾）」。操業日誌の画面には出さなくてよい。
+6. `roomKg(v)`（voyage.js）は残す（画面が使う）。
+
+**守ること**
+- 魚倉は **絶対に容量を超えない**（CLAUDE.md の「Catch ≤ … hold space」）。
+- リリースした魚は群れに戻る（群れの残り＋魚倉＋掛かっている魚の合計は変わらない）。
+- 乱数：`takeFish` は今までも掛かる瞬間に呼んでいる。順番は変えない。魚倉に余裕がある間の結果（`tools/simgolden.mjs`）は**前と同じ**であること。
+
+**テスト**（`tests/release.test.js` 新規＋既存の直し）
+- 一本釣り：アジだけの濃い群れ、魚倉の容量を小さく（例 3kg）して操業 → 魚倉は 3kg を超えない・残りはアジのいちばん小さい大きさ未満・`released > 0`・`endReason === 'hold_full'`・群れの数＋魚倉の数が最初と同じ。
+- 落とし込み（または泳がせ）：ブリの l だけの群れ、空き 5kg → 1尾も入らず、5回のリリースのあと `hold_full` で止まる・魚倉の kg は変わらない。
+- 曳縄・延縄：容量が小さいとき、魚倉が容量を超えない・`released > 0`。
+- 既存：`tests/catch.test.js:70`・`tests/troll.test.js:54`（`hold_full`）と `tests/longline.test.js:102`（`holdBlocked > 0`）を新しい動きに合わせる（延縄は `set.released > 0` を確かめる）。
+- `npm run lint`・`npm test`・`node tools/simgolden.mjs`（前と同じ）・`npm run build:page`・`npm run e2e`・`node tests/e2e/mobile.cjs`。
+
+**止まる条件（計画として）**：`keep` を入れる場所が上の3つ以外にもあり（例：イカ釣り・根魚の別の取り込み）、同じ形で入れてよいか判断がつかないとき → 同じ形で入れてよい（魚倉を超えないことが目的）。それでも決められない作りの違いがあれば未決事項へ。
+
+## 段6：落とし込みのムラ（ベイトの付き・時合） — Sonnet 5.5・high
+
+**測った今の姿**（`tools/otoprobe.mjs` として残す。もとは seed 77・101・2026、1〜60日目の偶数日、6・9・12時、近海（x 0〜3000・y 0〜3000）のベイトの群れ 3,535 個。群れの中心から 12m の所）
+- サビキにベイトが付く速さ：**どの群れでも 12〜22秒、4分以内に付く見込みは 100%**（濃さの半分の値 `half` 0.0008 に対して、濃さの中央が 0.0034 と高く、いつも頭打ち）。
+- 大物の当たり（ベイトを付けて底で 8分待つ間に食う見込み）：群れの 75% は 30% 未満、9% は 90% 以上。**つまり当たりのムラはすでにある。** ユーザーが見たのは、序盤の台本で北の瀬に濃いアジと大物がそろう「一番上の 9%」。
+
+**変えること（`src/core/data.js` の `METHODS.otoshikomi` と `src/core/fishing.js`）**
+
+1. **ベイトの付き**（`fishing.js` の `case 'sabiki'`）：
+   - 式を `sb.rateMax * stream * shapeK * baitAct * (d.total / (d.total + sb.half))` にする。`baitAct = activityAt(world, world.schools[d.best], t)`（ベイトの群れ自身の食い気：潮の局面・時間帯・水温・その日の機嫌。0.04〜2）。
+   - `sabiki.rateMax` 0.05 → **0.04**、`sabiki.half` 0.0008 → **0.015**。
+   - 目安（`otoprobe` で確かめる）：4分以内に付く見込みが **30% 未満の群れが 10〜18%**、**90% 以上の群れが 40〜52%**、付くまでの時間の中央が **90〜160秒**。外れたら `half` だけを 0.010〜0.020 の間で動かして合わせる（`rateMax` は動かさない）。
+2. **大物の当たり**（`fishing.js` の hold の段、`method.sabiki` のときだけ）：
+   - 式を `method.biteRateMax * Math.pow(act, method.actPow || 1) * (d.total / (d.total + method.densityHalf))` にする（`actPow` はほかの漁法には付けない＝今までどおり）。
+   - `METHODS.otoshikomi`：`biteRateMax` 0.02 → **0.010**、`densityHalf` 0.00005 → **0.00001**、`actPow: 1.5` を足す。
+   - 目安（`otoprobe`）：8分以内に食う見込みが **30% 未満の群れが 65〜75%**、**90% 以上が 9〜13%**。濃い所（密度 1e-4）で食い気 1 のとき約 110秒に1回、食い気 0.5 のとき約 310秒に1回（今は 75秒・150秒）。
+3. **付かないときの知らせ**：`sabikiMiss`（4分付かずに魚探を見直す）が起きたとき、1つの操業で最初の1回だけ「ベイトの反応はあるが、サビキに付かない（反応が薄いか、食い気がない）。」を出す（`voyage.js`。操業の統計 `sabikiMiss` が 0→1 になった歩で）。
+4. **画面の言葉**：操業の窓の「落とし込みの手順」と手引きの落とし込みの章に1行ずつ。「反応が濃く、底から立ち上がる柱はよく付く。薄い反応・散った反応・食い気のない時間は、映っていても付かないことがある。」「ベイトが付いても、下に食う魚がいなければ当たらない。潮が動く時合に当たりが増える。」（今ある文と重なる所は置き換える）。
+5. `tools/otoprobe.mjs`：上の測り方をそのまま道具にする（引数なしで、今の式と数字での「ベイトの付き」「大物の当たり」の分布を1行ずつ出す）。式は `fishing.js` と同じものを `data.js` の数字から計算する。
+
+**テスト**
+- 既存の落とし込みのテスト：理想の場面を作っているもの（ベイトの群れを置いて釣れることを確かめる）は、ベイトの群れに `activityOverride: 1` を付け、濃さが足りなければ群れを濃くして意図を保つ。釣れる尾数の期待値は、新しい数字で測り直した値に直す（直した値と前の値を VALIDATION に書く）。
+- 新規 `tests/otoshikomi-mood.test.js`：(a) 同じ群れで `activityOverride` 0.1 と 1.5 を比べ、付くまでの時間が大きく違う（0.1 は 240秒で付かない回が多い）。(b) 薄い群れ（密度 0.001 前後）と濃い群れ（0.05 前後）で付く速さが違う。(c) 大物の食い気 0.3 と 1.5 で当たりの数が 5倍以上違う。
+- `npm run lint`・`npm test`・`npm run build:page`・`npm run e2e`・`node tests/e2e/mobile.cjs`。`node tools/econone.mjs otoshikomi 1,2,3,4 1 skiff_1` と `handline` の前後を VALIDATION に書く（落とし込みの平均が前の 0.6〜1.3倍に収まること。外れたら数字は変えずに、結果を未決事項に書いて止まる）。
+
 ## 段と担当
 
 | 段 | 中身 | モデル | 考える深さ |
@@ -247,6 +307,8 @@
 | 2 | 成績表 `scorecard.mjs` | Sonnet 5.5 | medium |
 | 3 | 暦を季節の日数から計算する形に（コア） | Sonnet 5.5 | high |
 | 4 | 始めるときに季節の日数を選ぶ（画面・セーブ版15） | Sonnet 5.5 | medium |
+| 5 | 魚倉に入らない魚はリリース（コア） | Sonnet 5.5 | high |
+| 6 | 落とし込みのムラ（ベイトの付き・時合） | Sonnet 5.5 | high |
 | 次 | PLAN_R14（ブロックC：始まり・借金・寄り合い） | Opus 5.5 | high |
 
 ## 未決事項

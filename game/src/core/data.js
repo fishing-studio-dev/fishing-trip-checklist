@@ -18,10 +18,10 @@ export const TIME = {
   // game seconds per real second, by situation. Changing scale never changes
   // results for the same elapsed game time (fixed-step simulation).
   SCALE: { sail: 6, operate: 15, auto: 18 },
-  // 基本の速さ（ユーザー、2026-12-04）: the whole day runs this many times faster than SCALE alone (×1 is what ×4 used to be),
-  // so a day at sea takes about 10〜30 real minutes. The rudder is eased by the same factor (a press turns the boat as far as before).
-  PACE: 4,
+  // 速さの3段（ユーザー、2026-12-05）: ×1 = the real pace of SCALE, ×2 = the standard the game starts in, ×4 = fast.
+  // (For a day the base ran at ×4 — PACE 4, C325 — but the boat then moved too fast to watch while trolling.)
   USER_MULT: [1, 2, 4],
+  DEFAULT_MULT_IDX: 1, // the game starts at ×2
 };
 
 // The sea of the game: the coastal grounds (y < 3000) and, further out, 沖の瀬

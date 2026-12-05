@@ -107,7 +107,7 @@ const app = {
   settling: false,
   notice: '',
   loadResult: null,
-  speedIdx: 0,
+  speedIdx: TIME.DEFAULT_MULT_IDX, // ×2 is the standard pace (×1 real, ×4 fast)
   paused: false,
   view: 'helm',
   sounderOpen: true,
@@ -2326,7 +2326,7 @@ function updateHudStatic() {
   const bp = $('btnPort');
   bp.innerHTML = v.autopilot && v.autopilot.kind === 'return' ? '帰港中…' : `${nearPort(v) ? '入港' : '帰港'}<kbd>H</kbd>`;
   const compact = hudMode().land; // 横持ち: short labels so the buttons fit on one line
-  $('btnSpeed').textContent = compact ? `×${TIME.USER_MULT[app.speedIdx]}` : `早送り×${TIME.USER_MULT[app.speedIdx]}`;
+  $('btnSpeed').textContent = compact ? `×${TIME.USER_MULT[app.speedIdx]}` : `速さ×${TIME.USER_MULT[app.speedIdx]}`;
   $('btnPause').textContent = app.paused ? '再開' : '停止';
   $('btnPause').classList.toggle('active', app.paused);
   $('btnView').textContent = compact ? { deck: '作業', walk: '歩く', helm: '操船' }[app.view] : { deck: '作業視点', walk: '甲板を歩く', helm: '操船視点' }[app.view];
@@ -3332,7 +3332,7 @@ function updateHud(now) {
   const hdg = Math.round(((b.heading * 180) / Math.PI + 360) % 360);
   const last = v.obs.cols[v.obs.cols.length - 1];
   const sit = v.autopilot ? 'auto' : isOperating(v) ? 'operate' : 'sail';
-  const scale = TIME.SCALE[sit] * TIME.PACE * TIME.USER_MULT[app.speedIdx];
+  const scale = TIME.SCALE[sit] * TIME.USER_MULT[app.speedIdx];
   const late = v.world.time >= (v.warnT || TIME.WARN);
   const opMode = isOperating(v);
   const items = [];
@@ -3877,7 +3877,7 @@ function frame(now) {
     const rIn = app.view === 'walk' ? 0 : (held.right ? 1 : 0) - (held.left ? 1 : 0);
     // sped up (×2, ×4) the game clock runs that many times faster, so the same press would turn the boat that many times as far:
     // the rudder is eased by the same factor, and a tap turns the boat as much as it does at ×1 (the arc is wider, not the reaction faster)
-    const rEff = rIn / (TIME.PACE * (TIME.USER_MULT[app.speedIdx] || 1)); // (and by the base pace: ×1 runs TIME.PACE times the old clock)
+    const rEff = rIn / (TIME.USER_MULT[app.speedIdx] || 1);
     if (rIn !== lastRudderInput || (rIn !== 0 && Math.abs(v.boat.rudder - rEff) > 1e-9 && now - lastRudderTry > 400)) {
       lastRudderTry = now;
       if (rIn !== 0 || !v.autopilot) {
@@ -3888,7 +3888,7 @@ function frame(now) {
     }
     if (!app.paused && $('modal').hidden) {
       const sit = v.autopilot ? 'auto' : isOperating(v) ? 'operate' : 'sail';
-      const scale = TIME.SCALE[sit] * TIME.PACE * TIME.USER_MULT[app.speedIdx];
+      const scale = TIME.SCALE[sit] * TIME.USER_MULT[app.speedIdx];
       v.viewScale = TIME.SCALE[sit]; // (the sonar's turn: 15 s of the screen at ×1; the speed-up makes it quicker)
       v.alarmOn = app.fishAlarm;
       // the simulation gets a slice of each frame (11 ms; 22 ms at 30 fps): on a slow phone at a high speed the game then runs a
