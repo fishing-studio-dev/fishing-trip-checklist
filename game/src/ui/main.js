@@ -29,7 +29,7 @@ import { calendarOf, dayTimes, configureCalendar, calendarDays, SEASON_DAYS, YEA
 import { schoolCenter, tidePhase } from '../core/world.js';
 import { buildStaticMap, drawChart, drawBriefingChart, drawReviewChart, chartToWorld, worldToChart, chartViewOf, chartStats, chartClusterAt, chartLayoutChanged, chartClustersOf, bathyCanvas, CHART_SPANS, SMALL_SPANS } from './chart.js';
 import { drawSideView } from './sideView.js';
-import { dayReview } from '../core/dayreview.js';
+import { dayReview, opReviews } from '../core/dayreview.js';
 import { saveMarkFromReview, markList, editSavedMark, removeSavedMark, removeSavedMarks, sortMarks, resolveDayMarks, savedToday, MARK_KINDS, MARK_LIMITS, MARK_CATS } from '../core/marks.js';
 import { drawSonar, sonarTap } from './sonarView.js';
 import { cellsFromBathy } from '../core/bathy.js';
@@ -421,6 +421,12 @@ function arriveAndSettle() {
     app.dayReview = dayReview(app.profile.worldSeed, app.summary.day, { opSpots: app.summary.logs.map((l) => ({ x: l.start.x, y: l.start.y })) });
   } catch {
     app.dayReview = null;
+  }
+  // 操業ごとの答え合わせ（PLAN_R15 段2）: each operation read back on its own, after the day
+  try {
+    app.opReviews = opReviews(app.profile.worldSeed, app.summary.day, app.summary.logs, { hours: app.summary.night ? dayTimes(app.summary.day).night : null });
+  } catch {
+    app.opReviews = [];
   }
   app.receiptHold = app.summary.hold;
   app.receiptLogs = app.summary.logs;

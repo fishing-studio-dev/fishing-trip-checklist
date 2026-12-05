@@ -1074,6 +1074,10 @@ export const DIFFICULTY = {
   hard: { id: 'hard', driftAid: 'chip', name: 'きびしい', price: 0.85, cost: 1.3, gear: 1.25, startFunds: 3000, desc: '相場が安く経費がかさむ。漁場と漁法の選び方が暮らしに直結する。' },
 };
 
+// 漁師の勘（R09）: [the level at which the hunch starts to come, the level from which it names the likely cause (——のあと)] per difficulty.
+// The harder the sea, the longer the player reads it alone (PLAN_R15 段2).
+export const HUNCH = { easy: [1, 1], normal: [3, 5], hard: [5, 8] };
+
 // ---- 相場（R19・本作設定） ----
 // The price of a fish moves from day to day: plentiful (in season) fish sell
 // cheaper, scarce ones dearer, and after a rough day (few boats out) prices

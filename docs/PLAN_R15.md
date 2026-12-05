@@ -116,6 +116,11 @@
 - e2e に1件：1日目の帰港の画面に `#opReview`（カードの id）があり、行が1つ以上ある。
 - `npm run lint`・`npm test`・`node tools/simgolden.mjs`（変わらないはず。`hunch` は伝言だけで海を変えない）・`build:page`・`e2e`・`mobile`。
 
+### 実施メモ（段2）
+
+- 変えたファイル：`src/core/dayreview.js`（`opReviews`・`OPREVIEW`。`groupsOf` に最少尾数と ベイト・穴に潜る魚の扱いの引数を足した。既存の呼び出しは変わらない）、`src/core/data.js`（`HUNCH`）、`src/core/voyage.js`（`hunchNow` が `v.difficulty` を見る・落とし込みを足す・`HUNCH_LEVEL` を消した・航海に `difficulty`）、`src/ui/main.js`・`screens.js`（`opReviewCard`）、`styles.css`、`src/ui/manual.js`（勘の文と帰港後の2文）、`tests/opreview.test.js`、e2e。セーブの形は変えていない（航海の `difficulty` は海上の途中保存にだけ入り、無い古い保存は ふつう）。
+- 計画と違う所：`s.r`（群れの広がり）は群れにないので足していない。「潮が速すぎ」の行も、気分が hot・contrary・dull の日は出さない。
+
 ---
 
 ## 段3：精算の祝い・今の目標・外れの日に残るもの（Sonnet 5.5・medium）

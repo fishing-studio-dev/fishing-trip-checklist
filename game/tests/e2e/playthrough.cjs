@@ -353,6 +353,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       return { w: c.clientWidth, h: c.clientHeight, px: [px[0], px[1], px[2]], a: px[3] };
     });
     check('R9段1: 答え合わせに地図（canvas）が出て、高さ400以下・中央が描かれている', rc && rc.h <= 400 && rc.w > 100 && rc.a > 0 && rc.px[0] + rc.px[1] + rc.px[2] > 0, JSON.stringify(rc));
+    {
+      // PLAN_R15 段2: each operation read back on its own, with a verdict and at least one reason
+      const orv = await page.evaluate(() => {
+        const el = document.getElementById('opReview');
+        return el ? { rows: el.querySelectorAll('.op-review-row').length, lines: el.querySelectorAll('.op-review-lines li').length, tag: !!el.querySelector('.tag'), text: el.textContent.slice(0, 120) } : null;
+      });
+      check('PLAN_R15 段2: 帰港の画面に「今日の操業の答え合わせ」があり、操業ごとに判定と理由の行が1つ以上ある', orv && orv.rows >= 1 && orv.lines >= orv.rows && orv.tag, JSON.stringify(orv));
+    }
     await shot('04-day1-receipt');
     await page.click('[data-act=toPort]');
     await page.waitForSelector('#portChart');

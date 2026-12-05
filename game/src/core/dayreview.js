@@ -2,11 +2,12 @@
 // A pure function of (seed, day): it makes the day's sea afresh (not the one the player's catch has thinned), samples how well each
 // school fed through the working hours (activityAt) and ranks the places. It is an answer sheet for after the day: the morning's
 // candidates and the instruments never see it; a place becomes the player's own knowledge only when they save it as a mark.
-import { SPECIES, FEEDING, PORT } from './data.js';
+import { SPECIES, FEEDING, PORT, METHODS } from './data.js';
 import { createWorld, activityAt, schoolCenter, schoolTotal, tidePhase, sunOf, baitShapeAt } from './world.js';
 import { twilightAt, dayTimes } from './calendar.js';
 import { placeLabel } from './reports.js';
 import { zoneLuck } from './season.js';
+import { compass8 } from './sea.js';
 
 // the list is two parts so that it teaches something: the best `maxNear` places within `nearM` of the port (the grounds a day's trip
 // reaches) and the best `maxFar` places beyond it (the far sea, where the days are all or nothing); at most `perSpecies` of one fish in each
@@ -16,11 +17,11 @@ const SIDE = { starting: '潮が動き出す時間', running: '潮がよく流�
 const TIDE_I = { slack: 0, starting: 1, running: 2, easing: 3 };
 
 /** The groups of the sea: a school with its 子群れ counted as one place. */
-function groupsOf(world) {
+function groupsOf(world, minFish = REVIEW.minFish, { bait = false, burrow = false } = {}) {
   const by = new Map();
   for (const s of world.schools) {
     const sp = SPECIES[s.species];
-    if (!sp || sp.bait || sp.habit === 'burrow' || schoolTotal(s) < REVIEW.minFish) continue;
+    if (!sp || (sp.bait && !bait) || (sp.habit === 'burrow' && !burrow) || schoolTotal(s) < minFish) continue;
     const key = s.id.replace(/-c\d+$/, '');
     const g = by.get(key) || { body: null, total: 0 };
     if (!s.satellite) g.body = s;
@@ -139,4 +140,136 @@ export function dayReview(seed, day, { opSpots = [], hours = null } = {}) {
     for (const p of z) p.level = p.score >= top * 0.7 ? '最もよく食った' : p.score >= top * 0.4 ? 'よく食った' : 'まずまず';
   }
   return { day, spots, mine: { worked: opSpots.length, hitTop: spots.length > 0 && spots.some((p) => p.nearestM != null && p.nearestM < REVIEW.minGapM) } };
+}
+
+// ---------------------------------------------------------------- 操業ごとの答え合わせ（PLAN_R15 段2）
+// After landing, each operation of the day is read back on its own: was there a school the gear could reach, and was it feeding in
+// those hours? Built from the day's sea made afresh (like dayReview): the school's real state is used here, after the day, and never
+// on the sea or in the morning's candidates.
+export const OPREVIEW = { minFish: 5, stepS: 300, reachM: { default: 120, troll: 250, longline: 150 }, goodA: 0.9, fairA: 0.5, nearListM: 2000, smallSchool: 30, fastStream: 0.38, maxLines: 3 };
+
+const TIDE_KEYS = ['slack', 'starting', 'running', 'easing'];
+
+/** Distance (m) from a point to the segment a-b. */
+function distToSegment(p, a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const l2 = dx * dx + dy * dy;
+  const u = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+  return Math.hypot(p.x - (a.x + dx * u), p.y - (a.y + dy * u));
+}
+
+/** The mean feeding activity of a school over [t0, t1] (a sample every `stepS`, at least one). */
+function meanActivity(world, s, t0, t1) {
+  const ts = [];
+  for (let t = t0; t <= t1; t += OPREVIEW.stepS) ts.push(t);
+  if (!ts.length) ts.push((t0 + t1) / 2);
+  return ts.reduce((a, t) => a + activityAt(world, s, t), 0) / ts.length;
+}
+
+const roundTo = (v, step) => Math.round(v / step) * step;
+
+/**
+ * One operation read back: { id, verdict: 'good' | 'fair' | 'dull' | 'empty', head, lines }. `world` is the day's sea made afresh.
+ */
+function reviewOne(world, log, groups, baitGroups) {
+  const method = METHODS[log.methodId] || METHODS.handline;
+  const targets = new Set(method.targets || [method.target]);
+  const reach = log.methodId === 'troll' ? OPREVIEW.reachM.troll : log.methodId === 'longline' ? OPREVIEW.reachM.longline : OPREVIEW.reachM.default;
+  const tm = (log.startT + log.endT) / 2;
+  const a = log.start;
+  const b = log.end || log.start;
+  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  const near = (list) =>
+    list
+      .map((g) => {
+        const c = schoolCenter(g.s, tm);
+        return { g, c, d: distToSegment(c, a, b), reach: reach + (g.s.r || 0) };
+      })
+      .sort((p, q) => p.d - q.d);
+  const mine = near(groups.filter((g) => targets.has(g.s.species)));
+  const reachable = mine.filter((m) => m.d <= m.reach);
+  const lines = [];
+  const baitLine = () => {
+    if (log.methodId !== 'otoshikomi') return null;
+    const baitReach = near(baitGroups).some((m) => m.d <= m.reach);
+    return baitReach ? null : 'サビキに付くベイトが、この流しにはいませんでした';
+  };
+  let verdict;
+  let head;
+  if (!reachable.length) {
+    verdict = 'empty';
+    head = '魚がいない所でした';
+    const n = mine[0];
+    if (!n || n.d > OPREVIEW.nearListM) lines.push('近くには狙いの魚の群れはいませんでした');
+    else lines.push(`いちばん近い${SPECIES[n.g.s.species].name}の群れは${compass8(n.c.x - mid.x, n.c.y - mid.y)}へ約${roundTo(n.d, 50)}m`);
+    if (log.methodId === 'otoshikomi') {
+      const bl = baitLine();
+      lines.push(bl || 'ベイトはいましたが、下に食う魚がいませんでした');
+    }
+    if (log.sounder && log.sounder.echoRatio >= 0.3) lines.push('魚探の反応は、狙いと違う魚かベイトでした');
+  } else {
+    // the (up to) two biggest schools in reach: the one that fed best is the main one
+    const top = reachable.sort((p, q) => q.g.total - p.g.total).slice(0, 2).map((m) => ({ ...m, A: meanActivity(world, m.g.s, log.startT, log.endT) }));
+    top.sort((p, q) => q.A - p.A);
+    const main = top[0];
+    const s = main.g.s;
+    const A = main.A;
+    if (A >= OPREVIEW.goodA) {
+      verdict = 'good';
+      head = 'よく食う時間に、群れの上にいました';
+    } else if (A >= OPREVIEW.fairA) {
+      verdict = 'fair';
+      head = '群れの上にいました。食いはふつうでした';
+    } else {
+      verdict = 'dull';
+      head = '群れはいましたが、食いが渋い時間でした';
+    }
+    const sp = SPECIES[s.species];
+    const F = FEEDING[s.species] || FEEDING.aji;
+    const c = main.c;
+    const mood = s.mood && s.mood.id;
+    const tp = tidePhase(world.cond, tm, c.x, c.y);
+    const moodLine = mood === 'hot' ? 'この群れは今日、潮に関係なくよく食いました（理由ははっきりしない日です）' : mood === 'contrary' ? 'この群れは今日、いつもと逆の潮で食っていました（通説が外れる日）' : mood === 'dull' ? 'この群れは今日、一日じゅう渋い群れでした。場所の選びは合っています' : null;
+    if (moodLine) lines.push(moodLine);
+    else {
+      let k = 'slack';
+      for (const key of TIDE_KEYS) if (tp[key] > tp[k]) k = key;
+      const val = F.tide[TIDE_I[k]];
+      if (val >= 1.1) lines.push(`${SIDE[k]}で、${sp.name}がよく食う局面でした`);
+      else if (val <= 0.6) {
+        const best = TIDE_KEYS.reduce((bk, key) => (F.tide[TIDE_I[key]] > F.tide[TIDE_I[bk]] ? key : bk), 'slack');
+        lines.push(`${SIDE[k]}で、${sp.name}が食いにくい局面でした。${SIDE[best]}に合わせると変わります`);
+      }
+    }
+    const sun = sunOf(world);
+    const tw = twilightAt({ rise: sun.sunrise, set: sun.sunset }, tm);
+    if (tw.dawn * F.dawn > 0.4) lines.push('朝まずめにかかりました');
+    if (tw.dusk * F.dusk > 0.4) lines.push('夕まずめにかかりました');
+    const wt = world.cond.waterTemp;
+    if (wt != null && (wt < F.temp[0] || wt > F.temp[1])) lines.push(`水温${wt.toFixed(1)}℃は、${sp.name}には${wt < F.temp[0] ? '低め' : '高め'}でした`);
+    if (world.cond.afterRough && ['bottom', 'reef', 'burrow'].includes(sp.habit)) lines.push('時化のあとで、底の魚は動きが鈍い日でした');
+    if (!moodLine && tp.speed > OPREVIEW.fastStream && F.fast < 1) lines.push(`潮が速すぎて、${sp.name}は食いにくい時間でした`);
+    const bl = baitLine();
+    if (bl) lines.push(bl);
+    if (main.g.total < OPREVIEW.smallSchool) lines.push('群れが小さく、数は伸びにくい所でした');
+  }
+  const out = lines.slice(0, OPREVIEW.maxLines);
+  if (!out.length) out.push('はっきりした理由は見えません。自然相手です');
+  if (log.released > 0) out.push(`魚倉に入らず${log.released}尾をリリースしました`);
+  return { id: log.id, verdict, head, lines: out };
+}
+
+/**
+ * Each operation of the day read back: [{ id, verdict, head, lines }], in the order of `logs`. A pure function of (seed, day, logs):
+ * the day's sea is made once, afresh. `hours`: the night trip's hours, when the voyage was one.
+ */
+export function opReviews(seed, day, logs, { hours = null } = {}) {
+  if (!logs || !logs.length) return [];
+  const t0 = hours ? hours.depart : dayTimes(day).depart;
+  const world = createWorld(seed, day, t0);
+  const groups = groupsOf(world, OPREVIEW.minFish, { burrow: true });
+  const baitIds = new Set(METHODS.otoshikomi.sabiki.species);
+  const baitGroups = groupsOf(world, OPREVIEW.minFish, { bait: true, burrow: true }).filter((g) => baitIds.has(g.s.species));
+  return logs.map((log) => reviewOne(world, log, groups, baitGroups));
 }

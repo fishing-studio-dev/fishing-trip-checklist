@@ -2,7 +2,7 @@
 // automatic operation (一本釣り, 曳縄 or 延縄), plus the player's commands. The
 // player decides where, which method, which route, when to move or stop; the
 // repetitive work is automatic.
-import { SIM, TIME, PORT, BOATS, EQUIPMENT, METHODS, SPECIES, CREW, LONGLINE_LINES } from './data.js';
+import { SIM, TIME, PORT, BOATS, EQUIPMENT, METHODS, SPECIES, CREW, LONGLINE_LINES, HUNCH } from './data.js';
 import { createWorld, normalizeSchool, schoolCenter, schoolTotal, takeFish, returnFish, tidePhase } from './world.js';
 import { createBoatRuntime, stepBoat, autopilotCommand, routeToPort, clearPath } from './boat.js';
 import { createObservation, pingColumn, pushColumn } from './sounder.js';
@@ -97,6 +97,7 @@ export function createVoyage(profile, opts = {}) {
     },
     sonar: sonarId ? createSonar(EQUIPMENT[sonarId].sonar) : null,
     viewScale: 1, // game seconds in one screen second at ×1 (the screen sets it; the sonar turns by the screen's clock)
+    difficulty: profile.difficulty || 'normal', // (for 漁師の勘: how early the hunch comes)
     night,
     warnT: night ? hours.night.warn : hours.warn,
     endT: night ? hours.night.end : hours.end,
@@ -346,7 +347,7 @@ export function stepVoyage(v) {
     if (v.op.state === 'ended') finishOperation(v);
   }
 
-  // 漁師の勘 (Lv5+): the echo is there but nothing bites — or the bite has come on
+  // 漁師の勘 (from the level the difficulty sets): the echo is there but nothing bites — or the bite has come on
   if (w.step % 300 === 0 && v.op && v.op.state === 'running') hunch(v);
   // bait at the surface, but the trolling lures get nothing: say what else can be tried (once per run)
   if (w.step % 600 === 0 && v.op && v.op.state === 'running' && v.op.methodId === 'troll') trollBaitHint(v);
@@ -452,20 +453,20 @@ function addSight(v, kind, x, y, t, line = null) {
   if (v.sights.length > 80) v.sights.splice(0, v.sights.length - 80);
 }
 
-export const HUNCH_LEVEL = 5;
-const HUNCH_METHODS = ['handline', 'negyo', 'oyogase', 'ika', 'jigging'];
+const HUNCH_METHODS = ['handline', 'negyo', 'oyogase', 'ika', 'jigging', 'otoshikomi'];
 
 /**
  * 漁師の勘（R09）: a seasoned fisher reads the bite from what the boat itself
  * sees — the sounder's echo under the boat and the bites on the hooks over the
- * last minutes — and, from Lv8, names the likely cause from the tide table
+ * last minutes — and, from a higher level, names the likely cause from the tide table
  * (public). Never from the school's hidden state. Said only when it changes.
  */
 export function hunchNow(v) {
   const op = v.op;
   if (!op || !HUNCH_METHODS.includes(op.methodId)) return null;
   const level = v.levels[op.methodId] || 1;
-  if (level < HUNCH_LEVEL) return null;
+  const [hunchFrom, causeFrom] = HUNCH[v.difficulty] || HUNCH.normal; // (a voyage saved before this has no difficulty: ふつう)
+  if (level < hunchFrom) return null;
   const t = v.world.time;
   if (t - op.startT < 600) return null; // too early to tell
   const bites = op.biteTimes || [];
@@ -478,7 +479,7 @@ export function hunchNow(v) {
   else if (recent >= 4 && recent >= before * 1.4 + 2) state = 'on';
   if (!state) return null;
   let cause = '';
-  if (level >= 8) {
+  if (level >= causeFrom) {
     const p = tidePhase(v.world.cond, t, v.boat.x, v.boat.y);
     if (state === 'dull' && p.slack > 0.5) cause = '潮が止まっているせいか。動き出しを待つか、潮の緩い時間に強い根魚に切り替えるのも手だ';
     else if (state === 'dull' && p.running > 0.5 && p.speed > 0.28) cause = '潮が速すぎるのかもしれない';

@@ -605,6 +605,7 @@ export function receiptScreen(app) {
   <div class="grid">
     ${planHtml}
     ${bigCatchCard(app)}
+    ${opReviewCard(app)}
     ${dayReviewCard(app)}
     ${dayMarksCard(app)}
     <div class="card full"><h2>売上</h2><div class="table-wrap"><table class="data"><tr><th>区分</th><th class="num">数</th><th class="num">重量</th><th class="num">単価</th><th class="num">金額</th></tr>${rows}
@@ -950,6 +951,28 @@ export function chartLayersCard(layers, cats) {
   return `<div class="card"><h2>海図に出す印</h2><p class="note">海図の見た目だけが変わります（印は消えません）。広い縮尺（5km幅以上）では、近い印は数字の丸にまとまり、タップするとそこへ寄って拡大します。</p>
     <div class="mk-layers">${Object.entries(cats).map(([k, l]) => row(k, `${l}の印`)).join('')}${row('today', '今日打った印')}${row('auto', '魚探の自動の印')}${row('peers', '仲間の話の場所')}</div>
     <div class="actions"><button type="button" class="btn small" data-act="chartLayersAll" data-v="1">全部出す</button><button type="button" class="btn small" data-act="chartLayersAll" data-v="0">全部消す</button><button type="button" class="btn primary" data-act="closeModal">閉じる</button></div></div>`;
+}
+
+/** 今日の操業の答え合わせ（PLAN_R15 段2）: each operation of the day with why it caught or did not (after the day; see opReviews). */
+const OP_VERDICT = { good: ['当たり', 'good'], fair: ['まずまず', ''], dull: ['渋い時間', 'warn'], empty: ['魚がいない', 'warn'] };
+export function opReviewCard(app) {
+  const logs = app.receiptLogs || [];
+  const rv = app.opReviews || [];
+  if (!logs.length || !rv.length) return '';
+  const row = (l, i) => {
+    const r = rv[i];
+    if (!r) return '';
+    const [label, cls] = OP_VERDICT[r.verdict] || ['', ''];
+    return `<li class="op-review-row"><div class="mk-main"><b>#${i + 1}</b> <span class="sub">${fmtClock(l.startT)} ${esc(METHODS[l.methodId].name)}・${esc(l.area)}・${Math.round(l.durationS / 60)}分・${l.count}${unitOf(l.methodId)}</span> <span class="tag ${cls}">${esc(label)}</span></div>
+      <div class="mk-memo"><b>${esc(r.head)}</b></div>
+      <ul class="op-review-lines">${r.lines.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></li>`;
+  };
+  const rows = logs.map((l, i) => row(l, i));
+  const shown = rows.slice(0, 6).join('');
+  const rest = rows.slice(6).join('');
+  return `<div class="card full" id="opReview"><h2>今日の操業の答え合わせ</h2>
+    <p class="note">帰港後に、その日の海を振り返って書いています。海の上では分からなかったことも含みます。</p>
+    <ul class="mk-list op-review-list">${shown}</ul>${rest ? `<details><summary>残りの操業（${logs.length - 6}回）</summary><ul class="mk-list op-review-list">${rest}</ul></details>` : ''}</div>`;
 }
 
 /** 今日の海の答え合わせ: where the fish fed best anywhere on the map today, and why (after the day; see dayreview.js). */

@@ -294,6 +294,9 @@ textarea.paste { width: 100%; min-height: 90px; background: var(--panel-solid); 
 .mk-main .sub { color: var(--sub); font-size: 12px; }
 .mk-dist { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 8px; background: rgba(255,225,77,0.15); color: #ffe14d; font-size: 12px; }
 .mk-memo { margin: 2px 0 0 1.6em; font-size: 13px; color: var(--text, #e8eef7); white-space: pre-wrap; word-break: break-word; }
+.op-review-list { max-height: none; overflow: visible; }
+.op-review-row { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.op-review-lines { margin: 2px 0 0 2.6em; padding-left: 1em; font-size: 12px; color: var(--sub); }
 .mk-acts { margin: 6px 0 0 1.6em; display: flex; flex-wrap: wrap; gap: 6px; }
 .mk-form { margin: 8px 0 0 1.6em; display: grid; gap: 6px; }
 .mk-form label { display: grid; gap: 2px; font-size: 12px; color: var(--sub); }
