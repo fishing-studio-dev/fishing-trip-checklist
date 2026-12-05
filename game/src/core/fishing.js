@@ -7,7 +7,8 @@
 //   - Handling capacity: hooks per cycle and cycle time (drop, retrieve,
 //     unhook, rebait). Level shortens handling (手際); equipment changes reel speed.
 //   - Remaining fish: a bite reserves one fish from the school immediately.
-//   - Hold: a bite is only accepted if hold + fish already on hooks fits.
+//   - Hold: the fish are taken aboard one by one; one that does not fit in what is left of the hold is let go
+//     (リリース: it goes back to its school), so the hold never goes over its capacity.
 // => landed <= min(candidates, capacity, school remaining, hold space).
 import { METHODS, skillForLevel, SPECIES, BAIT_SHAPES } from './data.js';
 import { densityAt, posesAt, takeFish, returnFish, activityAt, schoolDensity, tidePhase } from './world.js';
@@ -19,6 +20,50 @@ import { initHands, fillHands, takeHands, releaseHands } from './hands.js';
 export function maxFishKg(species) {
   if (Array.isArray(species)) return Math.max(...species.map(maxFishKg));
   return Math.max(...Object.values(SPECIES[species].sizes).map((s) => s.kg));
+}
+
+/** The smallest fish (kg) of a species, or of the smallest of several. */
+export function minFishKg(species) {
+  if (Array.isArray(species)) return Math.min(...species.map(minFishKg));
+  return Math.min(...Object.values(SPECIES[species].sizes).map((s) => s.kg));
+}
+
+/**
+ * 取り込み: bring the fish aboard through ctx.keep (one by one; what does not fit in the hold is released back to its school).
+ * Counts the releases in op.stats (and the streak of landings in which nothing fitted). Returns the fish that were kept.
+ * Without ctx.keep (a bare test context) every fish goes in through ctx.onLand as before.
+ */
+export function takeAboard(op, ctx, fish) {
+  let kept = fish;
+  let released = [];
+  if (ctx.keep) ({ kept, released } = ctx.keep(fish));
+  else if (fish.length) ctx.onLand(fish);
+  const st = op.stats;
+  if (released.length) {
+    st.released = (st.released || 0) + released.length;
+    st.releasedKg = (st.releasedKg || 0) + released.reduce((a, f) => a + f.kg, 0);
+  }
+  if (kept.length) st.releaseStreak = 0;
+  else if (released.length) st.releaseStreak = (st.releaseStreak || 0) + 1;
+  return kept;
+}
+
+/** Releases in a row (landings in which no fish fitted) after which an operation gives up with 'hold_full'. */
+export const RELEASE_STREAK_STOP = 5;
+
+/**
+ * After a landing: stop the operation when the hold has no room left for even the smallest fish it fishes for,
+ * or when the last RELEASE_STREAK_STOP landings put nothing in. `op.holdStopWhy` tells the two apart for the message.
+ */
+export function checkHoldFull(op, ctx, species) {
+  if (op.state !== 'running') return;
+  if (ctx.capacityKg - ctx.hold.kg < minFishKg(species)) {
+    op.holdStopWhy = 'room';
+    requestStop(op, 'hold_full');
+  } else if ((op.stats.releaseStreak || 0) >= RELEASE_STREAK_STOP) {
+    op.holdStopWhy = 'streak';
+    requestStop(op, 'hold_full');
+  }
 }
 
 /** The species a hook-and-line method fishes for (one, or the 根魚 group). */
@@ -146,7 +191,10 @@ export function createOperation({ id, voyageId, methodId, level, rigs, startT, x
       bottomMax: null,
       bites: 0,
       cycles: 0,
-      holdBlocked: 0,
+      holdBlocked: 0, // (no longer counted: kept at 0 for old saves and logs)
+      released: 0, // fish let go because they did not fit in the hold
+      releasedKg: 0,
+      releaseStreak: 0, // landings in a row in which nothing fitted
       lastTanaSource: null,
       snags: 0,
       lostFish: 0,
@@ -209,7 +257,7 @@ export function requestStop(op, reason) {
 }
 
 /**
- * Advance the operation by dt. ctx = { world, boat, obs, hold, capacityKg, onLand(fish[]) }.
+ * Advance the operation by dt. ctx = { world, boat, obs, hold, capacityKg, keep(fish[]) → { kept, released } (or onLand(fish[]) without it) }.
  */
 export function stepOperation(op, ctx, dt) {
   if (op.state === 'ended') return;
@@ -468,12 +516,6 @@ export function stepOperation(op, ctx, dt) {
           const lambda = method.biteRateMax * act * (d.total / (d.total + method.densityHalf));
           h.acc += lambda * dt;
           if (h.acc >= 1) {
-            const room = ctx.capacityKg - ctx.hold.kg - inFlightKg(op) - (ctx.reservedKg || 0);
-            if (room < maxFishKg(world.schools[d.best].species)) { // (the biggest of the fish that is about to bite, not of every target: a クエ-sized gap kept the hold 18 kg short)
-              h.acc = 1;
-              op.stats.holdBlocked += 1;
-              continue;
-            }
             const fish = takeFish(world, d.best);
             if (!fish) continue;
             h.fish = fish;
@@ -586,12 +628,6 @@ export function stepOperation(op, ctx, dt) {
           const act = activityAt(world, world.schools[d.best], t);
           h.acc += method.biteRateMax * act * (d.total / (d.total + method.densityHalf)) * dt;
           if (h.acc >= 1) {
-            const room = ctx.capacityKg - ctx.hold.kg - inFlightKg(op) - (ctx.reservedKg || 0);
-            if (room < maxFishKg(world.schools[d.best].species)) { // (the biggest of the fish that is about to bite, not of every target: a クエ-sized gap kept the hold 18 kg short)
-              h.acc = 1;
-              op.stats.holdBlocked += 1;
-              break;
-            }
             const fish = takeFish(world, d.best);
             if (fish) {
               h.fish = fish;
@@ -621,17 +657,20 @@ export function stepOperation(op, ctx, dt) {
         if (line.timer <= 0) {
           const fish = fishOnLine(line);
           if (fish.length) {
-            let kg = 0;
-            for (const f of fish) {
-              op.landed[f.size] += 1;
-              if (!op.landedBy[f.species]) op.landedBy[f.species] = { s: 0, m: 0, l: 0 };
-              op.landedBy[f.species][f.size] += 1;
-              kg += f.kg;
+            const kept = takeAboard(op, ctx, fish); // what does not fit in the hold is released (only the fish kept are counted)
+            if (kept.length) {
+              let kg = 0;
+              for (const f of kept) {
+                op.landed[f.size] += 1;
+                if (!op.landedBy[f.species]) op.landedBy[f.species] = { s: 0, m: 0, l: 0 };
+                op.landedBy[f.species][f.size] += 1;
+                kg += f.kg;
+              }
+              op.landedKg += kg;
+              op.landedCount += kept.length;
+              op.landings.push({ t, n: kept.length, kg });
             }
-            op.landedKg += kg;
-            op.landedCount += fish.length;
-            op.landings.push({ t, n: fish.length, kg });
-            ctx.onLand(fish);
+            checkHoldFull(op, ctx, targets);
           }
           for (const h of line.hooks) h.fish = null;
           line.firstBiteT = null;
@@ -654,9 +693,6 @@ export function stepOperation(op, ctx, dt) {
     } else releaseHands(op, li);
   }
 
-  if (op.state === 'running' && op.stats.holdBlocked > 0 && inFlightKg(op) === 0) {
-    requestStop(op, 'hold_full');
-  }
   if (op.state === 'running' && op.noBait && op.lines.every((l) => l.phase === 'idle')) {
     requestStop(op, 'no_bait');
   }

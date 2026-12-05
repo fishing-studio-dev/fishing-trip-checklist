@@ -3,7 +3,7 @@
 // player decides where, which method, which route, when to move or stop; the
 // repetitive work is automatic.
 import { SIM, TIME, PORT, BOATS, EQUIPMENT, METHODS, SPECIES, CREW, LONGLINE_LINES } from './data.js';
-import { createWorld, normalizeSchool, schoolCenter, schoolTotal, takeFish, tidePhase } from './world.js';
+import { createWorld, normalizeSchool, schoolCenter, schoolTotal, takeFish, returnFish, tidePhase } from './world.js';
 import { createBoatRuntime, stepBoat, autopilotCommand, routeToPort, clearPath } from './boat.js';
 import { createObservation, pingColumn, pushColumn } from './sounder.js';
 import { sideColumn } from './sideview.js';
@@ -308,12 +308,12 @@ export function stepVoyage(v) {
   // the longline's hooks fish on a fixed game-time cadence wherever the boat is
   const soakEvery = METHODS.longline.soakEvery;
   if (w.step % Math.round(soakEvery / SIM.STEP) === 0) {
-    for (const line of allLines(v)) if (setInWater(line)) soakLongline(line, { world: w, roomKg: () => roomKg(v) }, soakEvery);
+    for (const line of allLines(v)) if (setInWater(line)) soakLongline(line, { world: w }, soakEvery);
   }
 
   if (v.op) {
     if (v.op.state !== 'ended') {
-      const ctx = { world: w, boat: v.boat, obs: v.obs, hold: v.hold, capacityKg: v.capacityKg, reservedKg: allLines(v).reduce((a, l) => a + hookedKg(l), 0), onLand: (fish) => landFish(v, fish), takeBait: (sp) => takeLiveBait(v, sp), tanaPref: v.tanaPref ? v.tanaPref[v.op.methodId] : null };
+      const ctx = { world: w, boat: v.boat, obs: v.obs, hold: v.hold, capacityKg: v.capacityKg, reservedKg: allLines(v).reduce((a, l) => a + hookedKg(l), 0), onLand: (fish) => landFish(v, fish), keep: (fish) => keepFish(v, fish), takeBait: (sp) => takeLiveBait(v, sp), tanaPref: v.tanaPref ? v.tanaPref[v.op.methodId] : null };
       if (v.op.methodId === 'troll') stepTrollOperation(v.op, ctx, dt);
       else if (v.op.methodId === 'longline') stepLonglineOperation(v.op, v.line, ctx, dt);
       else stepOperation(v.op, ctx, dt);
@@ -596,6 +596,35 @@ function takeLiveBait(v, species) {
   if (!v.baitUsed[species]) v.baitUsed[species] = { s: 0, m: 0, l: 0 };
   v.baitUsed[species][size] += 1;
   return true;
+}
+
+/**
+ * 取り込み: bring the fish aboard one by one. A fish goes into the hold only if it fits (`hold.kg + kg <= capacity`, the same sum
+ * landFish makes); one that does not is skipped and the smaller ones after it may still go in. What does not fit is released
+ * back to its school (the total of school + hold + hooks stays the same), with a line in the log.
+ * Returns { kept, released }.
+ */
+function keepFish(v, fish) {
+  const kept = [];
+  const released = [];
+  let kg = v.hold.kg;
+  for (const f of fish) {
+    if (kg + f.kg <= v.capacityKg) {
+      kept.push(f);
+      kg += f.kg;
+    } else released.push(f);
+  }
+  if (kept.length) landFish(v, kept);
+  for (const f of released) returnFish(v.world, f);
+  if (released.length) {
+    const by = {};
+    for (const f of released) by[f.species] = (by[f.species] || 0) + 1;
+    const what = Object.entries(by).map(([sp, n]) => `${SPECIES[sp].name}${n}${SPECIES[sp].unit}`).join('・');
+    const rkg = released.reduce((a, f) => a + f.kg, 0);
+    const left = Math.max(0, v.capacityKg - v.hold.kg);
+    say(v, `魚倉に入らないので、${what}（約${rkg >= 10 ? Math.round(rkg) : Math.round(rkg * 10) / 10}kg）をリリースした（残り${left.toFixed(1)}kg）`);
+  }
+  return { kept, released };
 }
 
 function landFish(v, fish) {
@@ -1222,10 +1251,14 @@ function finishOperation(v) {
   v.logs.push(log);
   const mins = Math.round(log.durationS / 60);
   const unit = SPECIES[op.species].unit;
-  if (op.methodId === 'longline') say(v, `揚げ縄終了：浸け${log.longline.soakMin}分、${log.count}${unit}（${log.kg.toFixed(1)}kg）。`);
-  else say(v, `操業終了：${mins}分で${log.count}${unit}（${log.kg.toFixed(1)}kg）。${endReasonText(log.endReason)}`);
+  if (op.methodId === 'longline') say(v, `揚げ縄終了：浸け${log.longline.soakMin}分、${log.count}${unit}（${log.kg.toFixed(1)}kg）。${log.released ? `（リリース${log.released}尾）` : ''}`);
+  else say(v, `操業終了：${mins}分で${log.count}${unit}（${log.kg.toFixed(1)}kg）。${endReasonText(log.endReason)}${log.released ? `（リリース${log.released}尾）` : ''}`);
   emit(v, { type: 'opEnded', logId: log.id });
-  if (log.endReason === 'hold_full') say(v, `魚倉が満杯です（残り${Math.max(0, v.capacityKg - v.hold.kg).toFixed(1)}kgでは、この魚は入りません）。帰港して水揚げしましょう。`, 'warn');
+  if (log.endReason === 'hold_full') {
+    const left = Math.max(0, v.capacityKg - v.hold.kg).toFixed(1);
+    if (op.holdStopWhy === 'streak') say(v, `魚倉に入る大きさの魚が掛からないので、操業を止めました（残り${left}kg）。帰港して水揚げしましょう。`, 'warn');
+    else say(v, `魚倉が満杯です（残り${left}kgでは、この魚は入りません）。帰港して水揚げしましょう。`, 'warn');
+  }
   if (after === 'redrift') v.autopilot = { kind: 'redrift', route: [v.redriftTarget], leg: 0 };
   else if (after === 'route') runRoute(v);
   else if (after === 'haul') {
@@ -1292,6 +1325,7 @@ function makeOperationLog(v, op) {
     count: op.landedCount,
     kg: Math.round(op.landedKg * 100) / 100,
     endReason: op.endReason,
+    released: st.released || 0, // fish let go because they did not fit in the hold
     conditions: op.startConditions,
     sounder: {
       pings: st.pings,
@@ -1350,6 +1384,7 @@ function makeLonglineLog(v, op, set) {
     count: op.landedCount,
     kg: Math.round(op.landedKg * 100) / 100,
     endReason: op.endReason || 'player',
+    released: set.released || 0,
     conditions: set.startConditions,
     sounder: {
       pings,

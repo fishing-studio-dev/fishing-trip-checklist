@@ -15,7 +15,7 @@ import { METHODS, longlineSkillForLevel } from './data.js';
 import { densityAt, posesAt, takeFish, activityAt } from './world.js';
 import { depthAt } from './sea.js';
 import { rngNext } from './rng.js';
-import { maxFishKg } from './fishing.js';
+import { takeAboard } from './fishing.js';
 import { validateRoute, routeLength } from './troll.js';
 
 const M = () => METHODS.longline;
@@ -36,6 +36,8 @@ export function createLonglineSet({ id, gearId, gear, startT, start }) {
     end: null,
     bites: 0,
     holdBlocked: 0,
+    released: 0, // fish let go at the haul because they did not fit in the hold (リリース)
+    releasedKg: 0,
   };
 }
 
@@ -183,7 +185,7 @@ export function longlineHelmTarget(op, set, boat) {
   return h ? { x: h.x, y: h.y } : { x: boat.x, y: boat.y };
 }
 
-/** One step of the set / haul operation. ctx = { world, boat, onLand(fish[]) }. */
+/** One step of the set / haul operation. ctx = { world, boat, keep(fish[]) | onLand(fish[]) }. */
 export function stepLonglineOperation(op, set, ctx, dt) {
   if (op.state === 'ended') return;
   const { world, boat } = ctx;
@@ -221,6 +223,12 @@ export function stepLonglineOperation(op, set, ctx, dt) {
   const land = (h) => {
     const f = h.fish;
     h.fish = null;
+    // what does not fit in the hold is released (the haul goes on to the end; only the fish kept are counted)
+    if (!takeAboard(op, ctx, [f]).length) {
+      set.released = (set.released || 0) + 1;
+      set.releasedKg = (set.releasedKg || 0) + f.kg;
+      return;
+    }
     op.landed[f.size] += 1;
     if (!op.landedBy) op.landedBy = {};
     if (!op.landedBy[f.species]) op.landedBy[f.species] = { s: 0, m: 0, l: 0 };
@@ -228,7 +236,6 @@ export function stepLonglineOperation(op, set, ctx, dt) {
     op.landedKg += f.kg;
     op.landedCount += 1;
     op.landings.push({ t, n: 1, kg: f.kg });
-    ctx.onLand([f]);
   };
   if (op.crewJob) {
     op.crewJob.timer -= dt;
@@ -281,8 +288,7 @@ function endOp(op, t, boat, reason) {
 
 /**
  * Hooks on the bottom fish on a fixed game-time cadence (every METHODS.longline.soakEvery s).
- * ctx = { world, roomKg() } — roomKg returns what the hold can still take,
- * counting everything already hooked anywhere.
+ * ctx = { world }. The hold is not looked at here: what does not fit is released when it comes aboard.
  */
 export function soakLongline(set, ctx, dt) {
   if (!setInWater(set)) return;
@@ -290,7 +296,6 @@ export function soakLongline(set, ctx, dt) {
   const { world } = ctx;
   const t = world.time;
   let poses = null;
-  const fishMax = maxFishKg(m.targets || m.target);
   for (const h of set.hooks) {
     if (h.up || h.fish) continue;
     if (!poses) poses = posesAt(world);
@@ -300,11 +305,6 @@ export function soakLongline(set, ctx, dt) {
     const bait = Math.exp(-(t - h.setT) / m.baitLife);
     h.acc += m.biteRateMax * act * bait * (d.total / (d.total + m.densityHalf)) * dt;
     if (h.acc >= 1) {
-      if (ctx.roomKg() < fishMax) {
-        h.acc = 1;
-        set.holdBlocked += 1;
-        continue;
-      }
       const fish = takeFish(world, d.best);
       if (!fish) continue;
       h.fish = fish;

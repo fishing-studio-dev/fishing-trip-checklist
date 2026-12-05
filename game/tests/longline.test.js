@@ -99,7 +99,10 @@ test('A04 (延縄): an empty sea gives nothing at any soak; アジ are never cau
       if (v.line && v.line.state === 'aboard') break;
     }
     assert.equal(v.line.state, 'aboard');
-    if (cap === 3) assert.ok(v.line.holdBlocked > 0, 'bites were refused when the hold was full');
+    if (cap === 3) {
+      assert.ok(v.line.released > 0, 'the fish that did not fit in the hold were released at the haul');
+      assert.equal(v.logs[v.logs.length - 1].released, v.line.released);
+    } else assert.equal(v.line.released, 0, 'with room in the hold nothing is released');
   }
 });
 

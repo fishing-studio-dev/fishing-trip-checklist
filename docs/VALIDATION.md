@@ -1823,3 +1823,12 @@ E・F が届かなかったので、計画どおり1回に1つだけ変えて測
 - 変えた所：`TIME.PACE` をやめ、`TIME.USER_MULT = [1,2,4]`・`TIME.DEFAULT_MULT_IDX = 1`（始まりは ×2）。時間の進み・舵の弱め方・ボタンの名前（「速さ×N」）。`qabot perf` の (d) は ×4 に戻した。
 - 結果はゲーム内の経過時間だけで決まるので、釣果・収支は変わらない（コアは触っていない）。
 - lint クリーン、`npm test` 354件、e2e 171/171、mobile 156/156（1回目は `build:page` の前の古いページで測ってしまい、iPhone 13 の港の高さが 1.5 で1件落ちた。作り直したページでは 1.1 で、156/156）。
+
+## PLAN_R13 段5：魚倉に入らない魚はリリース（2026-12-05）
+
+- 変えた所：`fishing.js`（掛かる瞬間の空きの確かめ2か所と `holdBlocked` で止める行をやめ、`takeAboard`・`checkHoldFull`・`minFishKg` を足した）、`troll.js`、`longline.js`（同じ形）、`voyage.js`（`ctx.keep` = `keepFish`、リリースの知らせ、止まった理由ごとの文、操業の日誌に `released`）。セーブの形は変えていない（`SAVE_SCHEMA` 15のまま。op の統計に `released`・`releasedKg`・`releaseStreak`、延縄の縄に `released`・`releasedKg` を足しただけで、無い場合は0として読む）。
+- `node tools/simgolden.mjs` は**前と同じ**（handline cc7c2c15・negyo 33c38184・otoshikomi 9bfa65a6・oyogase df3ab098。魚倉に余裕がある間の結果は変わらない）。
+- 新しいテスト `tests/release.test.js`（4件）：一本釣り（3kg の魚倉：容量を超えない・残りはアジの一番小さい大きさ未満・`released > 0`・`hold_full`・群れ＋魚倉＋針の合計が各秒で同じ・知らせの文）、落とし込み（ブリ l だけ・空き5kg：1尾も入らず5回放して止まる・魚倉は0のまま・ブリは全部群れに戻る・止まったときの文）、曳縄（3kg：容量を超えない・`released > 0`・合計が同じ）、`minFishKg`。
+- 既存の直し：`tests/longline.test.js`（`holdBlocked > 0` → 小さい魚倉で `line.released > 0`・日誌の `released` と同じ・余裕があるとき0）、`tests/oyogase.test.js`（「掛けない」→「9kgのブリは5kgの空きに入らず、放して群れに戻る」）、`tests/catch.test.js` は題だけ。`catch.test.js`・`troll.test.js` の `hold_full` は直さずに通る。
+- 結果：lint クリーン、`npm test` 358件、`npm run build:page` 成功、e2e 171/171、mobile 156/156。
+

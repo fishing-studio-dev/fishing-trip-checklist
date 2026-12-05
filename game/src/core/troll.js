@@ -12,7 +12,7 @@ import { METHODS, trollSkillForLevel } from './data.js';
 import { densityAt, posesAt, takeFish, activityAt } from './world.js';
 import { depthAt, isLand, inBounds } from './sea.js';
 import { rngNext } from './rng.js';
-import { maxFishKg, requestStop } from './fishing.js';
+import { takeAboard, checkHoldFull } from './fishing.js';
 import { clearPath } from './boat.js';
 import { initHands, fillHands, takeHands, releaseHands } from './hands.js';
 
@@ -66,7 +66,10 @@ export function createTrollOperation({ id, voyageId, level, gear, gearId, startT
       bottomMax: null,
       bites: 0,
       cycles: 0,
-      holdBlocked: 0,
+      holdBlocked: 0, // (no longer counted: kept at 0 for old saves and logs)
+      released: 0, // fish let go because they did not fit in the hold
+      releasedKg: 0,
+      releaseStreak: 0, // landings in a row in which nothing fitted
       towDistance: 0,
       lastTanaSource: 'lure',
     },
@@ -156,12 +159,6 @@ export function stepTrollOperation(op, ctx, dt) {
         const sweep = Math.min(1.2, speed / op.gear.towSpeed);
         line.acc += m.biteRateMax * act * sweep * (d.total / (d.total + m.densityHalf)) * dt;
         if (line.acc >= 1) {
-          const room = ctx.capacityKg - ctx.hold.kg - trollInFlightKg(op) - (ctx.reservedKg || 0);
-          if (room < maxFishKg(m.targets || 'sawara')) {
-            line.acc = 1;
-            op.stats.holdBlocked += 1;
-            break;
-          }
           const fish = takeFish(world, d.best);
           if (!fish) break;
           line.fish = fish;
@@ -194,13 +191,15 @@ export function stepTrollOperation(op, ctx, dt) {
         if (line.timer <= 0) {
           if (line.fish) {
             const f = line.fish;
-            op.landed[f.size] += 1;
-            if (!op.landedBy[f.species]) op.landedBy[f.species] = { s: 0, m: 0, l: 0 };
-            op.landedBy[f.species][f.size] += 1;
-            op.landedKg += f.kg;
-            op.landedCount += 1;
-            op.landings.push({ t, n: 1, kg: f.kg });
-            ctx.onLand([f]);
+            if (takeAboard(op, ctx, [f]).length) {
+              op.landed[f.size] += 1;
+              if (!op.landedBy[f.species]) op.landedBy[f.species] = { s: 0, m: 0, l: 0 };
+              op.landedBy[f.species][f.size] += 1;
+              op.landedKg += f.kg;
+              op.landedCount += 1;
+              op.landings.push({ t, n: 1, kg: f.kg });
+            }
+            checkHoldFull(op, ctx, m.targets || 'sawara');
           }
           line.fish = null;
           op.stats.cycles += 1;
@@ -220,7 +219,6 @@ export function stepTrollOperation(op, ctx, dt) {
     } else releaseHands(op, li);
   }
 
-  if (op.state === 'running' && op.stats.holdBlocked > 0 && trollInFlightKg(op) === 0) requestStop(op, 'hold_full');
   if (op.state === 'stopping' && op.lines.every((l) => l.phase === 'idle')) {
     op.state = 'ended';
     op.endT = t;

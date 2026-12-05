@@ -56,7 +56,7 @@ test('A04: catch never exceeds the school and fish are conserved (no double take
   assert.equal(v.hold.count, log.count);
 });
 
-test('A04: hold capacity is never exceeded; operation stops itself when full', () => {
+test('A04: hold capacity is never exceeded; operation stops itself when full (what does not fit is released)', () => {
   const { v } = voyageWith({ level: 10, reel: 'reel_electric', capacityKg: 3 });
   advanceVoyage(v, 3);
   assert.ok(startOperation(v).ok);

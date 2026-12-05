@@ -138,10 +138,15 @@ test('settlement: the アジ used as bait are not sold, 青物 are; landed ≤ w
   assert.deepEqual(validateProfile(s.profile), []);
 });
 
-test('the hold limits a big fish: with less room than the biggest 青物 nothing more is hooked', () => {
-  const { v } = voyage({ aji: 10 });
-  v.capacityKg = v.hold.kg + 5; // less than a 10 kg fish
+test('the hold limits a big fish: a 青物 bigger than the room left is released at once, the hold does not change', () => {
+  const { v } = voyage({ aji: 10, schools: [blue({ counts: { s: 0, m: 0, l: 4 } })] });
+  v.capacityKg = v.hold.kg + 5; // less than a 9 kg fish
+  const heldBefore = v.hold.counts.buri.l;
   const log = fish(v, 20 * 60);
   assert.equal(log.count, 0);
+  assert.ok(log.released > 0, `released ${log.released}`);
+  assert.equal(v.hold.counts.buri.l, heldBefore);
+  assert.ok(v.hold.kg <= v.capacityKg);
+  assert.equal(v.world.schools.find((s) => s.id === 'B').counts.l, 4, 'every one went back to the school');
   void densityAt;
 });
