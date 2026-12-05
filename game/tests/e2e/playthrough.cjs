@@ -934,7 +934,24 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     for (let i = 0; i < 3; i++) await pg.click('[data-cmd=tiltDown]');
     const tiltNow = await pg.evaluate(() => ({ label: document.getElementById('sonarTilt').textContent, tilt: window.__ryoshi.app.voyage.sonar.tilt }));
     check('PLAN_R16: pressing 俯▼ three times makes the tilt 8°', tiltNow.label === '8°' && tiltNow.tilt === 8, JSON.stringify(tiltNow));
+    await ff(60); // a whole turn of the beam (about 20 s at ×1), so the picture is there to look at
+    await sleep(500);
+    const sbox = await pg.locator('#sonar').boundingBox();
+    await pg.mouse.move(sbox.x + sbox.width * 0.62, sbox.y + sbox.height * 0.35); // (the reading under the mouse)
+    await sleep(400);
+    const sonarColors = await pg.evaluate(() => {
+      const c = document.getElementById('sonar');
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      const seen = new Set();
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 0) seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
+      return seen.size;
+    });
+    check('PLAN_R16 段2: after a turn the sonar picture has at least 4 colours (the 16 steps, the rings and the figures)', sonarColors >= 4, `${sonarColors} colours`);
+    await pg.mouse.move(sbox.x + sbox.width * 0.3, sbox.y + sbox.height * 0.7);
+    await sleep(250);
     await shot('26-sonar');
+    await pg.mouse.move(5, 5); // off the picture: the reading goes away
+    await sleep(250);
     await pg.click('#sideToggle');
     await press('w');
     await ff(120);

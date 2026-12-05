@@ -269,5 +269,5 @@ test('ソナーの絵：画素とデータの対応表が、これまでの式�
       inside++;
     }
   }
-  assert.ok(inside > 19000 && inside < 20200, `${inside} pixels inside the circle`);
+  assert.ok(inside > 79500 && inside < 81300,  `${inside} pixels inside the circle`);
 });

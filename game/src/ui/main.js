@@ -23,7 +23,7 @@ import { presetFor, loadLayout, saveLayout, loadBoat, defaultLayout, fillLayout,
 import { predictDrift, driftStartFor, driftVelocity, driftOffTide } from '../core/boat.js';
 import { DRIFT_AID } from '../core/data.js';
 import { difficultyOf } from '../core/market.js';
-import { fmtClock, fmtClockNight, compass8, areaNameAt, currentAt, makeDayConditions, forecastOf, visibilityAt } from '../core/sea.js';
+import { fmtClock, fmtClockNight, compass8, areaNameAt, currentAt, makeDayConditions, forecastOf, visibilityAt, depthAt } from '../core/sea.js';
 import { levelFromXp } from '../core/progress.js';
 import { calendarOf, dayTimes, configureCalendar, calendarDays, SEASON_DAYS, YEAR_DAYS } from '../core/calendar.js';
 import { schoolCenter, tidePhase } from '../core/world.js';
@@ -1385,6 +1385,16 @@ document.addEventListener('pointerout', (e) => {
   if (sonarRep && e.target.closest && e.target.closest('[data-rep]') && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('[data-rep]') === e.target.closest('[data-rep]'))) sonarRepStop();
 });
 document.addEventListener('visibilitychange', sonarRepStop);
+// the mouse over the sonar picture: its reading is shown under the pointer (a PC; a finger has none)
+$('sonar').addEventListener('mousemove', (ev) => {
+  const r = $('sonar').getBoundingClientRect();
+  app.sonarCursor = { x: ev.clientX - r.left, y: ev.clientY - r.top };
+  sonarAt = 0;
+});
+$('sonar').addEventListener('mouseleave', () => {
+  app.sonarCursor = null;
+  sonarAt = 0;
+});
 // tap the sonar picture: ask about a mark at that echo
 $('sonar').addEventListener('click', (ev) => {
   const v = app.voyage;
@@ -4144,7 +4154,7 @@ function frame(now) {
       sonarAt = now;
       heavyDrawn = true;
       const marks = [...(app.profile.marks || []), ...v.obs.marks.filter((m) => m.kind !== 'auto')];
-      drawSonar($('sonar'), v.sonar, v.boat, marks);
+      drawSonar($('sonar'), v.sonar, v.boat, marks, { depth: depthAt(v.boat.x, v.boat.y), cursor: app.sonarCursor });
     }
     lap(SEC.sonar);
     const sideCap = v.equip.sounder.side;

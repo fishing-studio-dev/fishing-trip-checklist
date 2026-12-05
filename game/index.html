@@ -38,7 +38,7 @@
     <button type="button" class="sounder-open" id="sounderOpen" data-act="sounder" hidden>魚探を開く（F）</button>
     <div class="hud-sonar panel" id="sonarPanel" hidden>
       <div class="panel-head"><span>ソナー</span><span><button type="button" class="mini pc-key" data-act="sonarCmd" data-cmd="rangeDown" title="距離を縮める（,）">距−</button> <button type="button" class="mini" id="sonarRange" data-act="sonarRange" title="探る距離（押すと次の距離へ）">300m</button> <button type="button" class="mini pc-key" data-act="sonarCmd" data-cmd="rangeUp" title="距離を伸ばす（.）">距＋</button> <button type="button" class="mini" data-act="sonarCmd" data-cmd="tiltUp" data-rep="1" title="俯角を浅くする（Y）">俯▲</button> <b id="sonarTilt">5°</b> <button type="button" class="mini" data-act="sonarCmd" data-cmd="tiltDown" data-rep="1" title="俯角を深くする（U）">俯▼</button> <button type="button" class="mini pc-key" id="sonarStep" data-act="sonarCmd" data-cmd="step" title="ビームの刻み（J）">刻12°</button> <button type="button" class="mini" data-act="sonar" title="ソナーを閉じる（O）">閉じる</button></span></div>
-      <canvas id="sonar" width="240" height="240"></canvas>
+      <canvas id="sonar" width="240" height="240" title="クリックで印"></canvas>
     </div>
     <div class="hud-op panel" id="opPanel" hidden><div id="opDyn"></div><div id="tanaBox" class="tana-box" hidden></div></div>
     <div id="boatHandle" class="boat-handle" hidden title="船の映る場所（ドラッグで動かす）">船</div>
