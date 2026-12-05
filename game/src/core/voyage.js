@@ -286,17 +286,20 @@ export function stepVoyage(v) {
       if (v.obs.low.length > LOW_COLS) v.obs.low.shift();
     }
     pushColumn(v.obs, col);
-    // a mapping sounder: the strip to port and starboard, and the depths it measured
+    // every sounder knows the depth under the boat: the plotter keeps it along the track (kept after landing only by a mapping sounder)
+    recordDepth(v.bathy.cells, v.boat.x, v.boat.y, col.bottomCenter);
+    // a side-view sounder: the strip to port and starboard
     if (v.equip.sounder.side) {
       const side = sideColumn(w, v.boat.x, v.boat.y, v.boat.heading, v.equip.sounder, v.obs.pingCount);
       if (!v.obs.side) v.obs.side = [];
       // where each line was taken, so a tap on the picture can be put back on the chart
       v.obs.side.push({ t: side.t, vals: side.vals, x: Math.round(v.boat.x * 10) / 10, y: Math.round(v.boat.y * 10) / 10, h: Math.round(v.boat.heading * 1000) / 1000 });
       if (v.obs.side.length > 240) v.obs.side.shift();
-      if (v.equip.sounder.mapping) {
-        recordDepth(v.bathy.cells, v.boat.x, v.boat.y, col.bottomCenter);
+      if (v.equip.sounder.mapping === 'swath') {
+        // depths are measured out to about the water's depth on each side (a swath about twice the depth wide), never beyond the strip
+        const reach = Math.max(10, col.bottomCenter);
         side.depths.forEach((d, k) => {
-          if (k % 2 === 0) recordDepth(v.bathy.cells, v.boat.x + Math.cos(v.boat.heading) * side.offsets[k], v.boat.y - Math.sin(v.boat.heading) * side.offsets[k], d);
+          if (k % 2 === 0 && Math.abs(side.offsets[k]) <= reach) recordDepth(v.bathy.cells, v.boat.x + Math.cos(v.boat.heading) * side.offsets[k], v.boat.y - Math.sin(v.boat.heading) * side.offsets[k], d);
         });
       }
     }
@@ -1456,7 +1459,7 @@ export function summarizeVoyage(v) {
     big: v.bigCatches ? v.bigCatches.map((b) => ({ ...b })) : [],
     jigPrice: EQUIPMENT.rod_jg1.rod.jigPrice,
     night: !!v.night,
-    bathyCells: v.bathy ? v.bathy.cells : {},
+    bathyCells: v.bathy && v.equip.sounder.mapping ? v.bathy.cells : {}, // (a sounder that cannot map keeps the depths for the day only)
     marks: v.obs.marks.map((m) => ({ ...m })),
     opSeconds: Math.round(v.opSeconds),
     plan: v.plan,

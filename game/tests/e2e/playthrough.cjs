@@ -535,6 +535,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await clickChart(sw.x + (dirx / dl) * 450, sw.y + (diry / dl) * 450);
     s = await st();
     check('chart click adds a trolling waypoint', s.voyage.route.length === 1, JSON.stringify(s.voyage.route));
+    // PLAN_R16C 段3: a sounder that cannot map (ES-1) leaves its depths as a track of points: the big chart's key says so
+    const legend1 = await page.evaluate(() => ({ id: window.__ryoshi.app.voyage.equip.sounderId, legend: window.__ryoshi.chartStats().legend, big: window.__ryoshi.app.chartBig }));
+    check('PLAN_R16C 段3: after sailing on ES-1 the big chart\'s depth key reads 「航跡の水深」', legend1.id === 'sounder_es1' && legend1.big && /航跡の水深/.test(legend1.legend), JSON.stringify(legend1));
     await shot('08-troll-route-planned');
     await press('c');
     await press('Space');
@@ -1096,6 +1099,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       return n;
     });
     check('PLAN_R16C 段1: the SV-1 sounder shows the bottom-type band in the colours of the types', svBand >= 20, `${svBand} px`);
+    // PLAN_R16C 段3: the SV-1 draws its own chart with the gaps between lines filled in (the key says the faint colour is filled in)
+    const wasBigSv = await pg.evaluate(() => window.__ryoshi.app.chartBig);
+    if (!wasBigSv) await press('c');
+    await sleep(900);
+    const legendSv = await pg.evaluate(() => ({ id: window.__ryoshi.app.voyage.equip.sounderId, legend: window.__ryoshi.chartStats().legend }));
+    check('PLAN_R16C 段3: on the SV-1 the big chart\'s depth key says the faint colour is the filled-in part', legendSv.id === 'sounder_sv1' && /線の間を補った所/.test(legendSv.legend), JSON.stringify(legendSv));
+    if (!wasBigSv) await press('c');
     await shot('30-sounder-dual');
     await pg.keyboard.press('7'); // back to the high frequency alone
     await sleep(200);

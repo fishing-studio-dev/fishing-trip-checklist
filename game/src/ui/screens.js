@@ -770,6 +770,11 @@ function longlineEffect(item) {
   <tr><td>張れる水深</td><td class="num">${METHODS.longline.minDepth}〜${l.maxDepth}m</td></tr></table></div>`;
 }
 
+/** What a sounder's depth mapping is, for the shop's table. */
+function mapText(m) {
+  return m === 'swath' ? 'あり（左右それぞれ水深と同じ幅まで）' : m ? 'あり（真下の線。線の間が 90m 以内なら面に補う）' : 'なし（その日の航跡に水深の色）';
+}
+
 function sounderEffect(cur, item) {
   const a = cur.sounder;
   const b = item.sounder;
@@ -782,7 +787,7 @@ function sounderEffect(cur, item) {
   <tr><td>反応の深さの数字</td><td class="num">${a.readout ? 'あり' : 'なし'}</td><td class="num ${b.readout && !a.readout ? 'up' : ''}">${b.readout ? 'あり' : 'なし'}</td></tr>
   <tr><td>左右の帯（サイドビュー）</td><td class="num">${a.side ? `左右${a.side.range}m` : 'なし'}</td><td class="num ${b.side && !a.side ? 'up' : ''}">${b.side ? `左右${b.side.range}mずつ` : 'なし'}</td></tr>
   <tr><td>底質の帯</td><td class="num">${a.bottomId ? 'あり' : 'なし'}</td><td class="num ${b.bottomId && !a.bottomId ? 'up' : ''}">${b.bottomId ? 'あり（泥・砂・礫・岩）' : 'なし'}</td></tr>
-  <tr><td>自作海底図</td><td class="num">${a.mapping ? 'あり' : 'なし'}</td><td class="num ${b.mapping && !a.mapping ? 'up' : ''}">${b.mapping ? 'あり（10mごと）' : 'なし'}</td></tr></table></div>`;
+  <tr><td>自作海底図</td><td class="num">${mapText(a.mapping)}</td><td class="num ${b.mapping && !a.mapping ? 'up' : ''}">${mapText(b.mapping)}</td></tr></table></div>`;
 }
 
 function extraLineCard(p) {

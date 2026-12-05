@@ -57,9 +57,12 @@ test('the side view shows a 漁礁 off to starboard that the boat never passes o
   assert.ok(v.obs.cols.every((c) => Math.abs(c.bottomCenter - baseDepthAt(c.x, c.y)) < 0.6));
 });
 
-test('depth mapping: the reef is measured on a 10 m grid, kept at landing and across days; ES-2 maps nothing', () => {
+test('depth mapping (SV-1): the reef is measured on a 10 m grid out to the water\'s depth, kept at landing and across days', () => {
   const p = cruiser();
-  const { dep, v } = passBy(p, 30);
+  // 30 m abeam is beyond the water's depth here (about 29 m): the swath does not reach the reef's cell
+  const far = passBy(p, 30).v;
+  assert.ok(!far.bathy.cells[cellIndex(g1.x, g1.y)], 'the reef cell 30 m away was not measured');
+  const { dep, v } = passBy(p, 20);
   const cells = v.bathy.cells;
   const idx = cellIndex(g1.x, g1.y);
   assert.ok(cells[idx], 'the reef cell was measured from the side');
@@ -86,9 +89,24 @@ test('depth mapping: the reef is measured on a 10 m grid, kept at landing and ac
   // a second voyage adds to the same map
   const merged = mergeBathy(s.profile.bathy, { [cellIndex(100, 100)]: 20 });
   assert.equal(cellsFromBathy(merged)[idx], cells[idx]);
-  const es2 = passBy(cruiser('sounder_es2'), 30).v;
-  assert.equal(Object.keys(es2.bathy.cells).length, 0);
-  assert.ok(!es2.obs.side);
+});
+
+test('depth mapping (ES-2): one line under the boat is kept at landing; ES-1 keeps its track for the day only', () => {
+  const es2 = passBy(cruiser('sounder_es2'), 30);
+  const cells = es2.v.bathy.cells;
+  const n = Object.keys(cells).length;
+  assert.ok(n >= 30 && n <= 50, `${n} cells (one line of 10 m cells)`);
+  assert.ok(!cells[cellIndex(g1.x, g1.y)], 'the reef, 30 m away, is not measured');
+  assert.ok(!es2.v.obs.side);
+  returnToPort(es2.v);
+  for (let i = 0; i < 4000 && es2.v.phase !== 'docked'; i++) advanceVoyage(es2.v, 1);
+  const kept = settleVoyage(es2.dep, summarizeVoyage(es2.v));
+  assert.ok(kept.ok, kept.reason);
+  assert.ok(Object.keys(cellsFromBathy(kept.profile.bathy)).length >= n * 0.99, 'the plotter keeps the line');
+  // a sounder that cannot map: the cells are there while at sea, but nothing is kept
+  const es1 = passBy(cruiser('sounder_es1'), 30);
+  assert.ok(Object.keys(es1.v.bathy.cells).length >= 30);
+  assert.deepEqual(summarizeVoyage(es1.v).bathyCells, {});
 });
 
 test('saving at sea keeps the side view and the depths measured so far', () => {

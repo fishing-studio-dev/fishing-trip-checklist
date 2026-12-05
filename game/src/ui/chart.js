@@ -196,7 +196,8 @@ export function nearTiles(cx, cy, halfW, budgetMs = 4) {
 // layer: depth shading in colour (shallow red → yellow → green → cyan → blue →
 // violet deep), contour lines every 2 m and bold every 10 m with the depth.
 // Only cells the player's sounder measured are drawn.
-import { NX as MAP_NX, I0 as MAP_I0, CHART_TILE, takeDirty } from '../core/bathy.js';
+import { NX as MAP_NX, I0 as MAP_I0, CHART_TILE, takeDirty, tilesTouched } from '../core/bathy.js';
+import { fillGaps, FILL_GAP } from '../core/fillGaps.js';
 const DEPTH_STOPS = [
   [0, [215, 38, 30]],
   [5, [245, 115, 25]],
@@ -232,27 +233,61 @@ export function depthShade(d) {
 const DEPTH_SETS = new WeakMap(); // the voyage's cells object (or NOVOY) -> {base, layers: Map, pending: Set, set}
 const NOVOY = {};
 
-function buildTile(ti, tj, baseCells, voyCells) {
+function buildTile(ti, tj, baseCells, voyCells, mode = 'map') {
   const n = CHART_TILE + 1;
   const i0 = ti * CHART_TILE;
   const j0 = tj * CHART_TILE;
-  const depth = new Float32Array(n * n).fill(NaN);
-  let any = false;
-  for (let jj = 0; jj < n; jj++) {
-    const row = (j0 + jj) * MAP_NX + i0;
-    for (let ii = 0; ii < n; ii++) {
-      const b = (voyCells && voyCells[row + ii]) || (baseCells && baseCells[row + ii]);
-      if (b) {
-        depth[jj * n + ii] = b / 2;
-        any = true;
-      }
-    }
-  }
-  if (!any) return null;
-  const layer = buildDepthLayer(depth, n, n, 10, (i0 - MAP_I0) * 10, j0 * 10);
-  // the picture is the inside 64 × 64 cells (the extra row and column belong to the next tile)
   const wx0 = (i0 - MAP_I0) * 10;
   const wy0 = j0 * 10;
+  let layer;
+  if (mode === 'map') {
+    // the plotter's own chart: the gaps between the sounded lines are filled in (fillGaps reads FILL_GAP cells beyond the tile)
+    const nw = n + 2 * FILL_GAP;
+    const win = new Float32Array(nw * nw).fill(NaN);
+    for (let jj = 0; jj < nw; jj++) {
+      const j = j0 - FILL_GAP + jj;
+      if (j < 0) continue;
+      for (let ii = 0; ii < nw; ii++) {
+        const i = i0 - FILL_GAP + ii;
+        if (i < 0 || i >= MAP_NX) continue; // (outside the chart: never read the next row's cells)
+        const b = (voyCells && voyCells[j * MAP_NX + i]) || (baseCells && baseCells[j * MAP_NX + i]);
+        if (b) win[jj * nw + ii] = b / 2;
+      }
+    }
+    const filled = fillGaps(win, nw, nw, FILL_GAP);
+    const depth = new Float32Array(n * n);
+    const guess = new Uint8Array(n * n);
+    let any = false;
+    for (let jj = 0; jj < n; jj++) {
+      const from = (jj + FILL_GAP) * nw + FILL_GAP;
+      for (let ii = 0; ii < n; ii++) {
+        const d = filled.depth[from + ii];
+        depth[jj * n + ii] = d;
+        guess[jj * n + ii] = filled.guess[from + ii];
+        if (!Number.isNaN(d)) any = true;
+      }
+    }
+    if (!any) return null;
+    layer = buildDepthLayer(depth, n, n, 10, wx0, wy0, null, { guess });
+  } else {
+    // a track of points (ES-1 / ES-1W): only the sounded cells, no lines between them
+    const depth = new Float32Array(n * n).fill(NaN);
+    let any = false;
+    for (let jj = 0; jj < n; jj++) {
+      const row = (j0 + jj) * MAP_NX + i0;
+      for (let ii = 0; ii < n; ii++) {
+        if (i0 + ii >= MAP_NX) break;
+        const b = (voyCells && voyCells[row + ii]) || (baseCells && baseCells[row + ii]);
+        if (b) {
+          depth[jj * n + ii] = b / 2;
+          any = true;
+        }
+      }
+    }
+    if (!any) return null;
+    layer = buildDepthLayer(depth, n, n, 10, wx0, wy0, null, { contours: false });
+  }
+  // the picture is the inside 64 × 64 cells (the extra row and column belong to the next tile)
   layer.box = { x: wx0, y: wy0 + CHART_TILE * 10, w: CHART_TILE * 10, h: CHART_TILE * 10 };
   layer.src = { sx: 0, sy: 1, sw: CHART_TILE, sh: CHART_TILE };
   return layer;
@@ -263,17 +298,18 @@ function buildTile(ti, tj, baseCells, voyCells) {
  * `version` goes up when a tile was built. With `all` every tile is built at once (the port's chart, drawn once); otherwise at most
  * `ms` milliseconds are spent on tiles in this call and the rest wait for the next. Returns null when nothing has been measured.
  */
-export function bathyCanvas(baseCells, voyCells, { all = false, ms = 6 } = {}) {
+export function bathyCanvas(baseCells, voyCells, { all = false, ms = 6, mode = 'map' } = {}) {
   const key = voyCells || NOVOY;
   let st = DEPTH_SETS.get(key);
-  if (!st || st.base !== baseCells) {
-    st = { base: baseCells, layers: new Map(), pending: new Set(), set: { res: 10, layers: [], version: 0 } };
+  if (!st || st.base !== baseCells || st.mode !== mode) {
+    st = { base: baseCells, mode, layers: new Map(), pending: new Set(), set: { res: 10, layers: [], version: 0, mode } };
     DEPTH_SETS.set(key, st);
     // every tile with a measured cell (found once)
     for (const src of [baseCells, voyCells]) {
       for (const k in src || {}) {
         const idx = Number(k);
-        st.pending.add(`${Math.floor((idx % MAP_NX) / CHART_TILE)},${Math.floor(Math.floor(idx / MAP_NX) / CHART_TILE)}`);
+        if (mode === 'map') for (const t of tilesTouched(idx)) st.pending.add(t);
+        else st.pending.add(`${Math.floor((idx % MAP_NX) / CHART_TILE)},${Math.floor(Math.floor(idx / MAP_NX) / CHART_TILE)}`);
       }
     }
     if (voyCells) takeDirty(voyCells);
@@ -288,7 +324,7 @@ export function bathyCanvas(baseCells, voyCells, { all = false, ms = 6 } = {}) {
         st.pending.delete(k);
         continue;
       }
-      const layer = buildTile(ti, tj, baseCells, voyCells);
+      const layer = buildTile(ti, tj, baseCells, voyCells, mode);
       if (layer) st.layers.set(k, layer);
       else st.layers.delete(k);
       st.pending.delete(k);
@@ -304,7 +340,7 @@ export function bathyCanvas(baseCells, voyCells, { all = false, ms = 6 } = {}) {
  * The colour layer and contour lines of a depth grid: depth[j * bw + i] (NaN = nothing), row j counted from
  * the south, cells `res` m wide, the grid's west edge at wx0 and south edge at wy0 (world metres).
  */
-function buildDepthLayer(depth, bw, bh, res, wx0, wy0, relief = null) {
+function buildDepthLayer(depth, bw, bh, res, wx0, wy0, relief = null, { guess = null, contours = true } = {}) {
   const layer = document.createElement('canvas');
   layer.width = bw;
   layer.height = bh;
@@ -334,7 +370,8 @@ function buildDepthLayer(depth, bw, bh, res, wx0, wy0, relief = null) {
     img.data[p] = col[0];
     img.data[p + 1] = col[1];
     img.data[p + 2] = col[2];
-    img.data[p + 3] = 230;
+    img.data[p + 3] = guess && guess[idx] ? 130 : 230; // (a depth the machine filled in between the lines is fainter)
+    if (!contours) continue;
     // contours: the square between this cell's centre and its east / north / north-east neighbours
     if (i + 1 >= bw || j + 1 >= bh) continue;
     const a = d; // (i, j)
@@ -546,13 +583,18 @@ function drawDepthMap(ctx, bathy, toPx, scale, W, H, { labels = true, placed = [
 }
 
 /** The colour key for the own depth map (bottom right). */
-function drawDepthLegend(ctx, W, H) {
+function drawDepthLegend(ctx, W, H, mode = 'map') {
   const w = 150;
   const x = W - w - 10;
   const y = H - 30;
+  // what the key says: 'points' a track of depths, 'filled' an own chart with the gaps between lines filled in (fainter), 'map' the plain key
+  const title = mode === 'points' ? '航跡の水深（m）' : '自分の水深図（m）';
+  const extra = mode === 'filled' ? '薄い色＝線の間を補った所' : '';
+  chartStats.legend = extra ? `${title}　${extra}` : title;
   ctx.save();
   ctx.fillStyle = 'rgba(0,0,0,0.55)';
-  ctx.fillRect(x - 6, y - 15, w + 12, 32);
+  const top = extra ? y - 26 : y - 15;
+  ctx.fillRect(x - 6, top, w + 12, y + 17 - top);
   const grad = ctx.createLinearGradient(x, 0, x + w, 0);
   for (let k = 0; k <= 16; k++) {
     const d = (k / 16) * 80;
@@ -566,7 +608,8 @@ function drawDepthLegend(ctx, W, H) {
   ctx.textAlign = 'center';
   for (const d of DEPTH_LEGEND) ctx.fillText(`${d}`, x + (d / 80) * w, y + 16);
   ctx.textAlign = 'left';
-  ctx.fillText('自分の水深図（m）', x, y - 4);
+  ctx.fillText(title, x, y - 4);
+  if (extra) ctx.fillText(extra, x, y - 15);
   ctx.restore();
 }
 
@@ -885,7 +928,7 @@ function drawSights(ctx, sights, now, toPx, W, H, big) {
 }
 
 /** How many times the still layer was painted / the frame was drawn (for the tests and the performance readout). */
-export const chartStats = { back: 0, front: 0, backMs: 0, frontMs: 0, marks: 0, circles: 0, noCache: false, noDev: false }; // (noCache / noDev: switches for measuring: ?chartcache=0 and ?chartdev=0)
+export const chartStats = { back: 0, front: 0, backMs: 0, frontMs: 0, marks: 0, circles: 0, noCache: false, noDev: false, legend: '' }; // (noCache / noDev: switches for measuring: ?chartcache=0 and ?chartdev=0)
 const OBJ_IDS = new WeakMap();
 let objSeq = 0;
 /** A small number that stands for an object (so a changed picture or depth map changes the key of the layer). */
@@ -1347,7 +1390,7 @@ export function drawChart(canvas, staticMap, v, { big = false, span = null, dev 
   ctx.fillRect(6, 6, spW + 14, big ? 30 : 25);
   ctx.fillStyle = '#ffffff';
   ctx.fillText(sp, 13, big ? 28 : 24);
-  if ((bathy || fullMap) && big) drawDepthLegend(ctx, W, H);
+  if ((bathy || fullMap) && big) drawDepthLegend(ctx, W, H, fullMap ? 'map' : bathy.mode === 'points' ? 'points' : 'filled');
   const hintY = 6 + (big ? 30 : 25) + 4;
   if (hint && !big) {
     ctx.textAlign = 'left';

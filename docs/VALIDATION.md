@@ -1,5 +1,11 @@
 # 検証記録
 
+## 2026-12-05 — PLAN_R16C 段3：線の測深と自作海底図（C387・C388）
+
+- `node tools/simgolden.mjs`：段2と同じ（`core` `90300dee`・`8025d9d3`・`e6514191`・`cae1a2a2`、`sim` `4ff55883`・`730cdf81`・`157fe852`・`3cdcff1b`）。測深は `v.bathy`（`simHash`・`coreHash` に入らない）だけを変える。
+- lint クリーン、`npm test` 424件（新規 `tests/bathy.test.js` 5件：`fillGaps`〔1升・線1本→補う升 0、線2本 8升あき→間の全行が補われ行 15 が 21.25〜28.75、外側は補わない、12升あき→0、斜め線→0、測った升は変わらない〕。`tests/charttiles.test.js`：区画の端から 9升以内はとなりも描き直す・`tilesTouched` の境〔9 は返す・10 は返さない・東は 55 から・角は4つ〕・`recordDepth` と同じ区画。`tests/mapping.test.js`：SV-1 は 20m 横で漁礁の升が測れ 30m では測れない、ES-2 は線1本〔30〜50升、漁礁なし、`obs.side` なし〕で帰港後も残り、ES-1 は航海中だけ〔`summarizeVoyage(v).bathyCells` は空〕）、PC e2e 197/197（足した2件：ES-1 で航行後に大きい海図の凡例が「航跡の水深」、SV-1 で「薄い色＝線の間を補った所」。凡例の文は `chartStats().legend` で読む）、スマホ 160/160、`build:page` 成功。
+- 性能は段4で測る。
+
 ## 2026-12-05 — PLAN_R16C 段2：機種の段と細い高周波・二周波の棚読み（C385・C386）
 
 - `node tools/simgolden.mjs`：`core` が `90300dee`・`8025d9d3`・`e6514191`・`cae1a2a2`、`sim` が `4ff55883`・`730cdf81`・`157fe852`・`3cdcff1b`（計画の値と同じ。一本釣りの `core` だけが段1から変わった）。

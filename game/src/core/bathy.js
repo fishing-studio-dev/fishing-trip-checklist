@@ -4,6 +4,7 @@
 // Runtime form: { cells: { [cellIndex]: byte } } (byte = depth × 2, 1..255;
 // 0 = not measured). Saved form (profile): { res, tiles: { 'tx,ty': base64 } }.
 import { AREA } from './data.js';
+import { FILL_GAP } from './fillGaps.js';
 
 export const RES = 10; // m per cell
 export const TILE = 10; // cells per tile side (100 m)
@@ -43,20 +44,26 @@ export function emptyBathy() {
 // Which tiles changed is kept beside the cells object (not in it: the cells are saved), by recordDepth.
 export const CHART_TILE = 64;
 const DIRTY = new WeakMap();
-function markDirty(cells, idx) {
-  let set = DIRTY.get(cells);
-  if (!set) DIRTY.set(cells, (set = new Set()));
+/** The chart tiles ('ti,tj') whose picture a cell can change: its own, and the neighbours within reach of the gap filling. */
+export function tilesTouched(idx) {
   const i = idx % NX;
   const j = Math.floor(idx / NX);
   const ti = Math.floor(i / CHART_TILE);
   const tj = Math.floor(j / CHART_TILE);
-  set.add(`${ti},${tj}`);
-  // a cell on the west / south edge of a tile also sits in the margin the neighbouring tile reads for its contour lines
-  const w = i % CHART_TILE === 0;
-  const s = j % CHART_TILE === 0;
-  if (w) set.add(`${ti - 1},${tj}`);
-  if (s) set.add(`${ti},${tj - 1}`);
-  if (w && s) set.add(`${ti - 1},${tj - 1}`);
+  const a = i % CHART_TILE;
+  const b = j % CHART_TILE;
+  const di = a <= FILL_GAP ? -1 : a >= CHART_TILE - FILL_GAP ? 1 : 0;
+  const dj = b <= FILL_GAP ? -1 : b >= CHART_TILE - FILL_GAP ? 1 : 0;
+  const out = [`${ti},${tj}`];
+  if (di) out.push(`${ti + di},${tj}`);
+  if (dj) out.push(`${ti},${tj + dj}`);
+  if (di && dj) out.push(`${ti + di},${tj + dj}`);
+  return out;
+}
+function markDirty(cells, idx) {
+  let set = DIRTY.get(cells);
+  if (!set) DIRTY.set(cells, (set = new Set()));
+  for (const k of tilesTouched(idx)) set.add(k);
 }
 /** The chart tiles ('ti,tj') whose cells changed since the last call (and forget them). */
 export function takeDirty(cells) {

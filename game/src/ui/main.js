@@ -62,10 +62,14 @@ function loadFullMapPref() {
     return false;
   }
 }
+/** How the own depth map is drawn for the sounder on a boat: 'map' (lines joined into a surface) or 'points' (the track's depths only). */
+function depthMapMode(sounderSpec) {
+  return sounderSpec && sounderSpec.mapping ? 'map' : 'points';
+}
 /** 港の海図を描く（表示の切り替えでは、ページ全体を描き直さずこれだけ呼ぶ）。 */
 function paintBriefChart() {
   const c = $('portChart');
-  if (c) drawBriefingChart(c, staticMap, { candidates: app.candidates, reports: chartReports(app.profile.knowledge.reports, app.profile.day + 1), boatModel: app.profile.boat.model, bathy: bathyCanvas(ownCells(), null, { all: true }), marks: app.profile.marks, selected: app.markSel, fullMap: app.fullMap, view: app.briefView });
+  if (c) drawBriefingChart(c, staticMap, { candidates: app.candidates, reports: chartReports(app.profile.knowledge.reports, app.profile.day + 1), boatModel: app.profile.boat.model, bathy: bathyCanvas(ownCells(), null, { all: true, mode: depthMapMode((app.profile.boat.slots.helm_sounder ? EQUIPMENT[app.profile.boat.slots.helm_sounder.itemId] : {}).sounder) }), marks: app.profile.marks, selected: app.markSel, fullMap: app.fullMap, view: app.briefView });
 }
 
 function toggleFullMap() {
@@ -4189,10 +4193,11 @@ function frame(now) {
     const chartLines = (v.lines || []).filter((l) => l.state !== 'aboard').map((l) => ({ line: l, label: `${many ? `${lineNo(v, l)}番 ` : ''}${longlineLabel(l, l === v.line ? v.op : null, v.world.time)}` }));
     updateGuide(v, now);
     lap(SEC.other);
-    if (now - bathyAt > 500 && !heavyDrawn) { // (the colour layer and contours of the measured depths: only the tiles whose cells changed are built again, a few ms at a time)
+    const bathyMode = depthMapMode(v.equip.sounder);
+    if (now - bathyAt > (bathyMode === 'map' ? 500 : 2000) && !heavyDrawn) { // (the colour layer and contours of the measured depths: only the tiles whose cells changed are built again, a few ms at a time)
       bathyAt = now;
       heavyDrawn = true;
-      bathyNow = bathyCanvas(ownCells(), v.bathy && v.bathy.cells);
+      bathyNow = bathyCanvas(ownCells(), v.bathy && v.bathy.cells, { mode: bathyMode });
     }
     if (app.chartBig) {
       // the hint and the route buttons live under the map (not drawn over it)

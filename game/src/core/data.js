@@ -800,7 +800,7 @@ export const EQUIPMENT = {
     name: 'プロッタ魚探 ES-2',
     price: 70000,
     desc: '高周波（200kHz・幅12°）と低周波（50kHz・幅46°）の二周波。高周波は真下を細かく、低周波は広く拾う。左右に並べて見られる。反応の深さを数字で出す。大型の操舵室に付ける。',
-    sounder: { halfAngleDeg: 6, binSize: 0.25, maxRange: 250, noise: 0.05, gainK: 850, readout: true, bottomId: true, low: { halfAngleDeg: 23, binSize: 0.5, maxRange: 250, noise: 0.08, gainK: 850 }, freq: { main: '高 200k', low: '低 50k' } },
+    sounder: { halfAngleDeg: 6, binSize: 0.25, maxRange: 250, noise: 0.05, gainK: 850, readout: true, bottomId: true, low: { halfAngleDeg: 23, binSize: 0.5, maxRange: 250, noise: 0.08, gainK: 850 }, freq: { main: '高 200k', low: '低 50k' }, mapping: 'line' },
   },
   sounder_sv1: {
     id: 'sounder_sv1',
@@ -809,7 +809,7 @@ export const EQUIPMENT = {
     name: 'サイドビュー魚探 SV-1',
     price: 180000,
     desc: 'ES-2と同じ二周波の魚探（高周波200kHz・幅12°と低周波50kHz・幅46°、左右に並べて見られる）に加え、船の左右それぞれ60mの海底と底近くの魚を帯状に映す。測った水深を10mごとに記録し、自分だけの細かい海図（自作海底図）を作る。大型の操舵室に付ける。',
-    sounder: { halfAngleDeg: 6, binSize: 0.25, maxRange: 250, noise: 0.05, gainK: 850, readout: true, bottomId: true, low: { halfAngleDeg: 23, binSize: 0.5, maxRange: 250, noise: 0.08, gainK: 850 }, freq: { main: '高 200k', low: '低 50k' }, side: { range: 60, res: 5 }, mapping: true },
+    sounder: { halfAngleDeg: 6, binSize: 0.25, maxRange: 250, noise: 0.05, gainK: 850, readout: true, bottomId: true, low: { halfAngleDeg: 23, binSize: 0.5, maxRange: 250, noise: 0.08, gainK: 850 }, freq: { main: '高 200k', low: '低 50k' }, side: { range: 60, res: 5 }, mapping: 'swath' },
   },
   reel_hand: {
     id: 'reel_hand',
