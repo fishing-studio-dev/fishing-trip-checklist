@@ -771,7 +771,7 @@ export const EQUIPMENT = {
     name: '小型魚探 ES-1',
     price: 0,
     desc: '下向き一周波。水深と一定規模の魚群反応を時間履歴で表示する。',
-    sounder: { halfAngleDeg: 22, binSize: 0.5, maxRange: 200, noise: 0.12, gainK: 350 },
+    sounder: { halfAngleDeg: 22, binSize: 0.5, maxRange: 200, noise: 0.12, gainK: 350, freq: { main: '50kHz' } },
   },
   sounder_es2: {
     id: 'sounder_es2',
@@ -780,7 +780,7 @@ export const EQUIPMENT = {
     name: '二周波魚探 ES-2',
     price: 70000,
     desc: '大型の操舵室に付ける魚探。細いビームで真下の反応を分けて映し、弱い反応も拾う。表示の細かさは2倍で、魚群反応の深さを数字で出す。',
-    sounder: { halfAngleDeg: 14, binSize: 0.25, maxRange: 250, noise: 0.05, gainK: 850, readout: true },
+    sounder: { halfAngleDeg: 14, binSize: 0.25, maxRange: 250, noise: 0.05, gainK: 850, readout: true, freq: { main: '高 200k' } },
   },
   sounder_sv1: {
     id: 'sounder_sv1',
@@ -789,7 +789,7 @@ export const EQUIPMENT = {
     name: 'サイドビュー魚探 SV-1',
     price: 180000,
     desc: 'ES-2と同じ真下の魚探に加え、船の左右それぞれ60mの海底と底近くの魚を帯状に映す。測った水深を10mごとに記録し、自分だけの細かい海図（自作海底図）を作る。大型の操舵室に付ける。',
-    sounder: { halfAngleDeg: 14, binSize: 0.25, maxRange: 250, noise: 0.05, gainK: 850, readout: true, side: { range: 60, res: 5 }, mapping: true },
+    sounder: { halfAngleDeg: 14, binSize: 0.25, maxRange: 250, noise: 0.05, gainK: 850, readout: true, freq: { main: '高 200k' }, side: { range: 60, res: 5 }, mapping: true },
   },
   reel_hand: {
     id: 'reel_hand',

@@ -7,21 +7,13 @@
 import { isShown } from './shown.js';
 import { canvasDpr } from './canvasDpr.js';
 import { SONAR_BEAMS, SONAR_BINS, sonarTurnSeconds, sonarPointInfo } from '../core/sonar.js';
+import { INST_COLORS, INST_LUT32, instLevel } from './instColors.js';
 
-/** The sixteen colours, weakest (0, the background) to strongest (15, red-brown). A cell's value 0..255 is one of them (value >> 4). */
-export const SONAR_COLORS = ['#04102a', '#0a2a6e', '#1450b4', '#1e82dc', '#28b4dc', '#28c8a0', '#3cc850', '#96dc3c', '#e6e632', '#f0b428', '#f08228', '#eb5028', '#dc2828', '#b41e1e', '#8c1a14', '#701410'];
+/** The sixteen colours, weakest (0, the background) to strongest (15, red-brown): the instruments' shared table (instColors.js). */
+export const SONAR_COLORS = INST_COLORS;
 /** Which of the sixteen colours a cell value (0..255) has. */
-export const sonarLevel = (value) => Math.max(0, Math.min(15, value >> 4));
-
-// the sonar colours as one 32-bit pixel each, for every cell value (little-endian: alpha, blue, green, red)
-const LUT32 = new Uint32Array(256);
-for (let i = 0; i < 256; i++) {
-  const hex = SONAR_COLORS[sonarLevel(i)];
-  const r = parseInt(hex.slice(1, 3), 16);
-  const g = parseInt(hex.slice(3, 5), 16);
-  const b = parseInt(hex.slice(5, 7), 16);
-  LUT32[i] = (255 << 24) | (b << 16) | (g << 8) | r;
-}
+export const sonarLevel = instLevel;
+const LUT32 = INST_LUT32;
 
 // Which sonar cell (beam x bin) each pixel of the picture shows (-1 outside the circle). The picture is always the same
 // shape, so this is worked out once, not with atan2 and hypot on every pixel of every redraw.

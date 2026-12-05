@@ -2,31 +2,10 @@
 // Reads obs.cols only; drawing or hiding the panel never affects pings.
 import { isShown } from './shown.js';
 import { canvasDpr } from './canvasDpr.js';
+import { INST_COLORS, INST_LUT32 as LUT32 } from './instColors.js';
+import { sounderLayout, scaleStep } from './sounderLogic.js';
 
-const STOPS = [
-  [0.0, [7, 23, 53]],
-  [0.08, [18, 52, 128]],
-  [0.2, [40, 120, 210]],
-  [0.35, [60, 190, 120]],
-  [0.5, [230, 220, 60]],
-  [0.7, [245, 140, 40]],
-  [0.86, [220, 50, 40]],
-  [1.0, [130, 30, 30]],
-];
-const LUT = new Uint8Array(256 * 3);
-for (let i = 0; i < 256; i++) {
-  const v = i / 255;
-  let k = 0;
-  while (k < STOPS.length - 2 && v > STOPS[k + 1][0]) k++;
-  const [a, ca] = STOPS[k];
-  const [b, cb] = STOPS[k + 1];
-  const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
-  for (let c = 0; c < 3; c++) LUT[i * 3 + c] = Math.round(ca[c] + (cb[c] - ca[c]) * t);
-}
-
-// the same colours as one 32-bit pixel each (little-endian: alpha, blue, green, red)
-const LUT32 = new Uint32Array(256);
-for (let i = 0; i < 256; i++) LUT32[i] = (255 << 24) | (LUT[i * 3 + 2] << 16) | (LUT[i * 3 + 1] << 8) | LUT[i * 3];
+const MONO = 'ui-monospace, Menlo, Consolas, monospace';
 
 export function createSounderView(canvas) {
   let range = 40;
@@ -52,8 +31,8 @@ export function createSounderView(canvas) {
     const ctx = canvas.getContext('2d');
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     const cols = obs.cols;
-    const plotW = Math.max(60, Math.floor(cssW - 34));
-    const plotH = Math.floor(cssH);
+    const L = sounderLayout(cssW, cssH);
+    const { plotW, plotH, plotX, plotY } = L;
     if (!off || off.width !== plotW || off.height !== plotH) {
       off = document.createElement('canvas');
       off.width = plotW;
@@ -104,50 +83,130 @@ export function createSounderView(canvas) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#05122b';
     ctx.fillRect(0, 0, cssW, cssH);
-    ctx.drawImage(off, 0, 0, plotW, plotH);
-    // depth scale
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.font = '10px sans-serif';
-    ctx.textAlign = 'left';
-    for (let d = 10; d <= r; d += 10) {
-      const y = (d / r) * plotH;
-      ctx.fillRect(plotW, y - 0.5, 5, 1);
-      ctx.fillText(`${d}`, plotW + 7, Math.min(plotH - 2, y + 3));
-    }
-    // tana marker (where the automatic rig is fishing)
-    if (opts.lines) {
-      for (const l of opts.lines) {
-        if (l.phase === 'idle' || l.phase === 'prep' || l.phase === 'unhook') continue;
-        const y = (l.depth / r) * plotH;
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.moveTo(plotW - 1, y);
-        ctx.lineTo(plotW - 9, y - 5);
-        ctx.lineTo(plotW - 9, y + 5);
-        ctx.fill();
-        if (l.tana != null) {
-          const ty = (l.tana / r) * plotH;
-          ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-          ctx.setLineDash([3, 3]);
-          ctx.beginPath();
-          ctx.moveTo(plotW - 60, ty);
-          ctx.lineTo(plotW - 10, ty);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.fillText('タナ', plotW - 84, ty + 3);
+    ctx.drawImage(off, plotX, plotY, plotW, plotH);
+    // the column shown at each pixel column of the picture (for the minute marks and the A-scope)
+    const colAt = (c) => {
+      const colIdx = opts.fit ? Math.floor((c * cols.length) / plotW) : cols.length - plotW + c;
+      return colIdx >= 0 ? cols[colIdx] : null;
+    };
+    ctx.font = `10px ${MONO}`;
+    ctx.textBaseline = 'alphabetic';
+    if (L.header) {
+      // the band of figures on top
+      ctx.fillStyle = '#0a1830';
+      ctx.fillRect(0, 0, cssW, L.header);
+      ctx.fillStyle = '#d7f2ff';
+      ctx.textAlign = 'left';
+      let tx = 6;
+      for (const t of [opts.freqLabel || '', `R ${r}m`, 'G 5', '送 ×1']) {
+        if (!t) continue;
+        ctx.fillText(t, tx, 10);
+        tx += ctx.measureText(t).width + 10;
+      }
+      // minute marks: white and dark in turn every 30 s of the ping times
+      let runStart = 0;
+      let runSlot = null;
+      for (let c = 0; c <= plotW; c++) {
+        const col = c < plotW ? colAt(c) : null;
+        const slot = col ? Math.floor(col.t / 30) : null;
+        if (slot !== runSlot || c === plotW) {
+          if (runSlot !== null) {
+            ctx.fillStyle = runSlot % 2 === 0 ? '#e8eef4' : '#26364e';
+            ctx.fillRect(plotX + runStart, L.header, c - runStart, L.minute);
+          }
+          runStart = c;
+          runSlot = slot;
+        }
+      }
+      // the transmit line
+      ctx.fillStyle = INST_COLORS[14];
+      ctx.fillRect(plotX, plotY, plotW, 2);
+      // colour bar: the sixteen steps, strongest on top
+      for (let i = 0; i < 16; i++) {
+        ctx.fillStyle = INST_COLORS[15 - i];
+        ctx.fillRect(0, plotY + 8 + i * 6, 6, 6);
+      }
+      // A-scope: this ping alone, a bar per depth as long as the echo is strong
+      const ax = plotX + plotW;
+      ctx.fillStyle = '#04102a';
+      ctx.fillRect(ax, plotY, L.ascope, plotH);
+      ctx.fillStyle = '#3a4a66';
+      ctx.fillRect(ax, plotY, 1, plotH);
+      if (last) {
+        const nb = last.bins.length;
+        const step = r / plotH / last.binSize;
+        for (let yPx = 0; yPx < plotH; yPx++) {
+          const bi = Math.floor((yPx + 0.5) * step);
+          const v = bi < nb ? last.bins[bi] : 0;
+          if (v < 8) continue;
+          ctx.fillStyle = INST_COLORS[Math.min(15, v >> 4)];
+          ctx.fillRect(ax + 1, plotY + yPx, Math.max(1, Math.round((v / 255) * 20)), 1);
         }
       }
     }
-    // readouts
-    ctx.font = 'bold 18px sans-serif';
-    ctx.fillStyle = '#fff';
-    ctx.fillText(last ? `${last.bottom.toFixed(1)}m` : '--.-m', 6, 20);
+    // depth scale
+    const sx = plotX + plotW + L.ascope;
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.textAlign = 'left';
+    const stepM = scaleStep(r);
+    for (let d = stepM; d <= r; d += stepM) {
+      const y = plotY + (d / r) * plotH;
+      ctx.fillRect(sx, y - 0.5, 5, 1);
+      ctx.fillText(`${d}`, sx + 7, Math.min(cssH - 2, y + 3));
+    }
+    // tana marker (where the automatic rig is fishing)
+    ctx.font = '10px sans-serif';
+    const pr = plotX + plotW; // the picture's right edge
+    if (opts.lines) {
+      for (const l of opts.lines) {
+        if (l.phase === 'idle' || l.phase === 'prep' || l.phase === 'unhook') continue;
+        const y = plotY + (l.depth / r) * plotH;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(pr - 1, y);
+        ctx.lineTo(pr - 9, y - 5);
+        ctx.lineTo(pr - 9, y + 5);
+        ctx.fill();
+        if (l.tana != null) {
+          const ty = plotY + (l.tana / r) * plotH;
+          ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(pr - 60, ty);
+          ctx.lineTo(pr - 10, ty);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillText('タナ', pr - 84, ty + 3);
+        }
+      }
+    }
+    // readouts: the depth under the keel (bottom left) with the water temperature, and the span of the picture
+    {
+      const dTxt = last ? `${last.bottom.toFixed(1)}m` : '--.-m';
+      const tTxt = opts.waterTemp != null ? `水温 ${opts.waterTemp.toFixed(1)}℃` : '';
+      ctx.font = 'bold 20px sans-serif';
+      const w = Math.max(ctx.measureText(dTxt).width, 56) + 12;
+      const hh = tTxt ? 44 : 30;
+      const x0 = plotX + 4;
+      const y0 = cssH - 6 - hh;
+      ctx.fillStyle = 'rgba(4,16,42,0.7)';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x0, y0, w, hh, 4);
+      else ctx.rect(x0, y0, w, hh);
+      ctx.fill();
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#fff';
+      ctx.fillText(dTxt, x0 + 6, cssH - (tTxt ? 26 : 12));
+      if (tTxt) {
+        ctx.font = '10px sans-serif';
+        ctx.fillStyle = 'rgba(255,255,255,0.75)';
+        ctx.fillText(tTxt, x0 + 6, cssH - 12);
+      }
+    }
     ctx.font = '10px sans-serif';
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
-    ctx.fillText(`レンジ ${r}m`, 6, 34);
-    if (opts.waterTemp != null) ctx.fillText(`水温 ${opts.waterTemp.toFixed(1)}℃`, 6, 47);
     ctx.textAlign = 'right';
-    ctx.fillText(`← ${Math.round(n / 2)}秒`, plotW - 4, plotH - 5);
+    ctx.fillText(`← ${Math.round(n / 2)}秒`, pr - 4, cssH - 5);
     // ES-2: the depth of the echo layer as numbers (from what the sounder shows)
     if (opts.readout && cols.length) {
       let top = null;
@@ -169,11 +228,11 @@ export function createSounderView(canvas) {
       const txt = top != null ? `反応 ${top.toFixed(0)}〜${bot.toFixed(0)}m・底から${Math.max(0, bottom - bot).toFixed(0)}m` : '反応なし';
       const w = ctx.measureText(txt).width + 10;
       // top right, clear of the depth readout and of the bottom echo
-      const x0 = Math.max(4, plotW - w - 4);
+      const x0 = Math.max(plotX + 4, pr - w - 4);
       ctx.fillStyle = 'rgba(0,0,0,0.55)';
-      ctx.fillRect(x0, 4, w, 16);
+      ctx.fillRect(x0, plotY + 4, w, 16);
       ctx.fillStyle = top != null ? '#ffe680' : 'rgba(255,255,255,0.6)';
-      ctx.fillText(txt, x0 + 5, 16);
+      ctx.fillText(txt, x0 + 5, plotY + 16);
     }
   }
   /**
@@ -183,12 +242,14 @@ export function createSounderView(canvas) {
   function hit(obs, px, py) {
     const cssW = canvas.clientWidth || canvas.width;
     const cssH = canvas.clientHeight || canvas.height;
-    const plotW = Math.max(60, Math.floor(cssW - 34));
-    if (px < 0 || px >= plotW || py < 0 || py >= cssH) return null;
+    const { plotW, plotH, plotX, plotY } = sounderLayout(cssW, cssH);
+    const qx = px - plotX;
+    const qy = py - plotY;
+    if (qx < 0 || qx >= plotW || qy < 0 || qy >= plotH) return null;
     const cols = obs.cols;
-    const col = cols[cols.length - plotW + Math.floor(px)];
+    const col = cols[cols.length - plotW + Math.floor(qx)];
     if (!col) return null;
-    return { col, depth: (py / Math.floor(cssH)) * range };
+    return { col, depth: (qy / plotH) * range };
   }
   return { draw, hit };
 }

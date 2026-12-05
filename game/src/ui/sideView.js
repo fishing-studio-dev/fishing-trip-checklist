@@ -2,14 +2,7 @@
 // the right, newest line at the top (a waterfall). Reads obs.side only.
 import { isShown } from './shown.js';
 import { canvasDpr } from './canvasDpr.js';
-const LUT = new Uint8Array(256 * 3);
-for (let i = 0; i < 256; i++) {
-  const v = i / 255;
-  // dark sea → amber seabed → white hard returns
-  LUT[i * 3] = Math.round(Math.min(255, 20 + v * 300));
-  LUT[i * 3 + 1] = Math.round(Math.min(255, 14 + v * 220));
-  LUT[i * 3 + 2] = Math.round(Math.min(255, 10 + v * 120));
-}
+import { INST_LUT32 } from './instColors.js';
 
 /**
  * Which stored line and across-track offset a point on the picture shows
@@ -45,21 +38,15 @@ export function drawSideView(canvas, side, range = 60) {
   const octx = off.getContext('2d');
   if (rows.length) {
     const img = octx.createImageData(n, rows.length);
+    const px32 = new Uint32Array(img.data.buffer);
     for (let r = 0; r < rows.length; r++) {
       const row = rows[rows.length - 1 - r]; // newest at the top
-      for (let k = 0; k < n; k++) {
-        const v = row.vals[k];
-        const p = (r * n + k) * 4;
-        img.data[p] = LUT[v * 3];
-        img.data[p + 1] = LUT[v * 3 + 1];
-        img.data[p + 2] = LUT[v * 3 + 2];
-        img.data[p + 3] = 255;
-      }
+      for (let k = 0; k < n; k++) px32[r * n + k] = INST_LUT32[row.vals[k]];
     }
     octx.putImageData(img, 0, 0);
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = '#0b0a08';
+  ctx.fillStyle = '#04102a';
   ctx.fillRect(0, 0, W, H);
   ctx.imageSmoothingEnabled = true;
   // keep the time scale fixed: one line per pixel row at most

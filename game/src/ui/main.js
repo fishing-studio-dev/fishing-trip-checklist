@@ -247,7 +247,7 @@ function show(screen) {
 function drawSounderDemos(root) {
   for (const c of root.querySelectorAll('canvas[data-sdemo]')) {
     const spec = EQUIPMENT[c.dataset.sdemo].sounder;
-    createSounderView(c).draw(demoObservation(spec), { readout: !!spec.readout, fit: true });
+    createSounderView(c).draw(demoObservation(spec), { readout: !!spec.readout, fit: true, freqLabel: spec.freq && spec.freq.main });
   }
 }
 
@@ -631,7 +631,7 @@ function openManual(chapter) {
   requestAnimationFrame(() => {
     for (const c of document.querySelectorAll('#modal canvas.echo-ex')) {
       const ex = ECHO_EXAMPLES.find((e) => e.id === c.dataset.echo);
-      if (ex) createSounderView(c).draw(exampleObservation(ex, spec), { readout: true, fit: true });
+      if (ex) createSounderView(c).draw(exampleObservation(ex, spec), { readout: true, fit: true, freqLabel: spec.freq && spec.freq.main });
     }
     const body = document.querySelector('#modal .manual-body');
     if (body) body.scrollTop = 0;
@@ -4172,7 +4172,7 @@ function frame(now) {
       heavyDrawn = true;
       sounderSeen = v.obs.pingCount;
       sounderAt = now;
-      sounderView.draw(v.obs, { lines: isOperating(v) && v.op.lines ? v.op.lines : null, waterTemp: v.world.cond.waterTemp, readout: !!v.equip.sounder.readout });
+      sounderView.draw(v.obs, { lines: isOperating(v) && v.op.lines ? v.op.lines : null, waterTemp: v.world.cond.waterTemp, readout: !!v.equip.sounder.readout, freqLabel: v.equip.sounder.freq && v.equip.sounder.freq.main });
     }
     lap(SEC.sounder);
     if (v.phase === 'docked') arriveAndSettle();

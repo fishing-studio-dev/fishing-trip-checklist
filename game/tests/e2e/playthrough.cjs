@@ -193,6 +193,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await sleep(400);
       const rowText = (await sleep(600), await page.textContent('#opPanel'));
       check('棚: 「底から」を選び ] を3回押すと、底からの距離が3m増える（操業中の行に出る）', t0.mode === 'bottom' && t1.value === t0.value + 3 && new RegExp(`底から ${t1.value}m`).test(rowText), `${JSON.stringify(t0)} -> ${JSON.stringify(t1)} / ${rowText.slice(0, 160)}`);
+      // PLAN_R16B 段1: the sounder picture has colours (the sixteen steps, the header band) and a tap on it still picks the layer for 「反応」
+      const sdColors = await page.evaluate(() => {
+        const c = document.getElementById('sounder');
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        const seen = new Set();
+        for (let i = 0; i < d.length; i += 4) seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
+        return seen.size;
+      });
+      check('PLAN_R16B 段1: the sounder canvas shows at least 4 colours', sdColors >= 4, `${sdColors} colours`);
+      await shot('27-sounder');
+      await page.click('[data-act=tanaMode][data-mode=echo]');
+      const sdBox = await page.locator('#sounder').boundingBox();
+      await page.mouse.click(sdBox.x + sdBox.width * 0.5, sdBox.y + sdBox.height * 0.2);
+      await sleep(300);
+      const pickPref = await page.evaluate(() => window.__ryoshi.app.voyage.tanaPref.handline);
+      check('PLAN_R16B 段1: a tap on the sounder picture picks the layer for 棚の「反応」 (the picture moved: the tap still lands on the right depth)', pickPref.mode === 'echo' && pickPref.value > 0, JSON.stringify(pickPref));
       await page.click('[data-act=tanaMode][data-mode=auto]');
     }
     for (let pass = 0; pass < 3; pass++) {
