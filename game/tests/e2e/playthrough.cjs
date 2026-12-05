@@ -302,6 +302,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       });
       check('PLAN_R15 段3: 港の最初の画面のいちばん上に「今の目標」の行がある（次の買い物か図鑑）', pg && pg.lines >= 1 && pg.top && /次の買い物|図鑑|注文/.test(pg.text), JSON.stringify(pg));
     }
+    {
+      // PLAN_R15 段4: every candidate card says how far it is, how long it takes and what the fuel costs
+      const trips = await page.evaluate(() => [...document.querySelectorAll('.cand .cand-trip')].map((e) => e.textContent));
+      check('PLAN_R15 段4: 候補の札に「港から○km・片道 約○分・往復の燃料 約○G」が出る', trips.length >= 2 && trips.every((t) => /^港から \d+\.\dkm・片道 約\d+分・往復の燃料 約[\d,]+G$/.test(t)), JSON.stringify(trips));
+    }
     check('M4: the forecast tells the season (water temperature trend)', /季節：春 1日目（4月1日ごろ）・水温の/.test(portText));
     check('R2: the season card shows the date, the sun and the fish in season', /春になりました/.test(portText) && /日の出・日の入り/.test(portText) && /旬の魚/.test(portText) && /朝05:00 出港/.test(portText));
     // 段1: the season card has three tabs (季節・潮回り・タイドグラフ); the choice is kept
@@ -694,11 +699,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // move there along a route drawn on the chart (G), not by steering
     await press('c');
     await sleep(200);
-    await clickChart(1650, 4050);
+    await clickChart(5600, 9500);
     // the refusal shows as a toast (another notice may come first: wait for it a little)
     const farToast = await pg.waitForFunction(() => /航行区域/.test(document.getElementById('toast').textContent), null, { timeout: 3000 }).then(() => true, () => false);
     const farRefused = (await st()).voyage.route.length === 0 && farToast;
-    check('M5: the small boat cannot plan a route to 沖の瀬 (outside its navigation zone)', farRefused);
+    check('M5: the small boat cannot plan a route to 東の曽根 (outside its 9.3 km navigation zone)', farRefused);
     await sleep(1200);
     await clickChart(md.x, md.y - 330);
     const planned = (await st()).voyage.route.slice(-1)[0];
@@ -791,7 +796,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await pg.click('[data-act=playtestLoadConfirm]');
     await pg.waitForSelector('[data-act=boatQuote][data-offer=used_cruiser_b]');
     const mk = await pg.textContent('#screen');
-    check('M5: the boat comparison shows where each boat can go', /行ける範囲/.test(mk) && /沖の瀬まで/.test(mk));
+    check('M5: the boat comparison shows where each boat can go', /行ける範囲/.test(mk) && /岸から約9km/.test(mk) && /9kmより沖も/.test(mk));
     await pg.click('[data-act=boatQuote][data-offer=used_cruiser_b]');
     await pg.click('[data-act=buyBoatConfirm]');
     await pg.click('[data-act=closeModal]');
@@ -827,7 +832,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // the status chips are written at most twice a second: give them a moment to show the new place
     await pg.waitForFunction(() => /沖の瀬/.test(document.querySelector('#hudTop').textContent), null, { timeout: 3000 }).catch(() => {});
     const area5 = await pg.textContent('#hudTop');
-    check('M5: the medium boat runs out to 沖の瀬 (beyond the small boat\'s zone)', s5.voyage.boat.y > 3500 && /沖の瀬/.test(area5), `y ${Math.round(s5.voyage.boat.y)}`);
+    check('M5: the medium boat runs out to 沖の瀬 along the chart route', s5.voyage.boat.y > 3500 && /沖の瀬/.test(area5), `y ${Math.round(s5.voyage.boat.y)}`);
     await shot('24-okinose');
     // lay the longline northward over the reef and haul it with the machine
     for (let i = 0; i < 5 && (await st()).voyage.method !== 'longline'; i++) await press('t');

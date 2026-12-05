@@ -1476,14 +1476,16 @@ export function drawBriefingChart(canvas, staticMap, { candidates = [], reports 
   // the part of the sea the boat can reach, and every candidate and own mark, fitted and centred
   const range = boatModel && BOATS[boatModel] && BOATS[boatModel].range;
   // 段7: a boat with a limit sees the harbour front ('home'), the bay ('bay') or the whole coast ('coast')
-  const VIEW_X = { home: [-300, 3300], bay: [-4000, 7600], coast: [-8800, 10900] };
-  const [vx0, vx1] = VIEW_X[view] || VIEW_X.home;
+  // (PLAN_R15 段4: the frame is the view's own, in x and y — 港前 reaches 沖の瀬, 湾内 the bay up to 西の大瀬, 岸沿い the whole coast to 東の漁礁群)
+  const VIEW_BOX = { home: [-300, 3300, 4700], bay: [-4000, 7600, 10300], coast: [-8800, 10900, 10300] };
+  const [vx0, vx1, vy1] = VIEW_BOX[view] || VIEW_BOX.home;
   const limited = !!(range && range.maxY != null);
-  let box = limited ? { x0: vx0, x1: vx1, y0: 0, y1: range.maxY + 1700 } : { x0: AREA.X0, x1: AREA.X0 + AREA.W, y0: 0, y1: AREA.H };
-  for (const p of [...candidates.map((c) => c.point || c.spot).filter(Boolean), ...marks]) {
-    if (p.x == null) continue;
-    if (limited && candidates.some((c) => (c.point || c.spot) === p) && p.y > range.maxY) continue; // out of this boat's reach: it does not stretch the chart
-    box = { x0: Math.min(box.x0, p.x - 300), x1: Math.max(box.x1, p.x + 300), y0: Math.min(box.y0, p.y - 300), y1: Math.max(box.y1, p.y + 300) };
+  let box = limited ? { x0: vx0, x1: vx1, y0: 0, y1: vy1 } : { x0: AREA.X0, x1: AREA.X0 + AREA.W, y0: 0, y1: AREA.H };
+  if (!limited) {
+    for (const p of [...candidates.map((c) => c.point || c.spot).filter(Boolean), ...marks]) {
+      if (p.x == null) continue;
+      box = { x0: Math.min(box.x0, p.x - 300), x1: Math.max(box.x1, p.x + 300), y0: Math.min(box.y0, p.y - 300), y1: Math.max(box.y1, p.y + 300) };
+    }
   }
   const bw = box.x1 - box.x0;
   const bh = box.y1 - box.y0;

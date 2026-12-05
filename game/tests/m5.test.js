@@ -43,23 +43,26 @@ function voyage(p, { schools = [], start = { x: 1500, y: 2800, heading: 0 }, met
   return v;
 }
 
-test('沖の瀬: a far reef (about 20-30 m on top, 60-80 m around), named on the chart, beyond the coastal zone', () => {
+test('沖の瀬: a far reef (about 20-30 m on top, 60-80 m around), named on the chart, inside the small boat\'s 9.3 km zone; 東の曽根 is outside it', () => {
   assert.ok(AREA.H > 4000);
   const top = depthAt(1650, 4050);
   assert.ok(top > 15 && top < 32, `top ${top}`);
   assert.ok(depthAt(1650, 3500) > 55);
   assert.equal(areaNameAt(1650, 4050), '沖の瀬');
-  assert.ok(4050 > BOATS.skiff_1.range.maxY);
+  assert.equal(BOATS.skiff_1.range.maxY, 9300);
+  assert.ok(4050 <= BOATS.skiff_1.range.maxY);
+  assert.ok(9500 > BOATS.skiff_1.range.maxY); // 東の曽根 (y 9500) is beyond the line
+  assert.equal(areaNameAt(5600, 9500), '東の曽根');
   assert.equal(BOATS.cruiser_2.range.maxY, null);
 });
 
 test('the small boat is held at the edge of its navigation zone; it cannot plan a route beyond it', () => {
-  const v = voyage(skiff());
+  const v = voyage(skiff(), { start: { x: 1500, y: 9000, heading: 0 } });
   setHelm(v, { throttle: BOATS.skiff_1.steps.full });
   advanceVoyage(v, 120);
   assert.ok(v.boat.y <= BOATS.skiff_1.range.maxY + 1e-9);
   assert.ok(v.boat.atRangeLimit);
-  const r = addRoutePoint(v, { x: 1650, y: 4050 });
+  const r = addRoutePoint(v, { x: 5600, y: 9500 });
   assert.equal(r.ok, false);
   assert.match(r.reason, /航行区域/);
 });
@@ -104,19 +107,26 @@ test('fish on 沖の瀬: bigger アジ schools with more large fish than the coa
   assert.ok(madai > 40);
 });
 
-test('candidates: 沖の瀬 is marked as needing a bigger boat for the small boat (never "unsuitable"), and is open to the medium boat', () => {
-  const log = { id: 'L1', voyageId: 'V1', day: 1, methodId: 'handline', species: 'aji', startT: 21600, endT: 23400, durationS: 1800, start: { x: 1650, y: 4000 }, end: { x: 1660, y: 4010 }, area: '沖の瀬', bottom: { min: 25, max: 30 }, tana: { min: 20, max: 22 }, catches: { s: 1, m: 20, l: 20 }, count: 41, kg: 14, endReason: 'player', conditions: { t: 21600, tideName: '中潮', current: { x: 0, y: 0, speed: 0.1 }, wind: { x: 1, y: 1, speed: 2 }, waterTemp: 18.5 }, sounder: { pings: 100, echoRatio: 0.5, maxEcho: 1, echoDepth: 20 }, gear: { boat: 'cruiser_2', reels: ['reel_hand'] }, level: 1 };
+test('candidates: 七つ曽根 (beyond 9.3 km) is kept apart as 「いつか行く場所」 for the small boat (never "unsuitable"), and is a candidate for the medium boat; 沖の瀬 is open to both', () => {
+  const mk = (area, x, y) => ({ id: 'L1', voyageId: 'V1', day: 1, methodId: 'handline', species: 'aji', startT: 21600, endT: 23400, durationS: 1800, start: { x, y }, end: { x: x + 10, y: y + 10 }, area, bottom: { min: 25, max: 30 }, tana: { min: 20, max: 22 }, catches: { s: 1, m: 20, l: 20 }, count: 41, kg: 14, endReason: 'player', conditions: { t: 21600, tideName: '中潮', current: { x: 0, y: 0, speed: 0.1 }, wind: { x: 1, y: 1, speed: 2 }, waterTemp: 18.5 }, sounder: { pings: 100, echoRatio: 0.5, maxEcho: 1, echoDepth: 20 }, gear: { boat: 'cruiser_2', reels: ['reel_hand'] }, level: 1 });
   const fc = forecastOf(makeDayConditions(5, 9));
-  for (const [p, ok] of [[skiff(), false], [cruiser(), true]]) {
-    const c = buildCandidates({ knowledge: { reports: [], briefedDay: 9 }, logs: [log], today: 9, forecast: fc, profile: p }).find((x) => x.area === '沖の瀬');
-    assert.ok(c, 'own record makes it a candidate');
-    assert.equal(c.feasible.ok, ok);
-    if (!ok) {
-      assert.ok(c.labels.includes('船の買い替えが必要'));
-      assert.match(c.feasible.reason, /航行区域/);
-    }
-    assert.ok(c.notes.some((n) => /沖の瀬：港から約4km/.test(n)));
-  }
+  const build = (p, log) => buildCandidates({ knowledge: { reports: [], briefedDay: 9 }, logs: [log], today: 9, forecast: fc, profile: p });
+  const far = mk('七つ曽根', 3000, 20000);
+  const small = build(skiff(), far);
+  assert.ok(!small.some((x) => x.area === '七つ曽根'), 'the array holds only grounds the boat can reach');
+  assert.ok(small.every((x) => x.feasible.ok || !/航行区域/.test(x.feasible.reason)));
+  const later = small.later.find((x) => x.area === '七つ曽根');
+  assert.ok(later && small.later.length <= 2, 'kept apart in `later` (at most two)');
+  assert.equal(later.feasible.ok, false);
+  assert.ok(later.labels.includes('船の買い替えが必要'));
+  assert.match(later.feasible.reason, /航行区域/);
+  const big = build(cruiser(), far).find((x) => x.area === '七つ曽根');
+  assert.ok(big && big.feasible.ok, 'open to the medium boat');
+  assert.ok(big.notes.some((n) => /七つ曽根：港から約27km/.test(n)));
+  // 沖の瀬 (y 4050) is inside the small boat's zone now
+  const oki = build(skiff(), mk('沖の瀬', 1650, 4000)).find((x) => x.area === '沖の瀬');
+  assert.ok(oki && oki.feasible.ok);
+  assert.ok(oki.notes.some((n) => /沖の瀬：港から約4km/.test(n)) && !oki.notes.some((n) => /中型漁船/.test(n)));
 });
 
 test('the line hauler winds the line faster than hands (at any level); the catch stays about the same; it is logged', () => {

@@ -1,8 +1,8 @@
 // HTML for the menu screens. Pure functions of state -> markup.
-import { OFFSHORE, TRIAL, EQUIPMENT, BOATS, ECONOMY, METHODS, SPECIES, PEERS, CREW, GUIDES, DIFFICULTY, SEASONALITY, ECHO, ORDERS, skillForLevel, trollSkillForLevel, longlineSkillForLevel, fits, LONGLINE_LINES } from '../core/data.js';
+import { PORT, OFFSHORE, TRIAL, EQUIPMENT, BOATS, ECONOMY, METHODS, SPECIES, PEERS, CREW, GUIDES, DIFFICULTY, SEASONALITY, ECHO, ORDERS, skillForLevel, trollSkillForLevel, longlineSkillForLevel, fits, LONGLINE_LINES } from '../core/data.js';
 import { xpProgress, cycleEstimate, trollCycleEstimate, levelFromXp } from '../core/progress.js';
 import { purchasePreview, boatOffers, planBoatPurchase } from '../core/economy.js';
-import { itemPrice, boatPrice, tradeInOf, extraLinePrice, sellPrice, marketBoard, difficultyOf } from '../core/market.js';
+import { itemPrice, boatPrice, tradeInOf, extraLinePrice, sellPrice, marketBoard, difficultyOf, costsOf } from '../core/market.js';
 import { forecastText, fmtClock, fmtClockNight, tideCurve, tideOfDay } from '../core/sea.js';
 import { calendarOf, dayTimes, SEASON_DAYS, YEAR_DAYS } from '../core/calendar.js';
 import { ordersOffered, activeOrders } from '../core/orders.js';
@@ -219,6 +219,23 @@ function evidenceLine(e, today) {
   return `<li class="${e.superseded ? 'old' : ''}"><b>${esc(l.who)}</b>：${esc(l.when)}「${esc(r.text)}」<span class="note">${esc(l.heard)}${esc(relayed)}${e.superseded ? '・同じ人の新しい話があるため参考のみ' : ''}</span></li>`;
 }
 
+/** 港からの道のり（PLAN_R15 段4）: the straight distance from the pier to the ground, the time at full speed and the fuel there and back. */
+function tripLine(c, profile) {
+  if (!c.spot) return '';
+  const model = BOATS[profile.boat.model];
+  const km = Math.hypot(c.spot.x - PORT.dock.x, c.spot.y - PORT.dock.y) / 1000;
+  const minutes = Math.max(1, Math.round((km * 1000) / model.speeds[model.speeds.length - 1] / 60));
+  const fuel = Math.round((costsOf(profile, model.fuelPerKm).fuelPerKm * 2 * km) / 100) * 100;
+  return `<span class="cand-trip">港から ${km.toFixed(1)}km・片道 約${minutes}分・往復の燃料 約${fuel.toLocaleString('ja-JP')}${ECONOMY.currency}</span>`;
+}
+
+/** 「いつか行く場所」: the best grounds beyond this boat's zone, kept apart (no button to go). */
+function laterBlock(cands) {
+  const later = (cands && cands.later) || [];
+  if (!later.length) return '';
+  return `<details class="later"><summary>いつか行く場所（今の船では行けない）</summary><ul>${later.map((c) => `<li>${esc(c.area)}・${esc(SPECIES[c.species].name)}・${esc(METHODS[c.methodId].name)}（聞いた話${c.evidence.filter((e) => !e.superseded).length}件）</li>`).join('')}</ul></details>`;
+}
+
 function candidateCard(c, today, profile, storm = false, open = false) {
   const live = c.evidence.filter((e) => !e.superseded);
   const main = live.slice(0, 2).map((e) => evidenceLine(e, today)).join('');
@@ -235,7 +252,7 @@ function candidateCard(c, today, profile, storm = false, open = false) {
   return `<div class="cand" data-key="${esc(c.key)}">
     <div class="cand-line"><div class="cand-head"><span class="letter">${c.letter}</span><b>${esc(c.area)}</b> — ${esc(SPECIES[c.species].name)}・${esc(METHODS[c.methodId].name)}</div>
     <button type="button" class="btn small ${c.feasible.ok ? 'primary' : ''}" data-act="departPlan" data-key="${esc(c.key)}" ${c.feasible.ok && !storm ? '' : 'disabled'}>${c.letter}を狙って出港</button></div>
-    <div class="labels">${c.labels.map(labelHtml).join('')}</div>
+    <div class="labels">${c.labels.map(labelHtml).join('')}${tripLine(c, profile)}</div>
     <details${open ? ' open' : ''}><summary>根拠と詳しい話</summary><ul class="basis">${main || '<li class="note">仲間からの具体的な話はまだない</li>'}${neg}${own}${notes}${feas}</ul><ul class="basis">${details}</ul></details>
   </div>`;
 }
@@ -497,7 +514,7 @@ export function portScreen(app) {
     <div class="brief-grid">
       <div class="brief-chart"><canvas id="portChart" width="380" height="380"></canvas>
         <p class="note">● 水揚げ ◎ 魚探の反応 △ 目撃 × 反応なし（仲間が観測した地点・時刻。今の魚の位置ではありません）　A〜D 候補${(p.marks || []).length ? '　黄色は自分の印（▲現在地 ■魚探 ◆左右 ✚ソナー）' : ''}</p>
-        <div class="actions"><button type="button" class="btn small" data-act="marks">自分の印の一覧（${(p.marks || []).length}）</button>${limitedBoat ? `<button type="button" class="btn small" data-act="briefView">${briefViewLabel(app.briefView)}</button>` : ''}</div></div>
+        <div class="actions"><button type="button" class="btn small" data-act="marks">自分の印の一覧（${(p.marks || []).length}）</button>${limitedBoat ? `<button type="button" class="btn small" data-act="briefView">${briefViewLabel(app.briefView)}</button>` : ''}</div>${laterBlock(cands)}</div>
       <div class="cands">${cands.map((c, i) => candidateCard(c, today, p, !!(app.forecast && app.forecast.weather && app.forecast.weather.storm), i === 0 && !app.isPhone)).join('')}</div>
     </div>
     ${app.forecast && app.forecast.weather && app.forecast.weather.storm ? `<div class="card storm"><h2>時化のため出漁中止</h2><p>風が強く海が荒れています（${app.forecast.windSpeed.toFixed(0)}m/s前後）。仲間も今日は出ません。港で休んで明日に備えます。</p>

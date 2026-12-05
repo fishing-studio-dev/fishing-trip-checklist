@@ -162,8 +162,8 @@ export const GROUNDS = {
 };
 // grounds outside the coastal zone (general knowledge: geography, not fish)
 export const FAR_NOTE = {
-  沖の瀬: '沖の瀬：港から約4km。遠くて人が少なく、群れが大きく大型が多いと言われる（一般的な目安）。中型漁船でないと行けない',
-  西の大瀬: '西の大瀬：港から約8km。水深80mから25mまで立ち上がる大きな瀬。遠いぶん魚影が濃いと言われる（一般的な目安）。中型漁船で片道20分ほど',
+  沖の瀬: '沖の瀬：港から約4km。遠くて人が少なく、群れが大きく大型が多いと言われる（一般的な目安）',
+  西の大瀬: '西の大瀬：港から約8km。水深80mから25mまで立ち上がる大きな瀬。遠いぶん魚影が濃いと言われる（一般的な目安）',
   東の曽根: '東の曽根：港から約10km。急に立ち上がる曽根で、青物と根の大物の場所と言われる（一般的な目安）',
   島の瀬: '島の瀬：港から約13km、北の島の南。島回りは魚が多いと言われる（一般的な目安）。燃料代がかさむ',
   沖の深場: '沖の深場：港から約15km、水深150m前後の深み。イカやアカアマダイの場所と言われる（一般的な目安）',
@@ -337,7 +337,11 @@ export function buildCandidates({ knowledge, logs, today, forecast, profile }) {
       hasInfo: live.length > 0 || own.same.length > 0,
     });
   }
-  return pickCandidates(out);
+  // the grounds beyond this boat's navigation zone are not offered as today's candidates: the best two are kept apart as 「いつか行く場所」
+  const outOfZone = (c) => !c.feasible.ok && /航行区域/.test(c.feasible.reason);
+  const picked = pickCandidates(out.filter((c) => !outOfZone(c)));
+  picked.later = out.filter(outOfZone).sort((a, b) => b.score - a.score || a.key.localeCompare(b.key)).slice(0, 2);
+  return picked;
 }
 
 function pickCandidates(all) {

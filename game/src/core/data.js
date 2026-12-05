@@ -992,7 +992,7 @@ export const BOATS = {
     windage: 0.025, // drift fraction of wind speed
     fuelPerKm: 60,
     tradeIn: 40000,
-    range: { maxY: 3000, label: '沿岸（沖は港から約3kmまで。岸沿いは東西どこへでも）' }, // 航行区域 (game setting)
+    range: { maxY: 9300, label: '岸から約9km まで（二級小型船舶の区域）。岸沿いは東西どこへでも' }, // 航行区域 (game setting; PLAN_R15 段4)
     slots: [
       { id: 'helm_sounder', label: '操舵席（魚探）', accepts: ['sounder'] },
       { id: 'starboard_reel', label: '右舷 竿受け', accepts: ['reel'], rig: '右舷' },
@@ -1016,7 +1016,7 @@ export const BOATS = {
     windage: 0.018, // heavier hull: the wind pushes it less
     fuelPerKm: 110,
     tradeIn: 180000,
-    range: { maxY: null, label: '沖の瀬まで、さらに海域のどこでも（七つ曽根まで全速で片道45分ほど）' },
+    range: { maxY: null, label: '岸から9kmより沖も、海域のどこでも（七つ曽根まで全速で片道45分ほど）' },
     slots: [
       { id: 'helm_sounder', label: '操舵室（魚探・大型可）', accepts: ['sounder', 'sounder_l'] },
       { id: 'starboard_reel', label: '右舷 竿受け', accepts: ['reel'], rig: '右舷' },

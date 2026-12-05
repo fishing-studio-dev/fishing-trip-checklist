@@ -1083,7 +1083,7 @@ export function inRange(v, p) {
 
 export function addRoutePoint(v, p) {
   if (v.plannedRoute.length >= MAX_ROUTE_POINTS) return { ok: false, reason: `航路の点は${MAX_ROUTE_POINTS}つまでです。` };
-  if (!inRange(v, p)) return { ok: false, reason: `${boatModel(v).name}の航行区域（${boatModel(v).range.label}）の外です。沖の瀬へは中型漁船で行けます。` };
+  if (!inRange(v, p)) return { ok: false, reason: `${boatModel(v).name}の航行区域（${boatModel(v).range.label}）の外です。それより沖へは中型漁船で行けます。` };
   const pt = { x: Math.round(p.x), y: Math.round(p.y) };
   let next = [...v.plannedRoute, pt];
   // from inside the harbour, a route goes out through the harbour mouth first

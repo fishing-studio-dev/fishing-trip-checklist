@@ -931,3 +931,9 @@ table.market td.down { color: #7fd3ff; }
 .port-goals { display: flex; flex-wrap: wrap; gap: 2px 16px; align-items: baseline; margin: 0 0 6px; padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; line-height: 1.3; }
 .port-goals .pg-k { color: var(--accent); font-weight: 700; }
 .port-goals .pg-line { color: var(--ink); }
+/* PLAN_R15 段4: the way to a ground on the candidate card, and the grounds not yet in reach */
+.cand-trip { display: inline-block; margin: 0 0 4px 4px; font-size: 12px; color: var(--sub); line-height: 1.6; }
+.later { margin-top: 4px; font-size: 13px; color: var(--sub); }
+.later ul { margin: 4px 0 0; padding-left: 1.4em; }
+/* (phones: the port page has no room for either; the card shows only the labels) */
+@media (max-width: 900px), (max-height: 520px) { .cand-trip, .later { display: none; } }

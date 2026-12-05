@@ -127,7 +127,7 @@ test('「ここへ」: the boat runs straight to a mark and stops on it', () => 
   const p = createProfile({ worldSeed: 5, now: NOW });
   const { v: s } = voyage(p, { x: 1200, y: 1200, heading: 0 });
   s.plannedRoute = [{ x: 1300, y: 1300 }];
-  const no = routeTo(s, { x: 1650, y: 4050 });
+  const no = routeTo(s, { x: 5600, y: 9500 });
   assert.ok(!no.ok);
   assert.deepEqual(s.plannedRoute, [{ x: 1300, y: 1300 }]);
 });
