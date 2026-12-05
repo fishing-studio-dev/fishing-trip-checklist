@@ -3,9 +3,14 @@
 import { isShown } from './shown.js';
 import { canvasDpr } from './canvasDpr.js';
 import { INST_COLORS, INST_LUT32 as LUT32 } from './instColors.js';
-import { sounderLayout, scaleStep, gainLut, zoomWindow, bzTopOf, zoomStep, SOUNDER_SET_DEFAULT } from './sounderLogic.js';
+import { sounderLayout, scaleStep, gainLut, zoomWindow, bzTopOf, zoomStep, SOUNDER_SET_DEFAULT, BOTTOM_COLORS, shownBottom } from './sounderLogic.js';
+import { BOTTOM_NAMES } from '../core/bottom.js';
 
 const MONO = 'ui-monospace, Menlo, Consolas, monospace';
+const BAND_ROWS = 7; // the bottom-type band: one dark row, then six rows of the type's colour
+const hexPixel = (hex) => (255 << 24) | (parseInt(hex.slice(5, 7), 16) << 16) | (parseInt(hex.slice(3, 5), 16) << 8) | parseInt(hex.slice(1, 3), 16);
+const BAND_DARK = hexPixel('#04102a');
+const BAND_PX = BOTTOM_COLORS.map(hexPixel);
 
 export function createSounderView(canvas) {
   let autoRange = 40; // what the automatic range shows (it follows the depth, with hysteresis)
@@ -95,7 +100,20 @@ export function createSounderView(canvas) {
     }
     // only the pings that arrived since the last picture are painted: the rest of the picture slides left
     const px32 = img32;
+    const bandOn = !!opts.bottomId && plotH > BAND_ROWS + 4;
+    // the bottom-type band: the picture's lowest rows of this pixel column (inside the picture, so it scrolls and splits with it)
+    const paintBand = (c, col) => {
+      const bt = col ? shownBottom(col) : -1;
+      const y0 = plotH - BAND_ROWS;
+      px32[y0 * plotW + c] = BAND_DARK;
+      const px = bt >= 0 ? BAND_PX[bt] : BAND_DARK;
+      for (let yPx = y0 + 1; yPx < plotH; yPx++) px32[yPx * plotW + c] = px;
+    };
     const paintCol = (c, col, top, bottom) => {
+      paintCol1(c, col, top, bottom);
+      if (bandOn) paintBand(c, col);
+    };
+    const paintCol1 = (c, col, top, bottom) => {
       if (!col) {
         const v0 = LUT32[0];
         for (let yPx = 0; yPx < plotH; yPx++) px32[yPx * plotW + c] = v0;
@@ -119,7 +137,7 @@ export function createSounderView(canvas) {
     };
     const paintView = (c) => paintCol(c, colAt(c, view), shift, shift + r);
     const fresh = obs.pingCount - drawn.ping;
-    const sig = `${plotW}x${plotH}|${r}|${shift}|${set.gain}|${set.wl}`;
+    const sig = `${plotW}x${plotH}|${r}|${shift}|${set.gain}|${set.wl}|${bandOn ? 1 : 0}`;
     const slide = !opts.fit && plain && pxPerCol === 1 && drawn.valid && drawn.sig === sig && fresh >= 0 && fresh < plotW && fresh <= cols.length;
     const nShown = opts.fit ? cols.length : Math.min(view.cols.length, Math.ceil(view.w / (pxPerCol * view.mult)));
     const secondsShown = Math.round(nShown * 0.5 * (opts.fit ? 1 : view.mult));
@@ -163,7 +181,8 @@ export function createSounderView(canvas) {
       let tx = 6;
       const rText = `R ${shift > 0 ? `${shift}-${shift + r}m` : `${r}m`}${manual ? ' 手' : ''}`;
       const freqTexts = freq === 'dual' ? [opts.freqLow || '', opts.freqLabel || ''] : [(freq === 'low' ? opts.freqLow : opts.freqLabel) || ''];
-      for (const t of [...freqTexts, rText, `G ${set.gain}`, `送 ×${set.speed}`]) {
+      const bt = bandOn && view.cols.length ? shownBottom(view.cols[view.cols.length - 1]) : -1;
+      for (const t of [...freqTexts, rText, `G ${set.gain}`, `送 ×${set.speed}`, bt >= 0 ? `底 ${BOTTOM_NAMES[bt]}` : '']) {
         if (!t) continue;
         ctx.fillText(t, tx, 10);
         tx += ctx.measureText(t).width + 10;

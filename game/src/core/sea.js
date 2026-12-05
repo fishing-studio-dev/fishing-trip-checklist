@@ -496,6 +496,15 @@ export function baseDepthAt(x, y) {
   return Math.max(1.5, m.d + 0.5 * Math.sin(x / 37) * Math.sin(y / 53) + sand);
 }
 
+/** How rocky the large-scale seabed is here (0..1). */
+export function rockAt(x, y) {
+  return macroAt(x, y).rock;
+}
+/** Smooth noise (-1..1) for the patches of mud on the deep flats. */
+export function mudNoise(x, y) {
+  return fbm(x / 900, y / 900, 77, 2);
+}
+
 /** Bottom type used for sounder echo thickness (visual cue only). */
 export function bottomIsRocky(x, y) {
   return macroAt(x, y).rock > 0.5 || !!structureAt(x, y);

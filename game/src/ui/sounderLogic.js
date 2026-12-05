@@ -1,5 +1,6 @@
 // The sounder screen's pure parts (no DOM): where things sit on the picture, the scale steps, and (PLAN_R16B 段2 on) the
 // settings and their commands. Everything here only changes how the picture is drawn; nothing reaches the simulation.
+import { hashFloat } from '../core/rng.js';
 
 /** Narrower than this the picture keeps its old plain layout (no header band, colour bar or A-scope): phones. */
 export const SOUNDER_WIDE = 220;
@@ -198,4 +199,17 @@ export function bzTopOf(bottoms, span) {
 /** The tick step (m) of the zoom side's own scale. */
 export function zoomStep(span) {
   return span <= 5 ? 1 : span <= 10 ? 2 : 5;
+}
+
+// ---- the bottom-type band (PLAN_R16C 段1): a sounder with 底質 shows the seabed's type as a coloured strip ----
+
+export const BOTTOM_COLORS = ['#6b4a2f', '#e8d8a0', '#a8b0b8', '#b03a2a']; // 泥・砂・礫・岩
+
+/** 画面に出す底質（-1 = 出さない）。水深 5〜100m だけ。1割は隣の種類に外れる（実機の判別は推定）。 */
+export function shownBottom(col) {
+  if (col.bt == null || !(col.bottomCenter >= 5 && col.bottomCenter <= 100)) return -1;
+  const h = hashFloat(Math.round(col.t * 10), 0, 91);
+  if (h < 0.05) return Math.max(0, col.bt - 1);
+  if (h < 0.1) return Math.min(3, col.bt + 1);
+  return col.bt;
 }

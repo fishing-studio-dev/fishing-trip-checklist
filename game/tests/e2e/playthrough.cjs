@@ -202,6 +202,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         return seen.size;
       });
       check('PLAN_R16B 段1: the sounder canvas shows at least 4 colours', sdColors >= 4, `${sdColors} colours`);
+      // PLAN_R16C 段1: the single-frequency ES-1 has no bottom-type band (the lowest rows of the picture)
+      const es1Band = await page.evaluate(() => {
+        const c = document.getElementById('sounder');
+        const want = new Set(['#6b4a2f', '#e8d8a0', '#a8b0b8', '#b03a2a'].map((h) => (parseInt(h.slice(1, 3), 16) << 16) | (parseInt(h.slice(3, 5), 16) << 8) | parseInt(h.slice(5, 7), 16)));
+        const d = c.getContext('2d').getImageData(0, c.height - 6, c.width, 6).data;
+        let n = 0;
+        for (let i = 0; i < d.length; i += 4) if (want.has((d[i] << 16) | (d[i + 1] << 8) | d[i + 2])) n++;
+        return n;
+      });
+      check('PLAN_R16C 段1: the ES-1 sounder shows no bottom-type band', es1Band === 0, `${es1Band} px`);
       await shot('27-sounder');
       await page.click('[data-act=tanaMode][data-mode=echo]');
       const sdBox = await page.locator('#sounder').boundingBox();
@@ -1076,6 +1086,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       return { freq: a.sounderSet.freq, label: document.getElementById('sounderFreq').textContent, hidden: document.getElementById('sounderFreq').hidden, low: a.voyage.obs.low.length, left: colors(8 + 2, 8 + zw - 2), right: colors(8 + zw + 3, 8 + plotW - 2) };
     });
     check('PLAN_R16B 段4: on the SV-1, 7 twice shows 併記 (low | high), with low columns made and both halves drawn', dual.freq === 'dual' && dual.label === '併記' && !dual.hidden && dual.low > 10 && dual.left >= 4 && dual.right >= 4, JSON.stringify(dual));
+    // PLAN_R16C 段1: the SV-1 shows the bottom-type band (the lowest rows of the picture in the colours of the types)
+    const svBand = await pg.evaluate(() => {
+      const c = document.getElementById('sounder');
+      const want = new Set(['#6b4a2f', '#e8d8a0', '#a8b0b8', '#b03a2a'].map((h) => (parseInt(h.slice(1, 3), 16) << 16) | (parseInt(h.slice(3, 5), 16) << 8) | parseInt(h.slice(5, 7), 16)));
+      const d = c.getContext('2d').getImageData(0, c.height - 6, c.width, 6).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (want.has((d[i] << 16) | (d[i + 1] << 8) | d[i + 2])) n++;
+      return n;
+    });
+    check('PLAN_R16C 段1: the SV-1 sounder shows the bottom-type band in the colours of the types', svBand >= 20, `${svBand} px`);
     await shot('30-sounder-dual');
     await pg.keyboard.press('7'); // back to the high frequency alone
     await sleep(200);

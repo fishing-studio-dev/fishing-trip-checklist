@@ -1,7 +1,7 @@
 // The sounder screen's pure parts (PLAN_R16B): the layout, the scale steps and, from 段2, the settings and their commands.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sounderLayout, scaleStep, gainLut, sounderCommand, loadSounderSet, saveSounderSet, SOUNDER_SET_DEFAULT, SOUNDER_RANGES, zoomWindow, bzTopOf, zoomStep } from '../src/ui/sounderLogic.js';
+import { sounderLayout, scaleStep, gainLut, sounderCommand, loadSounderSet, saveSounderSet, SOUNDER_SET_DEFAULT, SOUNDER_RANGES, zoomWindow, bzTopOf, zoomStep, shownBottom, BOTTOM_COLORS } from '../src/ui/sounderLogic.js';
 import { INST_COLORS, INST_LUT32, instLevel } from '../src/ui/instColors.js';
 import { SONAR_COLORS, sonarLevel } from '../src/ui/sonarView.js';
 
@@ -193,4 +193,16 @@ test('the frequency key: high -> low -> both -> high on a two-frequency sounder;
   assert.equal(sounderCommand({ ...SOUNDER_SET_DEFAULT, zoom: 'bl' }, 'freq', both).zoom, 'off');
   // a zoom takes the picture back to the high frequency
   assert.equal(sounderCommand({ ...SOUNDER_SET_DEFAULT, freq: 'dual' }, 'zoom', both).freq, 'main');
+});
+
+test('the bottom-type band: nothing without a type or outside 5-100 m, and about one in ten is a neighbour', () => {
+  assert.equal(shownBottom({ t: 10, bottomCenter: 40 }), -1);
+  assert.equal(shownBottom({ t: 10, bottomCenter: 3, bt: 1 }), -1);
+  assert.equal(shownBottom({ t: 10, bottomCenter: 120, bt: 1 }), -1);
+  const n = [0, 0, 0, 0];
+  for (let k = 0; k < 1000; k++) n[shownBottom({ t: k * 0.5, bottomCenter: 40, bt: 1 })]++;
+  assert.ok(n[1] >= 850 && n[1] <= 950, `right ${n[1]}`);
+  assert.ok(n[0] + n[2] >= 50 && n[0] + n[2] <= 150, `neighbours ${n[0] + n[2]}`);
+  assert.equal(n[3], 0);
+  assert.equal(BOTTOM_COLORS.length, 4);
 });

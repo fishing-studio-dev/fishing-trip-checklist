@@ -4238,7 +4238,7 @@ function frame(now) {
       heavyDrawn = true;
       sounderSeen = v.obs.pingCount;
       sounderAt = now;
-      sounderView.draw(v.obs, { lines: isOperating(v) && v.op.lines ? v.op.lines : null, waterTemp: v.world.cond.waterTemp, readout: !!v.equip.sounder.readout, set: app.sounderSet, hasLow: !!v.equip.sounder.low, freqLow: v.equip.sounder.freq && v.equip.sounder.freq.low, freqLabel: v.equip.sounder.freq && v.equip.sounder.freq.main });
+      sounderView.draw(v.obs, { lines: isOperating(v) && v.op.lines ? v.op.lines : null, waterTemp: v.world.cond.waterTemp, readout: !!v.equip.sounder.readout, bottomId: !!v.equip.sounder.bottomId, set: app.sounderSet, hasLow: !!v.equip.sounder.low, freqLow: v.equip.sounder.freq && v.equip.sounder.freq.low, freqLabel: v.equip.sounder.freq && v.equip.sounder.freq.main });
     }
     lap(SEC.sounder);
     if (v.phase === 'docked') arriveAndSettle();

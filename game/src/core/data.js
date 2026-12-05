@@ -759,6 +759,17 @@ export function trollSkillForLevel(level) {
   };
 }
 
+export const BOTTOM_RULE = { rock: 0.5, gravel: 0.2, groundK: 1.6, mudNoise: 0.15, mudDepth: 75, mudFade: 40 };
+// 泥・砂・礫・岩の順。魚探：海底の帯の厚さ（m）、その下の尾の強さと長さ（m）
+export const BOTTOM_ECHO = [
+  { thick: 0.8, level: 0.55, len: 1.5 },
+  { thick: 1.3, level: 0.75, len: 2.5 },
+  { thick: 1.9, level: 0.78, len: 3.0 },
+  { thick: 2.4, level: 0.8, len: 3.6 },
+];
+export const BOTTOM_SONAR = [0.5, 0.7, 0.85, 1]; // ソナーの海底の輪の強さ
+export const BOTTOM_SIDE = [-0.06, 0, 0.14, 0.28]; // 左右の帯の明るさに足す
+
 // ---- Equipment ----
 // type  = what the item does (sounder / reel / troll)
 // mount = which mounting it needs; a boat slot lists the mounts it accepts.
@@ -780,7 +791,7 @@ export const EQUIPMENT = {
     name: '二周波魚探 ES-2',
     price: 70000,
     desc: '高周波（200kHz）と低周波（50kHz）の二周波。高周波は真下を細かく、低周波は広く拾う。左右に並べて見られる。反応の深さを数字で出す。大型の操舵室に付ける。',
-    sounder: { halfAngleDeg: 14, binSize: 0.25, maxRange: 250, noise: 0.05, gainK: 850, readout: true, low: { halfAngleDeg: 23, binSize: 0.5, maxRange: 250, noise: 0.08, gainK: 850 }, freq: { main: '高 200k', low: '低 50k' } },
+    sounder: { halfAngleDeg: 14, binSize: 0.25, maxRange: 250, noise: 0.05, gainK: 850, readout: true, bottomId: true, low: { halfAngleDeg: 23, binSize: 0.5, maxRange: 250, noise: 0.08, gainK: 850 }, freq: { main: '高 200k', low: '低 50k' } },
   },
   sounder_sv1: {
     id: 'sounder_sv1',
@@ -789,7 +800,7 @@ export const EQUIPMENT = {
     name: 'サイドビュー魚探 SV-1',
     price: 180000,
     desc: 'ES-2と同じ二周波の魚探（高周波200kHzと低周波50kHz、左右に並べて見られる）に加え、船の左右それぞれ60mの海底と底近くの魚を帯状に映す。測った水深を10mごとに記録し、自分だけの細かい海図（自作海底図）を作る。大型の操舵室に付ける。',
-    sounder: { halfAngleDeg: 14, binSize: 0.25, maxRange: 250, noise: 0.05, gainK: 850, readout: true, low: { halfAngleDeg: 23, binSize: 0.5, maxRange: 250, noise: 0.08, gainK: 850 }, freq: { main: '高 200k', low: '低 50k' }, side: { range: 60, res: 5 }, mapping: true },
+    sounder: { halfAngleDeg: 14, binSize: 0.25, maxRange: 250, noise: 0.05, gainK: 850, readout: true, bottomId: true, low: { halfAngleDeg: 23, binSize: 0.5, maxRange: 250, noise: 0.08, gainK: 850 }, freq: { main: '高 200k', low: '低 50k' }, side: { range: 60, res: 5 }, mapping: true },
   },
   reel_hand: {
     id: 'reel_hand',

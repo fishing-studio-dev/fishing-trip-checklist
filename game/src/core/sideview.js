@@ -3,7 +3,9 @@
 // (never hidden labels): the bottom's hardness and slope give the picture,
 // fish close over the bottom show as bright points. The same samples feed the
 // depth map.
-import { depthAt, bottomIsRocky } from './sea.js';
+import { depthAt } from './sea.js';
+import { bottomTypeAt } from './bottom.js';
+import { BOTTOM_SIDE } from './data.js';
 import { echoCandidatesAlong, echoDensityFrom, posesAt } from './world.js';
 import { hashFloat } from './rng.js';
 
@@ -35,7 +37,7 @@ export function sideColumn(world, x, y, heading, spec, pingIndex) {
     offsets[k] = o;
     // slope toward the boat lights up, slope away leaves a shadow
     const outward = prev == null ? 0 : (Math.abs(o) > Math.abs(o - step) ? prev - d : d - prev);
-    let v = 0.22 + (bottomIsRocky(px, py) ? 0.28 : 0) + Math.max(-0.2, Math.min(0.45, outward * 0.35));
+    let v = 0.22 + BOTTOM_SIDE[bottomTypeAt(px, py)] + Math.max(-0.2, Math.min(0.45, outward * 0.35));
     v *= 0.85 + 0.3 * hashFloat(pingIndex, k, 17);
     // fish just over the bottom (rockfish, schools near the bottom)
     const rho = cands.length ? echoDensityFrom(cands, px, py, Math.max(1, d - 2), d) : 0;

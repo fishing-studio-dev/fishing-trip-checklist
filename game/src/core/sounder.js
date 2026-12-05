@@ -1,11 +1,12 @@
 // Down-looking echo sounder (魚探). Each ping samples the shared world state in
 // the beam footprint under the boat. Pings are taken by the simulation on a
 // fixed schedule whether or not the sounder panel is visible (A06).
-import { depthAt, bottomIsRocky } from './sea.js';
+import { depthAt } from './sea.js';
+import { bottomTypeAt } from './bottom.js';
 import { schoolDensity, posesAt, schoolTotal, sunOf, fringeSigma } from './world.js';
 import { daylightAt, calendarOf } from './calendar.js';
 import { hashFloat, noise1 } from './rng.js';
-import { ECHO, ECHO_WATER, FRINGE } from './data.js';
+import { ECHO, ECHO_WATER, FRINGE, BOTTOM_ECHO } from './data.js';
 
 export const HISTORY_COLS = 360; // 180 game seconds at 2 pings/s
 export const LOW_COLS = 180; // the low frequency's columns kept for the screen: one a second, the same 180 s
@@ -68,7 +69,8 @@ export function pingColumn(world, x, y, spec, pingIndex) {
     const a = (k * Math.PI) / 2;
     bTop = Math.min(bTop, depthAt(x + Math.cos(a) * rb, y + Math.sin(a) * rb));
   }
-  const rocky = bottomIsRocky(x, y);
+  const bt = bottomTypeAt(x, y);
+  const tail = BOTTOM_ECHO[bt];
   const poses = posesAt(world, world.time, { x, y, r: bottom * tanA + 40 });
   // schools that can be inside the beam at all, by how they show
   const clouds = [];
@@ -231,9 +233,9 @@ export function pingColumn(world, x, y, spec, pingIndex) {
     }
     // bottom echo
     if (z >= bTop && z < bottom) v = Math.max(v, 0.72);
-    const thick = rocky ? 2.4 : 1.3;
+    const thick = tail.thick;
     if (z >= bottom && z < bottom + thick) v = 1;
-    else if (z >= bottom + thick) v = Math.max(v, 0.75 * Math.exp(-(z - bottom - thick) / 2.5));
+    else if (z >= bottom + thick) v = Math.max(v, tail.level * Math.exp(-(z - bottom - thick) / tail.len));
     if (bottom < 30 && Math.abs(z - 2 * bottom) < thick) v = Math.max(v, ECHO_WATER.doubleBottom * (1 - Math.abs(z - 2 * bottom) / (thick * 1.3))); // the pulse bounces twice
     // surface clutter and speckle noise (deterministic per ping/bin; display texture only)
     if (z < bubbleZ) v = Math.max(v, (rough ? ECHO_WATER.bubbles : 0.35) * (1 - z / bubbleZ) * hashFloat(pingIndex, i, 7));
@@ -248,6 +250,7 @@ export function pingColumn(world, x, y, spec, pingIndex) {
     y,
     bottom: bTop,
     bottomCenter: bottom,
+    bt, // the seabed's type under the boat (0 mud, 1 sand, 2 gravel, 3 rock)
     binSize: spec.binSize,
     bins,
     maxFish,

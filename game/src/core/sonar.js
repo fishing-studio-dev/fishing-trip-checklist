@@ -4,7 +4,9 @@
 // and the seabed comes back as a ring where the cone meets it. It only looks: the sea, the catch and the random draws
 // never depend on it. The beam turns with the clock on the screen (see stepSonar), so the picture builds up the same
 // way at any frame rate. It shows where something is — never what species it is.
-import { depthAt, bottomIsRocky } from './sea.js';
+import { depthAt } from './sea.js';
+import { bottomTypeAt } from './bottom.js';
+import { BOTTOM_SONAR } from './data.js';
 import { echoCandidatesInWedge, echoDensityFrom, posesAt } from './world.js';
 
 export const SONAR_BEAMS = 60; // bearing cells of 6° (the finest step)
@@ -18,7 +20,7 @@ const CELL_DEG = 360 / SONAR_BEAMS;
 const AZ = [[-0.5, 0.5], [-0.25, 0.84], [0, 1], [0.25, 0.84], [0.5, 0.5]];
 const VZ = [[-0.7, 0.6], [0, 1], [0.7, 0.6]];
 const FISH_L0 = Math.log10(3e-4); // echo density (fish/m³ × echo strength) of the weakest colour; two decades (20 dB) up is the strongest
-const BOTTOM = { base: 0.38, span: 0.6, incRef: 20, sand: 0.7 }; // seabed echo: base + span × (place in the beam) × (grazing angle / incRef°) × (rock 1, sand 0.7)
+const BOTTOM = { base: 0.38, span: 0.6, incRef: 20 }; // seabed echo: base + span × (place in the beam) × (grazing angle / incRef°) × (by the seabed: mud 0.5 … rock 1)
 
 export function createSonar(spec) {
   return {
@@ -147,7 +149,7 @@ function scanSector(sonar, world, boat) {
         const u = (D - zc) / dv;
         const slope = prevH >= 0 ? (prevD - D) / Math.max(0.01, h - prevH) : 0; // rising away from the boat: a face turned to it
         const inc = Math.max(0, Math.min(1, Math.sin(a + Math.atan(slope)) / sinRef));
-        const vb = (BOTTOM.base + BOTTOM.span * Math.pow(2, -u * u) * inc * (bottomIsRocky(x, y) ? 1 : BOTTOM.sand)) * (0.7 + 0.06 * sonar.gainStep) * (0.9 + 0.2 * nz(sonar.ping + 3, b0, k));
+        const vb = (BOTTOM.base + BOTTOM.span * Math.pow(2, -u * u) * inc * BOTTOM_SONAR[bottomTypeAt(x, y)]) * (0.7 + 0.06 * sonar.gainStep) * (0.9 + 0.2 * nz(sonar.ping + 3, b0, k));
         if (vb > v) v = vb;
       }
       if (a < minA) minA = a;

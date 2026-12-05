@@ -53,22 +53,29 @@ export function totalFish(world) {
   return world.schools.reduce((a, s) => a + s.counts.s + s.counts.m + s.counts.l, 0);
 }
 
+function simState(v, withLastCol) {
+  return {
+    t: v.world.time.toFixed(6),
+    step: v.world.step,
+    rng: v.world.rng.s,
+    schools: v.world.schools.map((s) => s.counts),
+    boat: [v.boat.x.toFixed(6), v.boat.y.toFixed(6), v.boat.heading.toFixed(6), v.boat.speed.toFixed(6)],
+    hold: v.hold,
+    pings: v.obs.pingCount,
+    ...(withLastCol ? { lastCol: v.obs.cols.length ? Array.from(v.obs.cols[v.obs.cols.length - 1].bins).join(',') : '' } : {}),
+    logs: v.logs,
+    op: v.op ? { lines: v.op.lines, landed: v.op.landed } : null,
+  };
+}
+
 /** Hash of everything the simulation owns (not UI). */
 export function simHash(v) {
-  return hashString(
-    JSON.stringify({
-      t: v.world.time.toFixed(6),
-      step: v.world.step,
-      rng: v.world.rng.s,
-      schools: v.world.schools.map((s) => s.counts),
-      boat: [v.boat.x.toFixed(6), v.boat.y.toFixed(6), v.boat.heading.toFixed(6), v.boat.speed.toFixed(6)],
-      hold: v.hold,
-      pings: v.obs.pingCount,
-      lastCol: v.obs.cols.length ? Array.from(v.obs.cols[v.obs.cols.length - 1].bins).join(',') : '',
-      logs: v.logs,
-      op: v.op ? { lines: v.op.lines, landed: v.op.landed } : null,
-    }),
-  );
+  return hashString(JSON.stringify(simState(v, true)));
+}
+
+/** The same without the last sounder column's picture: it changes only when the seabed or the echo's look changes, never the sea or the catch. */
+export function coreHash(v) {
+  return hashString(JSON.stringify(simState(v, false)));
 }
 
 /** Troll back and forth between the start and (start.x, toY) for `seconds`, then retrieve. */
