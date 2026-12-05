@@ -1,4 +1,4 @@
-// Depth mapping (デプスマッピング): depths measured by a mapping sounder are
+// Depth mapping (自作海底図): depths measured by a mapping sounder are
 // remembered on a 10 m grid, across days. Only what the player's own sounder
 // measured is stored — the printed chart is never filled in for them.
 // Runtime form: { cells: { [cellIndex]: byte } } (byte = depth × 2, 1..255;

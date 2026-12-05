@@ -37,7 +37,7 @@ export function createProfile({ worldSeed, now = new Date().toISOString(), diffi
     knowledge: { reports: [], briefedDay: 0 },
     boatSeq: 1,
     boatHistory: [], // boats traded in: {uid, model, name, tradeIn, day}
-    bathy: emptyBathy(), // the player's own depth map (デプスマッピング)
+    bathy: emptyBathy(), // the player's own depth map (自作海底図)
     marks: [], // the player's own marks, kept across days: {id, x, y, name, memo, day, t, kind, depth, keep}
     lastDayMarks: [], // the last voyage's marks waiting to be sorted (今日だけの印・自動の印): dropped when the next voyage starts
     markSeq: 0,

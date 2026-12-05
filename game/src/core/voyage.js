@@ -130,7 +130,7 @@ export function createVoyage(profile, opts = {}) {
     directHome: false, // the player chose 「すぐ港へ」 for the way home
     alarmOn: true, // 魚群アラーム (the screen sets it from the player's choice)
     alarmT: -1e9, // when the alarm last went
-    bigCatches: [], // 大物: {species, size, w, record, t} (a fish 1.35 times its size's weight or more, or a record for that fish)
+    bigCatches: [], // 大物: {species, size, w, record, t} (a fish 1.35 times its size's weight or more; `record` marks a new personal best among them)
     recordsAtStart: Object.fromEntries(Object.entries(profile.records || {}).map(([sp, r]) => [sp, r && r.max ? r.max.w : 0])),
     opSeconds: 0,
     nextTrackT: world.time + SIM.TRACK_EVERY_S,
@@ -645,14 +645,15 @@ function landFish(v, fish) {
     // the biggest of each fish this voyage (大物記録), with where and when
     const w = f.w || f.kg;
     if (!v.best[f.species] || w > v.best[f.species].w) v.best[f.species] = { w, size: f.size, x: Math.round(v.boat.x), y: Math.round(v.boat.y), t: Math.round(v.world.time), area: areaNameAt(v.boat.x, v.boat.y) };
-    // 大物: 1.35 times the weight of its size, or heavier than every one caught of that fish before (and than the earlier ones today)
+    // 大物: 1.35 times the weight of its size (a personal record alone does not make one; it only marks `record`)
     const nominal = SPECIES[f.species].sizes[f.size].kg;
     const before = Math.max((v.recordsAtStart && v.recordsAtStart[f.species]) || 0, ...v.bigCatches.filter((b) => b.species === f.species).map((b) => b.w), 0);
     const heavy = w >= nominal * 1.35;
     const record = before > 0 && w > before;
-    if (heavy || record) {
+    if (heavy) {
       v.bigCatches.push({ species: f.species, size: f.size, w, record, t: Math.round(v.world.time) });
-      say(v, `大物！ ${SPECIES[f.species].name} ${w.toFixed(2)}kg${record ? '（自己記録）' : ''}`);
+      // the plain word 「大物！」 only for 1.6 times its size's weight and 1 kg or more; a record alone is just a mark
+      say(v, w >= nominal * 1.6 && w >= 1 ? `大物！ ${SPECIES[f.species].name} ${w.toFixed(2)}kg${record ? '（自己記録）' : ''}` : `良型 ${SPECIES[f.species].name} ${w.toFixed(2)}kg`);
       emit(v, { type: 'bigCatch', species: f.species, size: f.size, w, record });
     }
   }

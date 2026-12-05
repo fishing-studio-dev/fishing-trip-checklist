@@ -127,7 +127,7 @@ export function similarLogs(logs, { methodId, area, forecast, profile }) {
   const withCatch = same.filter((l) => l.count > 0).length;
   const lines = [];
   const m = METHODS[methodId];
-  if (!same.length) lines.push('自分の記録なし（未経験）');
+  if (!same.length) lines.push('自分の記録なし（初めての場所）');
   else if (!similar.length) lines.push(`この場所の記録${same.length}回（漁獲あり${withCatch}回）。今日と同じ潮・風（${tc}・風${wb}）の記録はなし`);
   else if (similar.length === 1) lines.push(`似た条件（${tc}・風${wb}）の記録は1回だけ：${good ? '好調' : '振るわず'}（1回の実績で、傾向とまでは言えない）`);
   else lines.push(`似た条件（${tc}・風${wb}）で${similar.length}回操業し、${good}回は好調（${m.goodRate}${SPECIES[m.target].unit}/時以上）`);
@@ -311,8 +311,8 @@ export function buildCandidates({ knowledge, logs, today, forecast, profile }) {
     if (own.similar.length) labels.push('似た条件の記録あり');
     if (live.length && freshest <= today - 2) labels.push('情報が古い');
     if (negatives.some((e) => !e.superseded && e.origin.obsDay >= today - 1)) labels.push('反応なしの報告あり');
-    if (live.length <= 1 && !own.same.length) labels.push('情報が少ない');
-    if (!own.same.length) labels.push('未経験');
+    if (live.length <= 1 && !own.same.length) labels.push('まだ話が少ない');
+    if (!own.same.length) labels.push('初めての場所');
     if (!feasible.ok) labels.push(/航行区域/.test(feasible.reason) ? '船の買い替えが必要' : '装備が必要');
     const notes = conditionNotes(c.methodId, forecast);
     if (FAR_NOTE[c.area]) notes.push(FAR_NOTE[c.area]);

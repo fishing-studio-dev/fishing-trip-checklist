@@ -3,7 +3,7 @@
 // Taking one is up to the player; an order not filled by its last day simply
 // lapses (no penalty). Offers are a pure function of (seed, day): the same for
 // everyone who looks. Accepting returns a new profile.
-import { SPECIES, ORDERS, MARKET } from './data.js';
+import { SPECIES, ORDERS } from './data.js';
 import { usualAbundance } from './almanac.js';
 import { hashFloat } from './rng.js';
 import { clone } from './profile.js';
@@ -30,7 +30,7 @@ export function ordersOffered(worldSeed, day) {
       }
     }
     pool.splice(pool.indexOf(sp), 1);
-    const depth = Math.min(60, MARKET.depthKg[sp] || 40); // an order is a cook's or a dealer's lot, not a market's day
+    const depth = Math.min(60, ORDERS.lotKg[sp] || 40); // an order is a cook's or a dealer's lot, not a market's day
     const kg = Math.max(1, Math.round(depth * (0.12 + 0.25 * r(3, i))));
     const days = ORDERS.days[0] + Math.floor(r(4, i) * (ORDERS.days[1] - ORDERS.days[0] + 1));
     const bonus = Math.round((ORDERS.bonus[0] + (ORDERS.bonus[1] - ORDERS.bonus[0]) * r(5, i)) * 20) / 20;

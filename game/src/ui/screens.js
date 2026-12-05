@@ -35,8 +35,8 @@ const LABEL_CLASS = {
   似た条件の記録あり: 'good',
   情報が古い: 'warn',
   反応なしの報告あり: 'warn',
-  情報が少ない: '',
-  未経験: '',
+  まだ話が少ない: '',
+  初めての場所: '',
   装備が必要: 'warn',
 };
 const labelHtml = (l) => `<span class="tag ${LABEL_CLASS[l] || ''}">${esc(l)}</span>`;
@@ -46,7 +46,7 @@ const labelHtml = (l) => `<span class="tag ${LABEL_CLASS[l] || ''}">${esc(l)}</s
  * stream's strength (bars, labelled with where it runs), with high and low water
  * and, at sea, a marker at the present time.
  */
-export function tideGraphSvg(cond, t0, t1, now = null, at = null) {
+export function tideGraphSvg(cond, t0, t1, now = null, at = null, nowLabel = '今') {
   const pts = tideCurve(cond, t0, t1, 600, at && at.x, at && at.y);
   const W = 320;
   const H = 130;
@@ -69,7 +69,7 @@ export function tideGraphSvg(cond, t0, t1, now = null, at = null) {
   const turnLabels = turns.map((p) => `<text x="${x(p.t).toFixed(1)}" y="${(y(p.h) + (p.hi ? -6 : 14)).toFixed(1)}" fill="#e8f3ff" font-size="10" text-anchor="middle">${p.hi ? '満潮' : '干潮'} ${fmtClockNight(p.t)}</text>`).join('');
   const hours = [];
   for (let h = Math.ceil(t0 / 7200) * 2; h * 3600 <= t1; h += 2) hours.push(`<text x="${x(h * 3600).toFixed(1)}" y="128" fill="#9fb3c8" font-size="9" text-anchor="middle">${h % 24}時</text>`);
-  const nowMark = now != null && now >= t0 && now <= t1 ? `<line x1="${x(now).toFixed(1)}" y1="12" x2="${x(now).toFixed(1)}" y2="118" stroke="#ffd84d" stroke-width="1.5"/><text x="${x(now).toFixed(1)}" y="10" fill="#ffd84d" font-size="10" text-anchor="middle">今</text>` : '';
+  const nowMark = now != null && now >= t0 && now <= t1 ? `<line x1="${x(now).toFixed(1)}" y1="12" x2="${x(now).toFixed(1)}" y2="118" stroke="#ffd84d" stroke-width="1.5"/><text x="${x(now).toFixed(1)}" y="10" fill="#ffd84d" font-size="10" text-anchor="middle">${nowLabel}</text>` : '';
   return `<svg class="tidegraph" viewBox="0 0 ${W} ${H}" role="img" aria-label="タイドグラフ（潮位と潮流）"><rect width="${W}" height="${H}" rx="6" fill="#0d2238"/>
   <text x="6" y="12" fill="#9fb3c8" font-size="9">潮位</text><text x="6" y="116" fill="#7fd3ff" font-size="9">潮流</text>
   ${bars}<polyline points="${line}" fill="none" stroke="#ffffff" stroke-width="2"/>${turnLabels}${hours.join('')}${nowMark}</svg>`;
@@ -92,10 +92,10 @@ export function titleScreen({ storageNote, fullMap = false }) {
   <p class="lead">玄界灘を思わせる海で、小さな和船から始める漁師暮らし。仲間の話・自分の日誌・今日の海況から狙いを決め、魚探を頼りに群れとポイントを探す。釣る作業は自動で、腕（手際）と装備で同じ時間により多く獲れるようになる。決まったゴールはなく、季節を何年でも続けられます（季節の長さは新しく始めるときに選べます。今までは1年60日・季節ごとに15日）。</p>
   <div class="grid">
     <div class="card"><h2>できること</h2><ul>
-      <li>7つの漁法：一本釣り・根魚釣り・泳がせ釣り・ジギング・曳縄・延縄（最大3本）・イカ釣り</li>
-      <li>19種の魚。季節・水温・潮・時間帯で食い方が変わり、魚探の映り方にも魚ごとの癖がある</li>
+      <li>8つの漁法：一本釣り・根魚釣り・泳がせ釣り・落とし込み・ジギング・曳縄・延縄（最大3本）・イカ釣り</li>
+      <li>${Object.values(SPECIES).filter((s) => !s.bait).length}種の魚。季節・水温・潮・時間帯で食い方が変わり、魚探の映り方にも魚ごとの癖がある</li>
       <li>漁師仲間（漁法ごとに1人）の話と自分の日誌から「今日の海図」を作る</li>
-      <li>毎日の相場（大漁の魚は値崩れ）、仲間や料理屋からの注文、図鑑と大物記録、1年ごとの振り返り</li>
+      <li>毎日の相場（高い魚を狙って稼ぐ）、仲間や料理屋からの注文、図鑑と大物記録、1年ごとの振り返り</li>
       <li>船の買い替え（新艇・中古）、装備の付け替え、甲板員を乗せる、海の上での途中保存</li>
       <li>始めるときに難易度（お金の厳しさ）を選ぶ。海と魚はどれも同じ</li>
     </ul></div>
@@ -163,7 +163,7 @@ export function playtestCard(app, fullMap = !!(app && app.fullMap)) {
  */
 function fullMapBlock(on) {
   return `<h3>全域の水深図（試遊用）</h3>
-    <p class="note">海図に、海全体の水深・等深線・小さな根や漁礁まで、すべて測り終えた状態で表示します。自分の水深図（デプスマッピング）やセーブには何も書き込まず、この表示だけを切り替えます。海の上では <b>B</b> キーでも切り替えられます。</p>
+    <p class="note">海図に、海全体の水深・等深線・小さな根や漁礁まで、すべて測り終えた状態で表示します。自作海底図やセーブには何も書き込まず、この表示だけを切り替えます。海の上では <b>B</b> キーでも切り替えられます。</p>
     <div class="actions"><button type="button" class="btn${on ? ' primary' : ''}" data-act="fullMap">全域の水深図：${on ? 'オン（押すとオフ）' : 'オフ（押すとオン）'}</button></div>`;
 }
 
@@ -311,7 +311,7 @@ function seasonCard(app, today) {
   let body;
   if (tab === 'tides') body = tideCalendarHtml(today, SEASON_DAYS);
   else if (tab === 'graph') {
-    body = fc && fc.sun ? `${tideGraphSvg(fc, app.nightTrip ? fc.sun.night.depart : fc.sun.depart, app.nightTrip ? fc.sun.night.end : fc.sun.end)}<p class="note">今日の出港から帰港までの潮の高さ（線）と流れの強さ（棒）。</p>` : '<p class="note">予報がありません。</p>';
+    body = fc && fc.sun ? `${tideGraphSvg(fc, app.nightTrip ? fc.sun.night.depart : fc.sun.depart, app.nightTrip ? fc.sun.night.end : fc.sun.end, app.nightTrip ? fc.sun.night.depart : fc.sun.depart, null, '出港')}<p class="note">今日の出港から帰港までの潮の高さ（線）と流れの強さ（棒）。</p>` : '<p class="note">予報がありません。</p>';
   } else {
     body = `${fresh}
     <dl class="kv"><dt>水温</dt><dd>${fc ? `${fc.waterTemp.toFixed(1)}℃前後（${esc(fc.season ? fc.season.label : '')}）` : '—'}</dd>
@@ -349,7 +349,7 @@ function marketCard(app, today) {
     <h3>注文（今朝の掲示板）</h3>${offerHtml}<h3>受けている注文</h3>${takenHtml}
     <p class="note">注文の魚は、水揚げのとき注文の量まで上乗せの値段で買い取られます（ほかの分は相場どおり）。間に合わなくても罰はありません。同時に${ORDERS.maxActive}件まで。</p>
     <details><summary>昨日の相場（中くらいの大きさ・1kg）</summary><div class="table-wrap"><table class="data market"><tr><th>魚</th><th class="num">値段</th><th class="num">いつもと比べて</th></tr>${rows}</table></div>
-    <p class="note">旬で量の多い魚は安く、少ない魚や時化の翌日は高め。日ごとに少しずつ動きます（今日の値段は水揚げのときに決まる）。値段は市場全体の水揚げで決まり、自分の船の量ではほとんど動きません。料理屋向けの高級魚（アマダイ・クエ・ハタ類など）だけ、一度に多く揚げると少し下がります（最大15%）。</p></details></div>`;
+    <p class="note">旬で量の多い魚は安く、少ない魚や時化の翌日は高め。日ごとに少しずつ動きます（今日の値段は水揚げのときに決まる）。値段は市場全体の水揚げで決まり、自分の船の量ではほとんど動きません。</p></details></div>`;
 }
 
 /** 図鑑と大物記録（R02）: every fish, caught or not, with what is known of it. */
@@ -468,7 +468,7 @@ export function portScreen(app) {
     </div>
     ${app.forecast && app.forecast.weather && app.forecast.weather.storm ? `<div class="card storm"><h2>時化のため出漁中止</h2><p>風が強く海が荒れています（${app.forecast.windSpeed.toFixed(0)}m/s前後）。仲間も今日は出ません。港で休んで明日に備えます。</p>
       <div class="actions"><button type="button" class="btn primary" data-act="restDay">今日は休む（翌朝へ）</button><button type="button" class="btn" data-act="help">手引き</button></div></div>` : `${app.isPhone ? `<details class="depart-opts"><summary>出港の設定（甲板員・夕方から）</summary>${crewChoice(app)}${nightChoice(app)}</details>` : `${crewChoice(app)}${nightChoice(app)}`}
-    <div class="actions"><button type="button" class="btn" data-act="depart">狙いを決めずに出港</button><button type="button" class="btn" data-act="restDay">今日は休む（翌朝へ）</button><button type="button" class="btn" data-act="help">手引き</button>${fullscreenButton()}</div>`}
+    <div class="actions"><button type="button" class="btn" data-act="depart">狙いを決めずに出港</button><button type="button" class="btn" data-act="help">手引き</button>${fullscreenButton()}<button type="button" class="btn${cands.length ? ' quiet' : ''}" data-act="restDay">今日は休む（翌朝へ）</button></div>`}
   </div>
   `)}
   ${page('peers', `
@@ -508,7 +508,7 @@ function baitNote(used) {
 
 export function receiptScreen(app) {
   const r = app.receipt;
-  const rows = (r.lines.map((l) => `<tr><td>${esc(SPECIES[l.species].name)}／${esc(l.label)}${l.depth ? `<span class="note">（量が多く${Math.round((1 - l.depth) * 100)}%安く）</span>` : ''}</td><td class="num">${l.count}${SPECIES[l.species].unit}</td><td class="num">${l.kg.toFixed(2)}kg</td><td class="num">${l.unitPrice}${ECONOMY.currency}/kg</td><td class="num">${money(l.amount)}</td></tr>`).join('') || '<tr><td colspan="5" class="note">水揚げなし</td></tr>')
+  const rows = (r.lines.map((l) => `<tr><td>${esc(SPECIES[l.species].name)}／${esc(l.label)}</td><td class="num">${l.count}${SPECIES[l.species].unit}</td><td class="num">${l.kg.toFixed(2)}kg</td><td class="num">${l.unitPrice}${ECONOMY.currency}/kg</td><td class="num">${money(l.amount)}</td></tr>`).join('') || '<tr><td colspan="5" class="note">水揚げなし</td></tr>')
     + (r.orders || []).map((o) => `<tr><td>注文：${esc(o.from)}（${esc(SPECIES[o.species].name)} ${o.kg}kg・上乗せ${Math.round(o.bonus * 100)}%）${o.done ? '<span class="tag good">納め終えた</span>' : ''}</td><td></td><td class="num">${o.kg}kg</td><td></td><td class="num">+${money(o.bonusAmount)}</td></tr>`).join('');
   const recs = (r.newRecords || []).map((x) => (x.kind === 'first' ? `<li>はじめての${esc(SPECIES[x.species].name)}！（図鑑に載った）</li>` : `<li>${esc(SPECIES[x.species].name)}の大物記録 ${x.w.toFixed(2)}kg（これまで ${x.before.toFixed(2)}kg）</li>`)).join('');
   const xpBlocks = Object.entries(r.xp)
@@ -538,6 +538,14 @@ export function receiptScreen(app) {
         <tr><td>投縄（約594m）</td><td class="num">${sec(594 / a.setSpeed)}</td><td class="num up">${sec(594 / b.setSpeed)}</td></tr>
         <tr><td>揚げ縄（魚なし）</td><td class="num">${sec(594 / a.haul)}</td><td class="num up">${sec(594 / b.haul)}</td></tr>
         <tr><td>取り込み</td><td class="num">${a.unhook.toFixed(0)}秒/枚</td><td class="num up">${b.unhook.toFixed(0)}秒/枚</td></tr></table>`;
+      } else if (lvUp) {
+        // the other hand-line methods (根魚・泳がせ・落とし込み・ジギング・イカ…): the same handling numbers
+        const a = skillForLevel(x.levelBefore);
+        const b = skillForLevel(x.levelAfter);
+        growth = `<table class="data"><tr><th>項目</th><th class="num">前</th><th class="num">後</th></tr>
+        <tr><td>針外し</td><td class="num">${a.unhook.toFixed(1)}秒/尾</td><td class="num up">${b.unhook.toFixed(1)}秒/尾</td></tr>
+        <tr><td>エサ付け</td><td class="num">${a.rebait.toFixed(1)}秒</td><td class="num up">${b.rebait.toFixed(1)}秒</td></tr>
+        <tr><td>糸を出す速さ</td><td class="num">${a.dropSpeed.toFixed(2)}m/秒</td><td class="num up">${b.dropSpeed.toFixed(2)}m/秒</td></tr></table>`;
       }
       return `<h3>${esc(METHODS[mId].name)}</h3><dl class="kv"><dt>漁獲 ${x.fish}${unitOf(mId)}</dt><dd>+${x.fishXp}</dd><dt>操業時間（上限あり）</dt><dd>+${x.opXp}</dd></dl>
       <div class="bar"><i style="width:${after.max ? 100 : Math.round((after.into / after.need) * 100)}%"></i></div>
@@ -651,7 +659,7 @@ function sounderEffect(cur, item) {
   <tr><td>弱い反応</td><td class="num">${a.gainK >= 800 ? 'よく拾う' : '標準'}</td><td class="num ${b.gainK > a.gainK ? 'up' : ''}">${b.gainK >= 800 ? 'よく拾う' : '標準'}</td></tr>
   <tr><td>反応の深さの数字</td><td class="num">${a.readout ? 'あり' : 'なし'}</td><td class="num ${b.readout && !a.readout ? 'up' : ''}">${b.readout ? 'あり' : 'なし'}</td></tr>
   <tr><td>左右の帯（サイドビュー）</td><td class="num">${a.side ? `左右${a.side.range}m` : 'なし'}</td><td class="num ${b.side && !a.side ? 'up' : ''}">${b.side ? `左右${b.side.range}mずつ` : 'なし'}</td></tr>
-  <tr><td>デプスマッピング</td><td class="num">${a.mapping ? 'あり' : 'なし'}</td><td class="num ${b.mapping && !a.mapping ? 'up' : ''}">${b.mapping ? 'あり（10mごと）' : 'なし'}</td></tr></table></div>`;
+  <tr><td>自作海底図</td><td class="num">${a.mapping ? 'あり' : 'なし'}</td><td class="num ${b.mapping && !a.mapping ? 'up' : ''}">${b.mapping ? 'あり（10mごと）' : 'なし'}</td></tr></table></div>`;
 }
 
 function extraLineCard(p) {

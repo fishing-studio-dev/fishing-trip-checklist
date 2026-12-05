@@ -107,6 +107,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .bar > i { display: block; height: 100%; background: var(--accent); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .btn { background: rgba(255,255,255,.08); border: 1px solid var(--line); border-radius: 10px; padding: 11px 16px; font-size: 15px; min-height: 46px; }
+.btn.quiet { background: none; border-color: transparent; font-size: 13px; color: var(--sub); }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
 .btn.warn { border-color: var(--warn); color: var(--warn); }
 .note { color: var(--sub); font-size: 13px; line-height: 1.6; }

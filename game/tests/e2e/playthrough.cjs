@@ -270,7 +270,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     check('difficulty chosen at the start: やさしい funds and prices', s.funds === (await page.evaluate(() => import('/src/core/data.js').then((m) => m.DIFFICULTY.easy.startFunds))));
     check('new game saved; morning talk heard and saved', s.saveStatus.ok && s.reports >= 3, `${s.reports} reports, ${JSON.stringify(s.saveStatus.reason)}`);
     const a1 = s.candidates.find((c) => c.key === 'handline:北の瀬');
-    check('M1 scenario 1: 北の瀬 is a candidate from a peer\'s report, shown as untried (not unsuitable)', a1 && a1.labels.includes('昨日の情報あり') && a1.labels.includes('未経験'), JSON.stringify(s.candidates));
+    check('M1 scenario 1: 北の瀬 is a candidate from a peer\'s report, shown as untried (not unsuitable)', a1 && a1.labels.includes('昨日の情報あり') && a1.labels.includes('初めての場所'), JSON.stringify(s.candidates));
     // 段7: a boat with a limit can switch the chart between the harbour front, the bay and the coast
     const bv0 = await page.textContent('[data-act=briefView]');
     await page.click('[data-act=briefView]');
@@ -1148,10 +1148,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await sleep(400);
       const ge = await pg.evaluate(() => ({ glow: document.getElementById('sounderPanel').classList.contains('glow'), btn: !document.getElementById('sounderMark').hidden }));
       check('R9段5: いい反応で魚探の枠が光り、［印に残す］が出る', ge.glow && ge.btn, JSON.stringify(ge));
-      await pg.evaluate(() => { const v = window.__ryoshi.app.voyage; v.events.push({ id: v.eventSeq++, type: 'bigCatch', t: v.world.time, species: 'aji', size: 'm', w: 0.9, record: true }); });
+      await pg.evaluate(() => { const v = window.__ryoshi.app.voyage; v.events.push({ id: v.eventSeq++, type: 'bigCatch', t: v.world.time, species: 'aji', size: 'm', w: 1.2, record: true }); });
       await sleep(400);
       const bb = await pg.evaluate(() => ({ shown: !document.getElementById('bigBanner').hidden, text: document.getElementById('bigBanner').textContent }));
-      check('R9段5: 自己記録の大物は大きな札（名前・重さ・自己記録）が出る', bb.shown && /大物！ マアジ/.test(bb.text) && /0\.90kg/.test(bb.text) && /自己記録/.test(bb.text), JSON.stringify(bb));
+      check('R9段5: 1.6倍以上の大物は大きな札（名前・重さ・自己記録）が出る', bb.shown && /大物！ マアジ/.test(bb.text) && /1\.20kg/.test(bb.text) && /自己記録/.test(bb.text), JSON.stringify(bb));
       await sleep(2800);
       check('R9段5: 大きな札は2.5秒で消える', await pg.evaluate(() => document.getElementById('bigBanner').hidden));
     }

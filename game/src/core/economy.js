@@ -7,14 +7,14 @@ import { clone } from './profile.js';
 import { xpForVoyage, levelFromXp } from './progress.js';
 import { mergeBathy } from './bathy.js';
 import { keepVoyageMarks } from './marks.js';
-import { pricePerKg, depthMultiplier, costsOf, jigPrice, itemPrice, boatPrice, tradeInOf, extraLinePrice, sellPrice } from './market.js';
+import { pricePerKg, costsOf, jigPrice, itemPrice, boatPrice, tradeInOf, extraLinePrice, sellPrice } from './market.js';
 
 const MAX_LOGS = 500;
 
 /**
  * Sales lines per species and size at the day's market (R19): the price per
- * kg of that day, and — when much of one fish is landed — the market's depth
- * lowers it (`depth` < 1 on those lines). Without a profile: the list prices.
+ * kg of that day (never lowered by how much is landed). Without a profile: the
+ * list prices.
  */
 export function priceLines(holdCounts, profile = null, day = null) {
   const lines = [];
@@ -29,15 +29,7 @@ export function priceLines(holdCounts, profile = null, day = null) {
       spLines.push({ species: spId, size: k, label: sp.sizes[k].label, count, kg, unitPrice, amount: Math.round(kg * unitPrice) });
     }
     if (!spLines.length) continue;
-    const totalKg = spLines.reduce((a, l) => a + l.kg, 0);
-    const depth = profile ? depthMultiplier(spId, totalKg) : 1;
-    for (const l of spLines) {
-      if (depth < 1) {
-        l.depth = Math.round(depth * 100) / 100;
-        l.amount = Math.round(l.amount * depth);
-      }
-      lines.push(l);
-    }
+    lines.push(...spLines);
   }
   return lines;
 }

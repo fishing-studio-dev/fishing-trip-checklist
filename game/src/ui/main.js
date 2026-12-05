@@ -2340,7 +2340,7 @@ function updateHudStatic() {
   bp.innerHTML = v.autopilot && v.autopilot.kind === 'return' ? '帰港中…' : `${nearPort(v) ? '入港' : '帰港'}<kbd>H</kbd>`;
   const compact = hudMode().land; // 横持ち: short labels so the buttons fit on one line
   $('btnSpeed').textContent = compact ? `×${TIME.USER_MULT[app.speedIdx]}` : `速さ×${TIME.USER_MULT[app.speedIdx]}`;
-  $('btnPause').textContent = app.paused ? '再開' : '停止';
+  $('btnPause').textContent = app.paused ? '再開' : compact ? '停止' : '一時停止';
   $('btnPause').classList.toggle('active', app.paused);
   $('btnView').textContent = compact ? { deck: '作業', walk: '歩く', helm: '操船' }[app.view] : { deck: '作業視点', walk: '甲板を歩く', helm: '操船視点' }[app.view];
   // the instrument layout (phone held sideways) always shows the sounder and the sonar: say so here too, or the panels
@@ -3344,9 +3344,7 @@ function updateHud(now) {
   const sog = Math.hypot(b.vx, b.vy);
   const hdg = Math.round(((b.heading * 180) / Math.PI + 360) % 360);
   const last = v.obs.cols[v.obs.cols.length - 1];
-  const sit = v.autopilot ? 'auto' : isOperating(v) ? 'operate' : 'sail';
-  const scale = TIME.SCALE[sit] * TIME.USER_MULT[app.speedIdx];
-  const late = v.world.time >= (v.warnT || TIME.WARN);
+    const late = v.world.time >= (v.warnT || TIME.WARN);
   const opMode = isOperating(v);
   const items = [];
   const add = (id, k, val, cls = '') => items.push({ id, k, v: val, cls });
@@ -3373,7 +3371,7 @@ function updateHud(now) {
   const vis = visibilityAt(v.world.cond, v.world.time);
   if (vis < 1500) add('fog', '霧', `視界 約${Math.round(vis / 50) * 50}m`, 'warn');
   else if (v.world.cond.weather && v.world.cond.weather.rough) add('sea', '海況', `やや時化（風${v.world.cond.windSpeed.toFixed(0)}m/s）`, 'warn');
-  if (!narrow || app.paused) add('time', '時間', `×${scale}${app.paused ? ' 停止中' : ''}`, app.paused ? 'warn' : ''); // the speed button shows it too
+  if (app.paused) add('time', '時間', '一時停止中', 'warn'); // (the speed button shows the speed)
   if (hudMode().tuck) items.push({ id: 'chartBtn', text: '海図を見る', cls: 'chip-btn', tag: 'button', act: 'chart' });
   if (b.grounded) add('ground', '注意', opMode ? '岸に流された（仕掛けを上げてR）' : '浅瀬・陸', 'warn');
   if (b.outOfBounds) add('oob', '注意', '漁場の外', 'warn');
@@ -3403,7 +3401,10 @@ function updateHud(now) {
       foldOpPanel();
     },
   };
-  const clock = (secs) => `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, '0')}`;
+  const clock = (secs) => {
+    const m = Math.floor(secs / 60);
+    return m >= 60 ? `経過 ${Math.floor(m / 60)}時間${m % 60}分` : `経過 ${m}分`;
+  };
   const holdNum = [`魚倉`, v.hold.kg.toFixed(0), `/${v.capacityKg}kg`, v.hold.kg > v.capacityKg * 0.9 ? '満杯が近い' : ''];
   const lineNote = soakingLines(v).length ? lineSoakNote(v) : '';
   if (isLonglining(v)) {
@@ -3624,6 +3625,9 @@ function lineSoakNote(v) {
     .join('');
 }
 
+const guideOpen = () => !$('guide').hidden; // the first-time guide card is up: the big notice goes to a toast instead
+const goodToastSeen = new WeakMap(); // voyage -> the fish whose 良型 toast was shown (once per fish per voyage)
+
 function consumeEvents(v) {
   let landed = 0;
   for (const ev of v.events) {
@@ -3644,18 +3648,26 @@ function consumeEvents(v) {
       app.markBtnTimer = window.setTimeout(() => { $('sounderMark').hidden = true; }, 20000);
     }
     if (ev.type === 'bigCatch') {
-      sound.event('big');
-      // the big banner (2.5 s) only for a new personal record or a fish 1.6 times its size's weight and 1 kg or more; the rest is a plain notice
+      // the big notice (and its sound) only for a fish 1.6 times its size's weight and 1 kg or more; a 良型 is a plain toast, once per fish per voyage
       const nominal = (SPECIES[ev.species].sizes[ev.size] || { kg: 0 }).kg;
-      const grand = ev.record || (nominal > 0 && ev.w >= nominal * 1.6 && ev.w >= 1);
+      const grand = nominal > 0 && ev.w >= nominal * 1.6 && ev.w >= 1;
       const text = `${SPECIES[ev.species].name} ${ev.w.toFixed(2)}kg`;
-      if (grand) {
+      if (grand) sound.event('big');
+      if (grand && !guideOpen()) {
         const bb = $('bigBanner');
         bb.innerHTML = `<b>大物！ ${S.esc(SPECIES[ev.species].name)}</b><span class="w">${ev.w.toFixed(2)}kg</span><small>${ev.record ? '自己記録' : `並の${(ev.w / nominal).toFixed(1)}倍`}</small>`;
         bb.hidden = false;
         clearTimeout(app.bigBannerTimer);
         app.bigBannerTimer = window.setTimeout(() => { bb.hidden = true; }, 2500);
-      } else toast(`良型 ${text}${ev.record ? '（自己記録）' : ''}`);
+      } else if (grand) toast(`大物！ ${text}${ev.record ? '（自己記録）' : ''}`);
+      else {
+        let seen = goodToastSeen.get(v);
+        if (!seen) goodToastSeen.set(v, (seen = new Set()));
+        if (!seen.has(ev.species)) {
+          seen.add(ev.species);
+          toast(`良型 ${text}${ev.record ? '（自己記録）' : ''}`);
+        }
+      }
     }
     if (ev.type === 'landed') {
       sound.event('land');

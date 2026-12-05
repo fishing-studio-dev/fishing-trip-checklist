@@ -192,7 +192,7 @@ export function nearTiles(cx, cy, halfW, budgetMs = 4) {
   return out;
 }
 
-// ---- the own depth map (デプスマッピング), shown like a plotter's own-chart
+// ---- the own depth map (自作海底図), shown like a plotter's own-chart
 // layer: depth shading in colour (shallow red → yellow → green → cyan → blue →
 // violet deep), contour lines every 2 m and bold every 10 m with the depth.
 // Only cells the player's sounder measured are drawn.

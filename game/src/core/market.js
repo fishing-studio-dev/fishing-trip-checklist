@@ -58,20 +58,6 @@ export function pricePerKg(profile, day, species, size) {
   return Math.round((base * marketFactor(profile.worldSeed, day, species) * difficultyOf(profile).price) / 10) * 10;
 }
 
-/** The average price multiplier for selling `kg` of one fish in one day (the market's depth). */
-export function depthMultiplier(species, kg) {
-  const depth = MARKET.depthKg[species] || 40;
-  if (kg <= depth) return 1;
-  let left = kg;
-  let value = 0;
-  for (let i = 0; left > 0; i++) {
-    const take = Math.min(left, depth);
-    value += take * MARKET.tiers[Math.min(i, MARKET.tiers.length - 1)];
-    left -= take;
-  }
-  return value / kg;
-}
-
 /** The port board: the market price per kg (the middle size) of each fish on day d. */
 export function marketBoard(profile, day) {
   return Object.keys(SPECIES)

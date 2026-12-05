@@ -87,7 +87,7 @@ test('scenario 1 (day 1): a fresh peer report points to a place the player has n
   assert.ok(kita, '北の瀬・一本釣り is a candidate');
   assert.equal(c[0].key, 'handline:北の瀬', 'and the strongest one');
   assert.ok(kita.labels.includes('昨日の情報あり'));
-  assert.ok(kita.labels.includes('未経験'), 'untried is shown as missing information…');
+  assert.ok(kita.labels.includes('初めての場所'), 'untried is shown as missing information…');
   assert.ok(!kita.labels.some((l) => /不適|低評価|不向き/.test(l)), '…never as unsuitable');
   assert.equal(kita.evidence[0].origin.speaker, 'gen');
   assert.ok(c.length >= 2 && c.length <= 3);
@@ -137,7 +137,7 @@ test('A10: candidates depend only on what the player knows (same knowledge, diff
   // with no information at all, candidates exist but say so
   const empty = buildCandidates({ knowledge: { reports: [], briefedDay: 0 }, logs: [], today: 1, forecast: fc, profile: createProfile({ worldSeed: 3, now: NOW }) });
   assert.ok(empty.length >= 2);
-  for (const c of empty) assert.ok(c.labels.includes('情報が少ない') && c.labels.includes('未経験'));
+  for (const c of empty) assert.ok(c.labels.includes('まだ話が少ない') && c.labels.includes('初めての場所'));
 });
 
 test('relayed reports are not counted as independent evidence', () => {

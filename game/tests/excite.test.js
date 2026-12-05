@@ -40,8 +40,8 @@ test('魚群アラーム: it sounds once for a school and not again within 60 s;
   for (let i = 1; i < on.length; i++) assert.ok(on[i].t - on[i - 1].t >= 60);
 });
 
-test('大物: a fish 1.35 times the weight of its size, or a record for that fish, is announced and listed; an ordinary one is not', () => {
-  const { v } = voyageWith({ level: 10, reel: 'reel_electric', schools: [denseSchool({ counts: { s: 0, m: 400, l: 100 } })] });
+test('大物: a fish 1.35 times the weight of its size is announced and listed; an ordinary one is not', () => {
+  const { v } = voyageWith({ level: 10, reel: 'reel_electric', schools: [denseSchool({ counts: { s: 0, m: 0, l: 500 } })] });
   v.recordsAtStart = { aji: 0.5 };
   advanceVoyage(v, 2);
   assert.ok(startOperation(v).ok);
@@ -50,12 +50,26 @@ test('大物: a fish 1.35 times the weight of its size, or a record for that fis
   assert.ok(v.hold.count > 20);
   for (const b of big) {
     const nominal = { s: 0.12, m: 0.25, l: 0.45 }[b.size] || 0;
-    assert.ok(b.record || b.w >= nominal * 1.35 - 1e-9, `${b.size} ${b.w}`);
+    assert.ok(b.w >= nominal * 1.35 - 1e-9, `${b.size} ${b.w}`);
     assert.ok(b.w > 0);
   }
   assert.equal(v.events.filter((e) => e.type === 'bigCatch').length, big.length);
   assert.ok(big.length >= 1, 'a school of 100 big fish gives some');
-  assert.ok(v.messages.some((m) => /^大物！/.test(m.text)));
+  assert.ok(v.messages.some((m) => /^(大物！|良型) /.test(m.text)));
+});
+
+test('大物: beating the personal record alone gives no 大物 (only 1.35 times the size does)', () => {
+  const { v } = voyageWith({ level: 10, reel: 'reel_electric', schools: [denseSchool({ counts: { s: 0, m: 0, l: 500 } })] });
+  v.recordsAtStart = { aji: 0.001 }; // almost every aji beats this record
+  advanceVoyage(v, 2);
+  assert.ok(startOperation(v).ok);
+  advanceVoyage(v, 1500);
+  assert.ok(v.hold.count > 20);
+  const nominal = { s: 0.12, m: 0.25, l: 0.45 };
+  const events = v.events.filter((e) => e.type === 'bigCatch');
+  assert.ok(events.length < v.hold.count / 2, 'most fish are not 大物 even though they beat the record');
+  for (const e of events) assert.ok(e.w >= nominal[e.size] * 1.35 - 1e-9, `${e.size} ${e.w}`);
+  assert.equal(v.bigCatches.length, events.length);
 });
 
 test('見張りの記号: a good echo is remembered with its place and time (v.sights), kept when the voyage is saved, and does not change the sea', () => {
@@ -70,7 +84,7 @@ test('見張りの記号: a good echo is remembered with its place and time (v.s
 });
 
 test('大物のイベントに大きさの区分が付く（画面が「並の何倍か」を出すため）', () => {
-  const { v } = voyageWith({ level: 10, reel: 'reel_electric', schools: [denseSchool({ counts: { s: 0, m: 400, l: 100 } })] });
+  const { v } = voyageWith({ level: 10, reel: 'reel_electric', schools: [denseSchool({ counts: { s: 0, m: 0, l: 500 } })] });
   v.recordsAtStart = { aji: 0.5 };
   advanceVoyage(v, 2);
   assert.ok(startOperation(v).ok);

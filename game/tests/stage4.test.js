@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createProfile, markDeparture, validateProfile, migrateProfile9to10, migrateProfile10to11, migrateProfile11to12, migrateProfile12to13, migrateProfile13to14, migrateProfile14to15, PROFILE_SCHEMA } from '../src/core/profile.js';
 import { createVoyage, advanceVoyage, startOperation, stopOperation, isOperating, returnToPort, summarizeVoyage, setMethod } from '../src/core/voyage.js';
 import { settleVoyage, priceLines, purchasePreview, planBoatPurchase } from '../src/core/economy.js';
-import { pricePerKg, marketFactor, depthMultiplier, marketBoard, itemPrice, costsOf, difficultyOf } from '../src/core/market.js';
+import { pricePerKg, marketFactor, marketBoard, itemPrice, costsOf, difficultyOf } from '../src/core/market.js';
 import { ordersOffered, acceptOrder, dropOrder, activeOrders } from '../src/core/orders.js';
 import { yearSummary, reviewDue, markReviewed } from '../src/core/review.js';
 import { createWorld, takeFish, normalizeSchool } from '../src/core/world.js';
@@ -57,20 +57,13 @@ test('the market: in-season fish are cheaper, prices drift smoothly day to day, 
   assert.ok(board.every((r) => r.price > 0 && Number.isFinite(r.vsUsual)));
 });
 
-test('one boat moves the price only a little: bulk fish hardly, high-class fish a little, never more than 15%', () => {
-  // a pro squid boat's big night (about 300 kg) or a day of アジ sells at the full price
-  assert.equal(depthMultiplier('kensaki', 280), 1);
-  assert.equal(depthMultiplier('aji', 150), 1);
-  // a thin market: many シロアマダイ in one landing go a little cheaper
-  const d = MARKET.depthKg.shiroamadai;
-  assert.ok(depthMultiplier('shiroamadai', d * 3) < 1 && depthMultiplier('shiroamadai', d * 3) > 0.85);
-  assert.ok(depthMultiplier('kue', 1000) >= 0.85);
+test('landing a lot never lowers the price per kg', () => {
   const p = createProfile({ worldSeed: 77, now: NOW });
-  const small = priceLines({ shiroamadai: { s: 0, m: 5, l: 0 } }, p, 10);
-  const big = priceLines({ shiroamadai: { s: 0, m: 60, l: 0 } }, p, 10);
-  assert.ok(!small[0].depth);
-  assert.ok(big[0].depth < 1);
-  assert.ok(big[0].amount / big[0].kg < small[0].amount / small[0].kg);
+  const small = priceLines({ kue: { s: 0, m: 1, l: 0 } }, p, 10);
+  const big = priceLines({ kue: { s: 0, m: 1000, l: 0 } }, p, 10);
+  assert.equal(big[0].unitPrice, small[0].unitPrice);
+  assert.equal(big[0].amount, Math.round(big[0].kg * big[0].unitPrice));
+  assert.ok(!('depth' in big[0]));
 });
 
 test('orders: offered from the season, taken up to the limit, dropped freely; the same for everyone', () => {

@@ -788,7 +788,7 @@ export const EQUIPMENT = {
     mount: 'sounder_l',
     name: 'サイドビュー魚探 SV-1',
     price: 180000,
-    desc: 'ES-2と同じ真下の魚探に加え、船の左右それぞれ60mの海底と底近くの魚を帯状に映す。測った水深を10mごとに記録し、自分だけの細かい海図（デプスマッピング）を作る。大型の操舵室に付ける。',
+    desc: 'ES-2と同じ真下の魚探に加え、船の左右それぞれ60mの海底と底近くの魚を帯状に映す。測った水深を10mごとに記録し、自分だけの細かい海図（自作海底図）を作る。大型の操舵室に付ける。',
     sounder: { halfAngleDeg: 14, binSize: 0.25, maxRange: 250, noise: 0.05, gainK: 850, readout: true, side: { range: 60, res: 5 }, mapping: true },
   },
   reel_hand: {
@@ -909,7 +909,7 @@ export const GUIDES = {
     changes: [
       '真下の魚探はES-2と同じ（細いビーム・高い感度・反応の深さの数字）。',
       '左右の帯：船の左右60mずつの海底を、走りながら帯状に映す（サイドビュー）。硬い岩や漁礁は明るく、海底の起伏は明暗と影で、底近くの魚は明るい点で出る。真下を通らなくても、横にある小さな瀬や漁礁、底の魚に気づける。',
-      'デプスマッピング：測った水深を10mごとに記録し、海図に細かい等深線（2mごと）として重ねる。翌日以降も残り、印を付けた瀬や漁礁の形を後から確かめられる。',
+      '自作海底図：測った水深を10mごとに記録し、海図に細かい等深線（2mごと）として重ねる。翌日以降も残り、印を付けた瀬や漁礁の形を後から確かめられる。',
     ],
     inPlay: [
       '海図に載っていない小さな瀬・大きな根・漁礁を探すとき、左右120mの幅で一度に調べられる。',
@@ -1077,19 +1077,11 @@ export const DIFFICULTY = {
 // ---- 相場（R19・本作設定） ----
 // The price of a fish moves from day to day: plentiful (in season) fish sell
 // cheaper, scarce ones dearer, and after a rough day (few boats out) prices
-// rise. One day's market only takes so much of one fish at the full price:
-// beyond `depthKg` the price per kg falls step by step (tiers).
+// rise. The price follows the whole market, never one boat's catch.
 export const MARKET = {
   seasonSwing: 0.3, // in-season fish up to 15% cheaper, out-of-season up to 15% dearer
   dailySwing: 0.12, // the day-to-day wobble (smooth across days: yesterday's board hints at today)
   afterRough: 1.15, // the day after a rough day
-  // 一度に多く揚げたとき（第3期後半・見直し）: the auction price follows the whole
-  // market's landings of the day (the season and daily swing above) and the
-  // quality, not one boat's catch. One boat moves the price only for fish with
-  // a thin market (high-class fish for restaurants): a mild step down per
-  // `depthKg`, at most 15%. Fish landed in bulk (イカ・アジ・サバ・青物) hardly move.
-  tiers: [1, 0.95, 0.9, 0.85],
-  depthKg: { aji: 200, isaki: 120, masaba: 500, sawara: 200, shiira: 300, yokowa: 200, madai: 120, akaamadai: 40, shiroamadai: 20, kasago: 40, kijihata: 30, akahata: 30, oomonhata: 30, ara: 30, kue: 20, buri: 400, hiramasa: 300, kanpachi: 250, kensaki: 300, yari: 300 },
 };
 
 
@@ -1099,6 +1091,8 @@ export const ORDERS = {
   perDay: [1, 3], // offered each morning
   days: [1, 3], // days to deliver (including today)
   bonus: [0.25, 0.6], // added to the market price for the ordered kg
+  // the size of one lot (kg) of each fish; an order asks for 12-37% of it (up to 60)
+  lotKg: { aji: 200, isaki: 120, masaba: 500, sawara: 200, shiira: 300, yokowa: 200, madai: 120, akaamadai: 40, shiroamadai: 20, kasago: 40, kijihata: 30, akahata: 30, oomonhata: 30, ara: 30, kue: 20, buri: 400, hiramasa: 300, kanpachi: 250, kensaki: 300, yari: 300 },
 };
 
 export const ECONOMY = {
