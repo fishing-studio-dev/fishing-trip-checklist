@@ -1,0 +1,255 @@
+<title>景色の画風 見本</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@600;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
+<style>
+  /* 配置：絵が主役。上に切り替え、真ん中に大きな絵、下に12枚の一覧。壁は絵を邪魔しない藍鼠の中間色。 */
+  :root {
+    --wall: #e6eaee;
+    --panel: #f4f6f8;
+    --ink: #1a2530;
+    --sub: #56646f;
+    --line: #c3ccd4;
+    --ai: #1f4e79;
+    --ai-ink: #ffffff;
+    --frame: #ffffff;
+    --good: #2c6b4f;
+    --weak: #8a4a2a;
+    --display: "Shippori Mincho B1", "Hiragino Mincho ProN", "Yu Mincho", serif;
+    --body: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --wall: #141b23; --panel: #1c2530; --ink: #e2e8ee; --sub: #9aa8b4; --line: #34424f; --ai: #9cc4e8; --ai-ink: #0f1a24; --frame: #0b1016; --good: #8fd0ac; --weak: #e6a882; color-scheme: dark; }
+  }
+  :root[data-theme="dark"] { --wall: #141b23; --panel: #1c2530; --ink: #e2e8ee; --sub: #9aa8b4; --line: #34424f; --ai: #9cc4e8; --ai-ink: #0f1a24; --frame: #0b1016; --good: #8fd0ac; --weak: #e6a882; color-scheme: dark; }
+
+  body { background: var(--wall); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.75; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding-block: 28px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 22px; }
+  header { display: flex; flex-direction: column; gap: 6px; }
+  .eyebrow { font-size: 12px; letter-spacing: 0.12em; color: var(--sub); }
+  h1 { font-family: var(--display); font-weight: 800; font-size: clamp(24px, 4.2vw, 38px); line-height: 1.3; margin: 0; text-wrap: balance; }
+  h2 { font-family: var(--display); font-weight: 600; font-size: 20px; margin: 0; }
+  p { margin: 0; }
+  .lead { max-width: 44em; color: var(--sub); }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
+  .seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+  .seg button { font: inherit; font-weight: 500; color: var(--ink); background: transparent; border: 0; border-right: 1px solid var(--line); padding: 8px 14px; cursor: pointer; min-height: 40px; }
+  .seg button:last-child { border-right: 0; }
+  .seg button[aria-pressed="true"] { background: var(--ai); color: var(--ai-ink); }
+  .seg button:focus-visible, .thumb:focus-visible, .check input:focus-visible { outline: 2px solid var(--ai); outline-offset: 2px; }
+  .seg .small { display: block; font-size: 11px; font-weight: 400; opacity: 0.8; line-height: 1.2; }
+  .check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .check input { width: 18px; height: 18px; accent-color: var(--ai); }
+
+  .stage { display: flex; flex-direction: column; gap: 8px; }
+  .stage canvas { display: block; width: 100%; aspect-ratio: 16 / 9; max-width: 100%; background: var(--frame); border: 6px solid var(--frame); box-shadow: 0 1px 0 var(--line), 0 10px 30px rgba(10, 20, 30, 0.18); box-sizing: border-box; }
+  .caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; color: var(--sub); font-size: 13px; }
+  .caption b { color: var(--ink); font-family: var(--display); font-size: 16px; }
+
+  .notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px 28px; }
+  .notes > div { min-width: 0; }
+  .notes h3 { font-size: 13px; letter-spacing: 0.08em; margin: 0 0 4px; }
+  .notes .good h3 { color: var(--good); }
+  .notes .weak h3 { color: var(--weak); }
+  .notes ul { margin: 0; padding-left: 1.2em; }
+
+  .sheet { display: grid; grid-template-columns: auto repeat(4, minmax(0, 1fr)); gap: 8px; align-items: center; }
+  .sheet .col, .sheet .row { font-size: 12px; color: var(--sub); }
+  .sheet .col { text-align: center; }
+  .sheet .row { writing-mode: vertical-rl; text-align: center; letter-spacing: 0.1em; }
+  .thumb { padding: 0; border: 3px solid var(--frame); background: var(--frame); cursor: pointer; display: block; min-width: 0; }
+  .thumb canvas { display: block; width: 100%; aspect-ratio: 16 / 9; }
+  .thumb[aria-pressed="true"] { border-color: var(--ai); }
+
+  .foot { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px 28px; border-top: 1px solid var(--line); padding-top: 18px; color: var(--sub); font-size: 14px; }
+  .foot > div { min-width: 0; }
+  .foot h3 { color: var(--ink); font-size: 14px; margin: 0 0 4px; }
+  .foot ul { margin: 0; padding-left: 1.2em; }
+</style>
+
+<div class="wrap">
+  <header>
+    <span class="eyebrow">漁師ゲーム（作業名）・景色の見本</span>
+    <h1>海の景色を、どの画風で描きますか</h1>
+    <p class="lead">3D の海をやめて、軽い 2.5D の絵に替えます。同じ場面を3つの画風で描きました。時間を切り替えて見比べ、案の番号で返事をください。「案1の色で、雲は案3」のような組み合わせでも構いません。</p>
+  </header>
+
+  <div class="controls">
+    <div class="seg" id="segStyle" role="group" aria-label="画風">
+      <button type="button" id="style1" data-style="1">案1<span class="small">新版画ふう</span></button>
+      <button type="button" id="style2" data-style="2">案2<span class="small">水彩の絵本ふう</span></button>
+      <button type="button" id="style3" data-style="3">案3<span class="small">アニメ背景ふう</span></button>
+    </div>
+    <div class="seg" id="segTime" role="group" aria-label="時間">
+      <button type="button" id="timeMorning" data-time="morning">朝</button>
+      <button type="button" id="timeDay" data-time="day">昼</button>
+      <button type="button" id="timeEvening" data-time="evening">夕</button>
+      <button type="button" id="timeNight" data-time="night">夜</button>
+    </div>
+    <label class="check"><input type="checkbox" id="optAnim" checked>動かす</label>
+    <label class="check"><input type="checkbox" id="optPanel">計器の窓を並べる</label>
+  </div>
+
+  <div class="stage">
+    <canvas id="stage" width="1280" height="720" aria-label="選んだ画風と時間の景色"></canvas>
+    <div class="caption"><b id="capName"></b><span id="capLook"></span></div>
+  </div>
+
+  <div class="notes">
+    <div class="good"><h3>良い所</h3><ul id="noteGood"></ul></div>
+    <div class="weak"><h3>弱い所</h3><ul id="noteWeak"></ul></div>
+  </div>
+
+  <section style="display:flex;flex-direction:column;gap:10px">
+    <h2>12枚をまとめて見る</h2>
+    <div class="sheet" id="sheet"></div>
+  </section>
+
+  <div class="foot">
+    <div>
+      <h3>見本に入っているもの</h3>
+      <ul>
+        <li>空・雲・太陽と月・遠くの島・水平線・波</li>
+        <li>自分の船（小型和船を後ろ上から見た形）と釣り人</li>
+        <li>見張りで探すもの：鳥山（右）と、ほかの船（左。夜は灯り）</li>
+      </ul>
+    </div>
+    <div>
+      <h3>画風が決まってから作るもの</h3>
+      <ul>
+        <li>船首の向きで景色が回ること、島の位置を海図と合わせること</li>
+        <li>天気（雨・霧・時化の波）、季節の色</li>
+        <li>操業中の動き、中型の船、港と市場の絵</li>
+      </ul>
+    </div>
+    <div>
+      <h3>描き方</h3>
+      <p>絵はすべてプログラムで描いています（画像の素材は使っていません）。計器の窓を並べると、魚探の画面と一緒に見たときの相性が分かります。</p>
+    </div>
+  </div>
+</div>
+
+<script>
+/*__SCENES__*/
+</script>
+<script>
+(function () {
+  'use strict';
+  const STYLES = {
+    1: { name: '案1　新版画ふう', look: '平らな色の面、空のぼかし、細い輪郭、紙の目', good: ['玄界灘と和船に合う。1枚の画面写真で印象に残る', '色の数が少なく、計器の画面とぶつからない', '港・市場・魚の絵まで同じ調子で通せる'], weak: ['時間帯ごとの色の設計に手間がかかる', '波の動きが単調にならない工夫が要る'] },
+    2: { name: '案2　水彩の絵本ふう', look: 'にじみ、やわらかい縁、紙の白', good: ['やさしい。朝と夕がきれい', '眺めていて疲れない'], weak: ['くっきりした計器の画面と並ぶと、弱く見える', '遠くの船や鳥山がぼやけて、見張りがしにくい', 'にじみを増やすほど、描くのが重くなる'] },
+    3: { name: '案3　アニメ背景ふう', look: '澄んだ青、入道雲、きらめく海', good: ['分かりやすく明るい。昼がいちばん映える', '海のきらめきで、太陽の向きが一目で分かる'], weak: ['ありふれて見える', '夜と時化が映えにくい', '本物そっくりの計器と並ぶと、絵の調子が軽い'] },
+  };
+  const TIME_NAME = { morning: '朝', day: '昼', evening: '夕', night: '夜' };
+  const $ = (id) => document.getElementById(id);
+  const state = { style: 1, time: 'morning', anim: !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches), panel: false };
+  try {
+    const saved = JSON.parse(localStorage.getItem('keshiki-mihon') || 'null');
+    if (saved && STYLES[saved.style] && TIME_NAME[saved.time]) Object.assign(state, { style: saved.style, time: saved.time, panel: !!saved.panel });
+  } catch (e) { /* storage may be unavailable */ }
+  const save = () => {
+    try { localStorage.setItem('keshiki-mihon', JSON.stringify({ style: state.style, time: state.time, panel: state.panel })); } catch (e) { /* ignore */ }
+  };
+
+  const stage = $('stage');
+  const ctx = stage.getContext('2d');
+  let visible = true;
+  let clock = 3.7;
+  let last = 0;
+
+  function fit() {
+    const cssW = stage.clientWidth || 960;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = Math.min(1600, Math.round(cssW * dpr));
+    const H = Math.round((W * 9) / 16);
+    if (stage.width !== W || stage.height !== H) {
+      stage.width = W;
+      stage.height = H;
+    }
+  }
+  function paint() {
+    Scenes.draw(ctx, stage.width, stage.height, state.style, state.time, clock, { panel: state.panel });
+  }
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (!state.anim || !visible || document.hidden) { last = now; return; }
+    if (now - last < 32) return; // about 30 frames a second is plenty for this picture
+    clock += Math.min(0.1, (now - last) / 1000);
+    last = now;
+    paint();
+  }
+
+  function sync() {
+    for (const b of document.querySelectorAll('#segStyle button')) b.setAttribute('aria-pressed', String(Number(b.dataset.style) === state.style));
+    for (const b of document.querySelectorAll('#segTime button')) b.setAttribute('aria-pressed', String(b.dataset.time === state.time));
+    for (const b of document.querySelectorAll('.thumb')) b.setAttribute('aria-pressed', String(Number(b.dataset.style) === state.style && b.dataset.time === state.time));
+    const s = STYLES[state.style];
+    $('capName').textContent = `${s.name}・${TIME_NAME[state.time]}`;
+    $('capLook').textContent = s.look;
+    $('noteGood').innerHTML = s.good.map((x) => `<li>${x}</li>`).join('');
+    $('noteWeak').innerHTML = s.weak.map((x) => `<li>${x}</li>`).join('');
+    $('optAnim').checked = state.anim;
+    $('optPanel').checked = state.panel;
+    fit();
+    paint();
+    save();
+  }
+
+  // the sheet of 12
+  const sheet = $('sheet');
+  sheet.appendChild(document.createElement('span'));
+  for (const t of Scenes.TIMES) {
+    const c = document.createElement('span');
+    c.className = 'col';
+    c.textContent = TIME_NAME[t];
+    sheet.appendChild(c);
+  }
+  for (const st of [1, 2, 3]) {
+    const r = document.createElement('span');
+    r.className = 'row';
+    r.textContent = `案${st}`;
+    sheet.appendChild(r);
+    for (const t of Scenes.TIMES) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'thumb';
+      b.id = `thumb-${st}-${t}`;
+      b.dataset.style = String(st);
+      b.dataset.time = t;
+      b.setAttribute('aria-label', `${STYLES[st].name}・${TIME_NAME[t]}`);
+      const c = document.createElement('canvas');
+      c.width = 480;
+      c.height = 270;
+      b.appendChild(c);
+      sheet.appendChild(b);
+      Scenes.draw(c.getContext('2d'), 480, 270, st, t, 3.7, {});
+      b.addEventListener('click', () => {
+        state.style = st;
+        state.time = t;
+        sync();
+        stage.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    }
+  }
+
+  $('segStyle').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    state.style = Number(b.dataset.style);
+    sync();
+  });
+  $('segTime').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    state.time = b.dataset.time;
+    sync();
+  });
+  $('optAnim').addEventListener('change', (e) => { state.anim = e.target.checked; });
+  $('optPanel').addEventListener('change', (e) => { state.panel = e.target.checked; sync(); });
+  window.addEventListener('resize', () => { fit(); paint(); });
+  if ('IntersectionObserver' in window) new IntersectionObserver((es) => { visible = es[0].isIntersecting; }).observe(stage);
+
+  sync();
+  requestAnimationFrame(frame);
+})();
+</script>
