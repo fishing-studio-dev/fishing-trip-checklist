@@ -11,7 +11,7 @@ import { MARK_KINDS, MARK_LIMITS, MARK_CATS, cleanText, newVoyageMark, pushVoyag
 import { surfaceCues, visibleCues, cueDistance } from './surface.js';
 import { recordDepth } from './bathy.js';
 import { dayTimes } from './calendar.js';
-import { createSonar, stepSonar } from './sonar.js';
+import { createSonar, stepSonar, sonarCommand } from './sonar.js';
 import { createOperation, stepOperation, requestStop, inFlightKg } from './fishing.js';
 import { createTrollOperation, stepTrollOperation, trollTargetSpeed, validateRoute, defaultRoute, routeLength, trollInFlightKg } from './troll.js';
 import {
@@ -695,10 +695,15 @@ function maybeAutoMark(v, col) {
 export function cycleSonarRange(v) {
   const sn = v.sonar;
   if (!sn) return null;
-  sn.range = sn.ranges[(sn.ranges.indexOf(sn.range) + 1) % sn.ranges.length];
-  sn.data.fill(0);
-  sn.acc = 0;
+  sonarCommand(sn, 'rangeNext');
   return sn.range;
+}
+
+/** A sonar control (see sonarCommand). Returns the sonar, or null when none is fitted. */
+export function sonarCmd(v, cmd) {
+  if (!v.sonar) return null;
+  sonarCommand(v.sonar, cmd);
+  return v.sonar;
 }
 
 /**

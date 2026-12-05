@@ -840,10 +840,10 @@ export const EQUIPMENT = {
     id: 'sonar_cs1',
     type: 'sonar',
     mount: 'sonar',
-    name: 'スキャニングソナー CS-1',
+    name: 'サーチライトソナー CS-1',
     price: 300000,
-    desc: '船底から水中を横向きに見回し、船のまわり150〜600mの魚群反応と、海底から立ち上がる根・漁礁の反応を映す。中型漁船の船底に付ける。',
-    sonar: { ranges: [150, 300, 600], gain: 900, turnS: 12 }, // turnS: seconds on the screen for one turn at ×1 (faster when the game is sped up)
+    desc: '船底から細い音のビームを1本出し、少しずつ回して船のまわり75〜600mを見回す。俯角（ビームを下げる角度）で見る深さの層を選ぶ。群れは色のかたまり、海底は輪で映る。中型漁船の船底に付ける。',
+    sonar: { ranges: [75, 150, 225, 300, 450, 600], range0: 3, steps: [6, 12, 24], step0: 12, beamH: 8, beamV: 10, tvgR: 350 }, // the turn takes (sector ÷ step) × (2 × range ÷ 1500 + 0.05) s on the screen at ×1 (faster when the game is sped up)
   },
   hauler_lh1: {
     id: 'hauler_lh1',
@@ -939,7 +939,7 @@ export const GUIDES = {
   },
   sonar_cs1: {
     changes: [
-      '船のまわりを丸く見る（真上から見た図、船首が上）。距離は150・300・600mから選べる。魚探が真下しか見ないのに対し、まわり数百mの群れを一度に探せる。',
+      '船のまわりを丸く見る（真上から見た図、船首が上）。距離は75〜600mから選べる。魚探が真下しか見ないのに対し、まわり数百mの群れを一度に探せる。',
       '水中の群れは色の濃い塊で、海底から立ち上がった根や漁礁は硬い反応（点状）で出る。',
       '画面をタップ（クリック）すると、その位置に印を付けられる（海図に残る）。',
     ],

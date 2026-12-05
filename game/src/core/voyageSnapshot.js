@@ -7,6 +7,8 @@
 import { hashString } from './rng.js';
 import { unpackText } from './pack.js';
 import { mergeBathy, cellsFromBathy } from './bathy.js';
+import { EQUIPMENT } from './data.js';
+import { reviveSonar } from './sonar.js';
 
 export const SNAPSHOT_VERSION = 1;
 const KEEP_COLS = 40;
@@ -25,7 +27,9 @@ function snapshotBody(v) {
   const track = v.track.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y), t: Math.round(p.t) }));
   // measured depths: packed as map tiles (compact)
   const bathy = { tiles: mergeBathy(null, (v.bathy && v.bathy.cells) || {}).tiles };
-  return { ...v, obs, track, bathy };
+  // the sonar's picture is not saved (it fills again within a turn); only its settings are
+  const sonar = v.sonar ? { ...v.sonar, data: [] } : null;
+  return { ...v, obs, track, bathy, sonar };
 }
 
 /**
@@ -60,6 +64,8 @@ export function restoreVoyage(raw, activeVoyage) {
   v.obs.cols = v.obs.cols.map(decodeCol);
   v.obs.side = (v.obs.side || []).map((c) => ({ t: c.t, vals: Uint8Array.from(c.vals), x: c.x, y: c.y, h: c.h }));
   v.bathy = { cells: cellsFromBathy(v.bathy) };
+  // the sonar: the settings come back, the picture starts empty (saves of an earlier shape are read the same way)
+  if (v.sonar && v.equip && v.equip.sonarId && EQUIPMENT[v.equip.sonarId]) v.sonar = reviveSonar(v.sonar, EQUIPMENT[v.equip.sonarId].sonar);
   if (!v.tanaPref) v.tanaPref = {}; // voyages saved before 棚の指定
   // the longlines: `line` is one of `lines` (JSON copies them apart — join them again).
   // Voyages saved before several lines kept only `line`.

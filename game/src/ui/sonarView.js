@@ -2,7 +2,7 @@
 // Reads v.sonar only (built by the simulation one bearing per step).
 import { isShown } from './shown.js';
 import { canvasDpr } from './canvasDpr.js';
-import { SONAR_BEAMS, SONAR_BINS } from '../core/sonar.js';
+import { SONAR_BEAMS, SONAR_BINS, sonarTurnSeconds } from '../core/sonar.js';
 
 const STOPS = [
   [0.0, [6, 20, 44]],
@@ -101,8 +101,8 @@ export function drawSonar(canvas, sonar, boat, marks = []) {
   ctx.moveTo(cx, cy);
   ctx.lineTo(cx, cy - R);
   ctx.stroke();
-  // the turning beam
-  const sweep = (sonar.beam / SONAR_BEAMS) * Math.PI * 2;
+  // the turning beam: the middle of the sector that is looked at next
+  const sweep = ((sonar.beam + sonar.stepDeg / 12) / SONAR_BEAMS) * Math.PI * 2;
   ctx.strokeStyle = 'rgba(160,255,200,0.8)';
   ctx.beginPath();
   ctx.moveTo(cx, cy);
@@ -113,7 +113,7 @@ export function drawSonar(canvas, sonar, boat, marks = []) {
   for (const m of marks) {
     const dxw = m.x - boat.x;
     const dyw = m.y - boat.y;
-    const d = Math.hypot(dxw, dyw);
+    const d = Math.hypot(dxw, dyw) / Math.cos((sonar.tilt * Math.PI) / 180); // the picture shows the slant distance
     if (d > sonar.range) continue;
     const a = Math.atan2(dxw, dyw) - boat.heading;
     const sx = cx + Math.sin(a) * (d / sonar.range) * R;
@@ -135,7 +135,7 @@ export function drawSonar(canvas, sonar, boat, marks = []) {
   ctx.font = '10px sans-serif';
   ctx.textAlign = 'left';
   ctx.fillText(`${sonar.range}m`, cx + 3, cy - R + 11);
-  ctx.fillText(`1周${sonar.turnS || 12}秒（×1）`, 4, H - 4);
+  ctx.fillText(`1周${sonarTurnSeconds(sonar).toFixed(1)}秒（×1）`, 4, H - 4);
   ctx.textAlign = 'right';
   ctx.fillText('タップで印', W - 4, H - 4);
 }

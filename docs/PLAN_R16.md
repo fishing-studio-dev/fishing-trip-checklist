@@ -112,6 +112,15 @@
 - `node tools/simgolden.mjs` の `sim` 4つが前と同じ（a57e7e08・1252ee62・660e2326・3b8bb95b）。
 - `node tools/simbench.mjs`（`viewScale` 15）の1歩の平均が、替える前の 1.15 倍以下。超えたら未決事項に書いて止まる。
 
+### 段1 実施メモ（2026-12-05、Sonnet 5.5）
+
+- 計画どおりに実装した。`sonar.js`・`echoCandidatesInWedge` は試作のまま（数字は変えていない）。
+- `simbench.mjs` の `viewScale = 15` は、ソナーを替える前に入れて「前」を測った：1歩の平均 0.250〜0.291 ms（5回、中央 0.260）。替えた後は 0.245〜0.319 ms（5回、中央 0.258）。比は約 1.0（上限 1.15 以内）。
+- テストの数字は計画のとおりで、直した許容幅はなし。(b) 差のあるコマ 104（6方位）・40°では 0、(c) 2°で 284・12°で 0、(d) 28コマ・2方位・奥行き 33m。(e) の「手前 18m〜向こう 6m」「6〜40m 向こう」は斜めの距離で測る（漁礁の斜めの距離＝地上 134.2m÷cos12°）。(f) の秒数は浮動小数点の誤差があるので 1e-9 以内で比べる。
+- `tests/perf.test.js` の `PIXEL_INDEX` のテストは、新しい数を `SONAR_BEAMS`・`SONAR_BINS` から読むので直さずに通った。
+- 計画にない小さな決め：押しっぱなしの俯角ボタンは `pointerdown` で動かし、そのあとの `click` は `event.detail > 0`（マウス・指）なら読み捨てる（キーボードの Enter・`el.click()` は `detail` が 0 なので1回動く）。CSS は見出しの右側を `flex: 1 1 auto; white-space: normal; text-align: right` にして、ボタンが多いときは折り返す。
+- つまずき：`case 'sonarCmd'` を `case 'sonar':` のすぐ後ろに入れて、「ソナー」ボタンが落ちて来る形にしてしまい、e2e の R12 が落ちた（直した）。
+
 ---
 
 ## 段2：画面を実機の映りに（Sonnet 5.5・medium）

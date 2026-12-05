@@ -13,9 +13,9 @@ const V = await import(C + 'voyage.js');
 const { STRUCTURES, baseDepthAt } = await import(C + 'sea.js');
 const { schoolCenter, schoolTotal } = await import(C + 'world.js');
 const { sideToWorld } = await import(C + 'sideview.js');
-const { SONAR_BEAMS, SONAR_BINS } = await import(C + 'sonar.js');
 const { SPECIES } = await import(C + 'data.js');
 
+console.log('ソナーの読みは PLAN_R16 で外した');
 const NOW = '2026-11-24T00:00:00.000Z';
 const SETUPS = {
   'ES-2のみ': { helm_sounder: 'sounder_es2', hull_sonar: null },
@@ -62,20 +62,7 @@ function look(v) {
       if (vals[k] >= median + 70 && vals[k] >= 150) out.push({ kind: 'rise', ...sideToWorld(side, -60 + k * 5), by: 'サイドビュー' });
     }
   }
-  if (v.sonar) {
-    // sonar: strong returns around the boat (positions from bearing and range)
-    const sn = v.sonar;
-    for (let b = 0; b < SONAR_BEAMS; b++) {
-      for (let k = 2; k < SONAR_BINS; k++) {
-        const val = sn.data[b * SONAR_BINS + k];
-        if (val < 110) continue;
-        const rel = (b / SONAR_BEAMS) * Math.PI * 2;
-        const dist = ((k + 0.5) / SONAR_BINS) * sn.range;
-        const a = v.boat.heading + rel;
-        out.push({ kind: val >= 140 ? 'fish' : 'rise', x: v.boat.x + Math.sin(a) * dist, y: v.boat.y + Math.cos(a) * dist, by: 'ソナー', any: true });
-      }
-    }
-  }
+  // (the sonar's reading was taken out in PLAN_R16: the picture is now a cone at a tilt angle with the seabed as a ring, and the bot cannot tell the ring from fish)
   return out;
 }
 

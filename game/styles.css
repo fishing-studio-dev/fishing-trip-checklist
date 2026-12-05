@@ -274,6 +274,10 @@ textarea.paste { width: 100%; min-height: 90px; background: var(--panel-solid); 
 /* item 4: sonar panel (desktop: under the chart; phones: in the chart's place) */
 .hud-sonar { position: absolute; top: 300px; left: 8px; width: 256px; z-index: 3; }
 .hud-sonar canvas { display: block; width: 240px; height: 240px; margin: 7px; cursor: crosshair; }
+.hud-sonar .panel-head { flex-wrap: wrap; row-gap: 3px; }
+.hud-sonar .panel-head > span:last-child { flex: 1 1 auto; white-space: normal; text-align: right; }
+.hud-sonar #sonarTilt { display: inline-block; min-width: 2.4em; text-align: center; color: var(--text, #e8eef4); font-variant-numeric: tabular-nums; }
+#hud.phone-port .hud-sonar .pc-key, #hud.phone-land .hud-sonar .pc-key, #hud.phone-port .hud-sonar .panel-head > span:first-child, #hud.phone-land .hud-sonar .panel-head > span:first-child { display: none; }
 #hud.phone-port .hud-sonar { top: 8px; left: 8px; width: 166px; }
 #hud.phone-port .hud-sonar canvas { width: 150px; height: 150px; }
 #hud.phone-land .hud-sonar { top: 4px; left: 4px; width: 146px; }

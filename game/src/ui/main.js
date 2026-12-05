@@ -6,7 +6,7 @@ import { loadSave, writeSave, exportSave, checkImport, memoryStorage, KEYS } fro
 import {
   createVoyage, advanceVoyage, isOperating, isTrolling, setHelm, setMethod, startOperation, stopOperation, redrift, returnToPort, returnEstimate,
   nearPort, boatSpot, summarizeVoyage, canStartOperation, addRoutePoint, clearRoute, trollRouteFrom,
-  isLonglining, lineInWater, haulLongline, lineRouteFrom, runRoute, addMarkAt, cycleSonarRange, baitInHold, editVoyageMark, removeVoyageMark, routeTo, liveBaitSteps, soakingLines, lineNo, setTanaPref, TANA_RANGE,
+  isLonglining, lineInWater, haulLongline, lineRouteFrom, runRoute, addMarkAt, cycleSonarRange, sonarCmd, baitInHold, editVoyageMark, removeVoyageMark, routeTo, liveBaitSteps, soakingLines, lineNo, setTanaPref, TANA_RANGE,
 } from '../core/voyage.js';
 import { sonarToWorld } from '../core/sonar.js';
 import { surfaceCues } from '../core/surface.js';
@@ -1146,6 +1146,14 @@ document.addEventListener('keydown', (e) => {
     case 'o':
       if (app.voyage && app.voyage.sonar) toggle('sonar');
       break;
+    case ',':
+    case '.':
+    case 'y':
+    case 'u':
+    case 'j':
+      // the sonar's controls: , . = range, Y U = tilt (shallower / deeper), J = step
+      if (app.voyage && app.voyage.sonar) sonarControl({ ',': 'rangeDown', '.': 'rangeUp', y: 'tiltUp', u: 'tiltDown', j: 'step' }[k]);
+      break;
     case 'n':
       cycleSound();
       break;
@@ -1348,6 +1356,35 @@ $('sounder').addEventListener('click', (ev) => {
   toast(`棚：反応 ${p.value.toFixed(0)}m に合わせます`);
   updateHudStatic();
 });
+/** A sonar control (a key, a button): the picture is drawn again at once and the labels follow. */
+function sonarControl(cmdName) {
+  const v = app.voyage;
+  if (!v || !v.sonar || app.screen !== 'sea') return;
+  sonarCmd(v, cmdName);
+  sonarAt = 0;
+  updateHudStatic();
+}
+// the tilt keys go on while pressed: at once, then after 0.4 s every 0.08 s (let go, or slide off the key, to stop)
+let sonarRep = null;
+function sonarRepStop() {
+  if (!sonarRep) return;
+  clearTimeout(sonarRep.t);
+  window.clearInterval(sonarRep.i);
+  sonarRep = null;
+}
+document.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest && e.target.closest('[data-act=sonarCmd][data-rep]');
+  if (!b || b.disabled) return;
+  sonarRepStop();
+  const c = b.dataset.cmd;
+  sonarControl(c);
+  sonarRep = { t: setTimeout(() => { sonarRep.i = window.setInterval(() => sonarControl(c), 80); }, 400), i: null };
+});
+for (const evName of ['pointerup', 'pointercancel']) window.addEventListener(evName, sonarRepStop, true);
+document.addEventListener('pointerout', (e) => {
+  if (sonarRep && e.target.closest && e.target.closest('[data-rep]') && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('[data-rep]') === e.target.closest('[data-rep]'))) sonarRepStop();
+});
+document.addEventListener('visibilitychange', sonarRepStop);
 // tap the sonar picture: ask about a mark at that echo
 $('sonar').addEventListener('click', (ev) => {
   const v = app.voyage;
@@ -1355,7 +1392,7 @@ $('sonar').addEventListener('click', (ev) => {
   const r = $('sonar').getBoundingClientRect();
   const hit = sonarTap($('sonar'), v.sonar, ev.clientX - r.left, ev.clientY - r.top);
   if (!hit) return;
-  const p = sonarToWorld(v.boat, hit.rel, hit.dist);
+  const p = sonarToWorld(v.boat, hit.rel, hit.dist, v.sonar.tilt);
   openMarkConfirm({ x: p.x, y: p.y, kind: 'sonar', echo: null, bottom: null });
 });
 document.addEventListener('change', (e) => {
@@ -1898,6 +1935,11 @@ document.addEventListener('click', (e) => {
       toast(`印を整理しました（残した印 ${savedToday(app.profile).length}）`);
       break;
     }
+    case 'sonarCmd':
+      // a press on a tilt key already moved it on pointerdown (and goes on while held); a keyboard activation has no pointer
+      if (b.dataset.rep && e.detail > 0) break;
+      sonarControl(b.dataset.cmd);
+      break;
     case 'sounder':
     case 'sonar':
     case 'sonarRange':
@@ -2364,7 +2406,11 @@ function updateHudStatic() {
   $('sounderTitle').textContent = app.narrowHeads && app.narrowHeads.sounder ? '魚探' : EQUIPMENT[v.equip.sounderId].name;
   $('btnSonar').hidden = !v.sonar || instOn; // the instrument layout always shows the sonar
   $('sonarPanel').hidden = !(v.sonar && (app.sonarOpen || instOn));
-  if (v.sonar) $('sonarRange').textContent = `${v.sonar.range}m`;
+  if (v.sonar) {
+    $('sonarRange').textContent = `${v.sonar.range}m`;
+    $('sonarTilt').textContent = `${v.sonar.tilt}°`;
+    $('sonarStep').textContent = `刻${v.sonar.stepDeg}°`;
+  }
   const sideCap = !!v.equip.sounder.side;
   $('sideToggle').hidden = !sideCap;
   $('sideToggle').textContent = app.sideOpen ? '真下' : '左右';

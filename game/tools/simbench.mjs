@@ -15,6 +15,7 @@ export function fullGearVoyage({ day = 38, method = 'handline', x = 2000, y = 26
   p.boat.slots = Object.fromEntries(Object.entries(slots).map(([k, id]) => [k, id ? { uid: `b${++n}`, itemId: id } : null]));
   const dep = markDeparture(p, '2026-11-30T00:00:00Z', null, { crew: 1 });
   const v = V.createVoyage(dep, { radio: [] });
+  v.viewScale = 15; // the value of an operating scene (without it the sonar would turn 15 times too often in the measure)
   v.boat.x = x;
   v.boat.y = y;
   V.setMethod(v, method);
