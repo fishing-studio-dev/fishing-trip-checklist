@@ -152,9 +152,26 @@
 
 ### 段2：3D を外す（Sonnet・思考 low）
 
-変えるファイル：`game/src/ui/scene3d.js`（消す）、`game/vendor/three/`（消す）、`game/index.html`（importmap の行を消す）、`game/tools/build-artifact.mjs`（`--alias:three=…` と three.js の説明のコメント）、`game/package.json`・`game/eslint` の設定・`game/README` 類に three への言及があれば消す、`game/tools/perf*.cjs` に 3D 前提の所があれば合わせる。`main.js` に残る「3D」のコメントは「景色」に。
+動きは何も変えない。消すことと、言葉を合わせることだけ。`scenery.js`・`scene2d.js`（下の 1 行のコメントを除く）・`boat2d.js`・`src/core/` の中身は変えない。
 
-- 確認：全テスト、`simgolden` 同じ、`dist/ryoshi-game.html` の大きさ（段1の値からどれだけ減ったか）、`grep -rn "three\b\|THREE\|scene3d" game --include=*.js --include=*.mjs --include=*.cjs --include=*.html` が `vendor`・`dist`・`tests/e2e/out` 以外で 0 件。
+1. 消す：`game/src/ui/scene3d.js`、`game/vendor/` の全部（`git rm -r`）。
+2. `game/index.html`：13 行目の `<script type="importmap">…</script>` を行ごと消す。
+3. `game/tools/build-artifact.mjs`：35 行目の引数から `'--alias:three=./vendor/three/three.module.js',` を消す。13 行目のコメントの「three.js keeps its license comment.」を消す（前の文は残す）。`--legal-comments=eof` はそのまま。
+4. `game/eslint.config.js`：`ignores` から `'vendor/**'` を消す（`'tests/e2e/out/**'` は残す）。
+5. コメントの言葉（動きは変えない）：
+   - `game/src/ui/scene2d.js` 3 行目：「scene3d.js と同じ形の」→「main.js が使う形の」。
+   - `game/src/ui/canvasDpr.js` 3 行目：「3D has its own, adapting resolution (main.js)」→「the sea view has its own, adapting resolution (main.js)」。
+   - `game/src/ui/layout.js` 8 行目・133 行目：「The 3D sea」→「The sea view」、「the 3D boat」→「the boat in the sea view」。
+   - `game/styles.css` 611・768・937 行目あたり：「真ん中の3D」→「真ん中の景色」、「the 3D sea」→「the sea view」。
+   - `game/tests/layout.test.js` 87 行目のテスト名：「the 3D sea takes no place」→「the sea view takes no place」。
+   - `game/src/core/world.js` 238 行目の「Full 3D centre」は魚群の座標の話なので変えない。
+6. `game/tools/perf*.cjs`・`game/tools/qabot.cjs` に `WebGL`・`three.module`・`renderer.info` を前提にした所があれば、`renderInfo()` の今の形（`kind:'2d'`・`ms`・`drawn`・`skipped`）に合わせるか、その行を消す。無ければ何もしない。
+7. `game/tests/e2e/out/` は git に入っていないので触らない。
+
+- 確認：共通の確認（lint・`npm test` 431件・`npm run build:page`・PC e2e 199/199・`node tests/e2e/mobile.cjs` 156/156・`node tools/simgolden.mjs` が前と同じ）。e2e・mobile は同時に走らせない。
+- 確認：`grep -rnE "from 'three'|three\.module|vendor/three|THREE\.|scene3d|importmap|WebGL" game --include=*.js --include=*.mjs --include=*.cjs --include=*.html --include=*.css --exclude-dir=dist --exclude-dir=node_modules --exclude-dir=out` が 0 件。（英語の「three」という単語はコメントにたくさんあるので、それは数えない。）
+- 報告：`dist/ryoshi-game.html` の大きさ（段1は 883,292 バイト）と、どれだけ減ったか。
+- 文書：`docs/STATUS.md` のいちばん上の行に段2が終わったことと数字、`docs/VALIDATION.md` の最後に「PLAN_R17 段2（3D を外す）の確かめ」。`docs/DECISIONS.md` は足さない（新しい判断が無いため）。コミットして push（ブランチ `ccr-54e180b6-f3sg4p`）。
 
 ### そのあと（計画役）
 
