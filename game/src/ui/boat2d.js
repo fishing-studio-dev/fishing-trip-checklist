@@ -1,316 +1,540 @@
-// 景色（2.5D）の自分の船（PLAN_R17）。後ろ上から見た絵を Canvas 2D で描く：船体・装備・人・糸・上がる魚・灯り。
-// 画風 24（ペンの線＋ポスターカラー）：色の面にペンの輪郭、線は少し揺れ、上から筆の跡を重ねる。動きは 1 秒 8 コマ。
-import { TAU, h2, clamp, lerp, mixHex, rgba } from './scenery.js';
+// 景色（2.5D・リアル調）の自分の船（PLAN_R18）。後ろ上から見た絵を Canvas 2D で描く：船体・装備・人・糸・上がる魚・灯り。
+// 光は太陽（月）の向きと色（scenery.js の light / shade）で決まる：日の当たる側は明るく、反対側と物の下に影が落ちる。
+// 形は「船の単位」（幅の半分が 0.5、長さが 3.0、船尾が y=0、船首が y=-3.0、右舷が +x、高さ h）で持ち、斜めから見た形に写す。
+import { TAU, h2, clamp, lerp, mixHex, rgba, lit } from './scenery.js';
+import { smooth, foamPuffsIn, canvasOf } from './sceneTex.js';
 
-const FORE = 0.74; // how much the length is foreshortened
-const CONV = 0.2; // how much the bow narrows with distance
-const LIFT = 0.62; // how far a height lifts a point up the screen
+const LEN = 3.0; // the hull's length in boat units (the beam is 1)
+const FORE = 0.6; // how much a length along the deck is foreshortened (the eye looks down at about 37°)
+const LIFT = 0.8; // how far a height lifts a point up the screen
+const CONV = 0.16; // how much the bow narrows with distance
 
-// 船型ごとの形と持ち場（船の単位：幅の半分が 0.5、長さが 2.12、船尾が y=0、船首が y=-2.12、右舷が +x）
+// 船型ごとの形と持ち場
 const MODELS = {
   skiff_1: {
     size: 0.16,
     open: true,
+    side: [[0.4, 0], [0.47, -0.3], [0.5, -0.7], [0.5, -1.5], [0.47, -1.95], [0.4, -2.3], [0.29, -2.6], [0.15, -2.85], [0, -3.0]],
+    sheer: (y) => 0.2 + 0.2 * smooth(1.5, 3.0, -y),
+    deck: 0.05,
     stations: {
-      helm: { pos: [0.08, -0.33], arm: [0.02, -0.08] },
-      starboard: { pos: [0.3, -0.95], holder: [0.46, -0.98], tip: [1.0, -1.1] },
-      port: { pos: [-0.3, -0.95], holder: [-0.46, -0.98], tip: [-1.0, -1.1] },
-      bowStarboard: { pos: [0.13, -1.5], holder: [0.3, -1.66], tip: [0.8, -1.88] },
-      bowPort: { pos: [-0.13, -1.5], holder: [-0.3, -1.66], tip: [-0.8, -1.88] },
-      stern: { pos: [0, -0.22], arm: [0, 0.02] },
-      sternPort: { pos: [-0.22, -0.24], arm: [-0.25, 0.02] },
-      hauler: { pos: [0.27, -1.34], arm: [0.42, -1.42] },
-      haulerAft: { pos: [0.25, -1.1], arm: [0.4, -1.3] },
-      fishbox: { pos: [0.0, -0.7], arm: [0.0, -0.86] },
+      helm: { pos: [0.1, -0.5], arm: [0.03, -0.12, 0.34] },
+      starboard: { pos: [0.27, -1.36], holder: [0.47, -1.4], tip: [1.02, -1.58] },
+      port: { pos: [-0.27, -1.36], holder: [-0.47, -1.4], tip: [-1.02, -1.58] },
+      bowStarboard: { pos: [0.12, -2.12], holder: [0.34, -2.34], tip: [0.84, -2.66] },
+      bowPort: { pos: [-0.12, -2.12], holder: [-0.34, -2.34], tip: [-0.84, -2.66] },
+      stern: { pos: [0.12, -0.36], arm: [0.1, 0.03, 0.3] },
+      sternPort: { pos: [-0.22, -0.38], arm: [-0.25, 0.03, 0.3] },
+      hauler: { pos: [0.26, -1.9], arm: [0.42, -2.0, 0.42] },
+      haulerAft: { pos: [0.25, -1.58], arm: [0.4, -1.84, 0.3] },
+      fishbox: { pos: [0, -0.98], arm: [0, -1.2, 0.3] },
     },
-    fishBox: [-0.14, -0.8, 0.14, -1.06],
-    baskets: [[-0.26, -0.44], [-0.27, -0.66]],
-    haulerAt: [0.43, -1.42],
-    lampAt: [0, -1.36],
+    fishBox: [-0.15, -1.14, 0.15, -1.5],
+    baskets: [[-0.27, -0.66], [-0.28, -0.96]],
+    haulerAt: [0.44, -2.0],
+    lampAt: [0, -1.92],
   },
   cruiser_2: {
     size: 0.19,
     open: false,
-    house: { x: 0.26, y0: -0.52, y1: -0.96, h: 0.3 },
+    side: [[0.43, 0], [0.48, -0.3], [0.5, -0.8], [0.5, -1.7], [0.46, -2.1], [0.38, -2.4], [0.27, -2.68], [0.14, -2.88], [0, -3.0]],
+    sheer: (y) => 0.28 + 0.24 * smooth(1.4, 3.0, -y),
+    deck: 0.1,
+    house: { x: 0.27, y0: -0.76, y1: -1.36, h: 0.8 },
     stations: {
-      helm: { pos: [0, -0.43], arm: [0, -0.52] },
-      starboard: { pos: [0.37, -1.3], holder: [0.46, -1.32], tip: [1.0, -1.44] },
-      port: { pos: [-0.37, -1.3], holder: [-0.46, -1.32], tip: [-1.0, -1.44] },
-      bowStarboard: { pos: [0.13, -1.66], holder: [0.28, -1.74], tip: [0.8, -1.96] },
-      bowPort: { pos: [-0.13, -1.66], holder: [-0.28, -1.74], tip: [-0.8, -1.96] },
-      stern: { pos: [0, -0.2], arm: [0, 0.02] },
-      sternPort: { pos: [-0.24, -0.22], arm: [-0.27, 0.02] },
-      hauler: { pos: [0.3, -1.5], arm: [0.42, -1.56] },
-      haulerAft: { pos: [0.36, -1.3], arm: [0.42, -1.46] },
-      fishbox: { pos: [-0.04, -0.3], arm: [0.14, -0.3] },
+      helm: { pos: [0.02, -0.6], arm: [0.02, -0.76, 0.5] },
+      starboard: { pos: [0.38, -1.84], holder: [0.47, -1.88], tip: [1.02, -2.06] },
+      port: { pos: [-0.38, -1.84], holder: [-0.47, -1.88], tip: [-1.02, -2.06] },
+      bowStarboard: { pos: [0.13, -2.36], holder: [0.3, -2.48], tip: [0.82, -2.78] },
+      bowPort: { pos: [-0.13, -2.36], holder: [-0.3, -2.48], tip: [-0.82, -2.78] },
+      stern: { pos: [0.1, -0.3], arm: [0.1, 0.03, 0.36] },
+      sternPort: { pos: [-0.25, -0.32], arm: [-0.28, 0.03, 0.36] },
+      hauler: { pos: [0.3, -2.12], arm: [0.43, -2.2, 0.5] },
+      haulerAft: { pos: [0.37, -1.86], arm: [0.43, -2.06, 0.4] },
+      fishbox: { pos: [-0.06, -0.42], arm: [0.14, -0.44, 0.36] },
     },
-    fishBox: [0.1, -0.2, 0.38, -0.42],
-    baskets: [[-0.27, -0.3], [-0.12, -0.2]],
-    haulerAt: [0.42, -1.56],
-    lampAt: [0, -0.74],
+    fishBox: [0.1, -0.26, 0.4, -0.6],
+    baskets: [[-0.29, -0.44], [-0.14, -0.28]],
+    haulerAt: [0.44, -2.2],
+    lampAt: [0, -1.06],
   },
 };
 const ROD_STATIONS = ['starboard', 'port', 'bowStarboard', 'bowPort'];
-const SIDE = [[0.4, 0], [0.47, -0.2], [0.5, -0.5], [0.5, -1.0], [0.46, -1.3], [0.38, -1.58], [0.26, -1.82], [0.12, -2.0], [0, -2.12]];
-const HULL = SIDE.concat(SIDE.slice(0, -1).reverse().map(([x, y]) => [-x, y]));
-const inset = (k) => HULL.map(([x, y]) => [x * (1 - k / Math.max(0.2, Math.abs(x) + 0.25)), y === -2.12 ? y + k * 1.6 : y < -1.5 ? y + k * 0.8 : y === 0 ? y - k * 0.5 : y]);
+const modelOf = (id) => MODELS[id] || MODELS.skiff_1;
+
+/** Fine grain for painted and weathered surfaces: dark and light specks, kept once. (Hash noise: nothing random.) */
+let grainTile = null;
+export function grain() {
+  if (grainTile) return grainTile;
+  const N = 96;
+  grainTile = canvasOf(N, N);
+  const g = grainTile.getContext('2d');
+  const im = g.createImageData(N, N);
+  for (let i = 0; i < N * N; i++) {
+    const x = i % N;
+    const y = (i / N) | 0;
+    const a = h2(x, y * 7 + 3);
+    const b = h2((x >> 1) + 40, (y >> 2) * 5 + 9); // short streaks along the hull
+    const v = (a - 0.5) * 0.7 + (b - 0.5) * 0.6;
+    const dark = v < 0;
+    im.data[i * 4] = dark ? 20 : 255;
+    im.data[i * 4 + 1] = dark ? 24 : 255;
+    im.data[i * 4 + 2] = dark ? 34 : 250;
+    im.data[i * 4 + 3] = Math.min(255, Math.abs(v) * 2 * 255 * (dark ? 0.16 : 0.1));
+  }
+  g.putImageData(im, 0, 0);
+  return grainTile;
+}
 
 export function createBoat() {
-  let layer = null;
-  let lctx = null;
-  let tex = null;
-  let texKey = '';
-  const worker = { x: 0.08, y: -0.33, model: '' };
-  const crew = { x: 0, y: -0.7 };
+  let layer = null; // the boat is drawn here first, then lit as one thing and put on the sea
+  const worker = { x: 0.1, y: -0.5, model: '' };
+  const crew = { x: 0, y: -0.98 };
   const fishFx = [];
   let lastRt = 0;
 
   /**
    * Draw the boat with its point (the middle of the hull) at (view.cx, view.cy).
-   * o: { rt (real seconds), amp (how rough the sea is, 0.35..1.6), yaw (rad, how far the bow has swung ahead of the view), moored }
+   * o: { rt (real seconds), tw (the same, in steps), amp (how much the sea moves the boat), yaw (rad, how far the bow has swung
+   * ahead of the view), moored, body ({ az, alt, isSun, show } or null), sunRel (the light's bearing off the bow) }
    */
-  function draw(ctx, view, p, st, o) {
-    const M = MODELS[st.boatModel] || MODELS.skiff_1;
+  function draw(main, view, p, st, o) {
+    let ctx = main;
+    const M = modelOf(st.boatModel);
     const { H, u } = view;
     const S = M.size * H;
     const rt = o.rt;
-    const tw = Math.floor(rt * 8) / 8;
-    const boilFrame = Math.floor(rt * 6);
+    const tw = o.tw == null ? rt : o.tw;
     const dt = clamp(rt - lastRt, 0, 0.5);
     lastRt = rt;
     const sea = st.mode === 'sea';
     const night = p.night;
-    const col = (hex) => {
-      let c = mixHex(hex, p.tint, p.tintA);
-      if (p.dark) c = mixHex(c, '#000010', p.dark);
-      return c;
-    };
+    const show = o.body ? o.body.show : 0.3; // how strong the direct light is
+    const sunRel = o.sunRel || 0;
+    const sunSide = Math.sin(sunRel) >= 0 ? 1 : -1; // +1: the light comes from the right
+    const front = Math.cos(sunRel) > 0.2; // the light comes from ahead: what faces the viewer is in shade
+    const lowSun = o.body && o.body.alt < 0.4;
+    const L = (hex) => lit(hex, p.light);
+    const Sh = (hex, k = 1) => mixHex(L(hex), lit(hex, p.shade), k);
+    const shK = 0.35 + 0.65 * show; // shadows are soft under cloud
+    const shadow = (a) => rgba(lit('#262c44', p.shade), a * shK);
+    const hd = M.deck;
+    const sheer = M.sheer;
+    const HULL = M.side.concat(M.side.slice(0, -1).reverse().map(([x, y]) => [-x, y]));
+    const inset = (k) => HULL.map(([x, y]) => [x * (1 - k / Math.max(0.2, Math.abs(x) + 0.25)), y === -LEN ? y + k * 1.6 : y < -2.1 ? y + k * 0.8 : y === 0 ? y - k * 0.5 : y]);
+    const gun = HULL.map(([x, y]) => [x, y, sheer(y)]);
+    const floor = inset(0.11).map(([x, y]) => [x * 0.97, y, hd]);
+    const gunIn = inset(0.035).map(([x, y]) => [x, y, sheer(y)]); // the inner edge of the gunwale's cap
 
-    // the layer the boat is painted on (so that the brush marks can be laid over the boat alone)
-    const LW = Math.ceil(S * 2.9);
-    const LH = Math.ceil(S * 2.75);
-    if (!layer || layer.width !== LW || layer.height !== LH) {
-      layer = document.createElement('canvas');
-      layer.width = LW;
-      layer.height = LH;
-      lctx = layer.getContext('2d');
-    }
-    const b = lctx;
-    b.setTransform(1, 0, 0, 1, 0, 0);
-    b.globalCompositeOperation = 'source-over';
-    b.globalAlpha = 1;
-    b.clearRect(0, 0, LW, LH);
-    const ox = LW / 2;
-    const oy = S * 2.12; // the stern's place in the layer
-    b.translate(ox, oy);
-
-    let pi = 0;
-    let boil = 0.6;
     const P = (x, y, h = 0) => {
-      const k = 1 - CONV * (-y / 2.12);
-      let X = x * S * k;
-      let Y = y * S * FORE - h * S * LIFT;
-      if (boil) {
-        pi++;
-        X += (h2(pi, boilFrame) - 0.5) * boil * 2 * u;
-        Y += (h2(pi + 500, boilFrame) - 0.5) * boil * 2 * u;
-      }
-      return [X, Y];
-    };
-    const still = (fn) => {
-      const s = boil;
-      boil = 0;
-      fn();
-      boil = s;
+      const k = 1 - CONV * (-y / LEN);
+      return [x * S * k, y * S * FORE - h * S * LIFT];
     };
     const path = (pts, close = true) => {
-      b.beginPath();
+      ctx.beginPath();
       pts.forEach(([x, y, h], i) => {
         const [X, Y] = P(x, y, h || 0);
-        if (i === 0) b.moveTo(X, Y);
-        else b.lineTo(X, Y);
+        if (i === 0) ctx.moveTo(X, Y);
+        else ctx.lineTo(X, Y);
       });
-      if (close) b.closePath();
+      if (close) ctx.closePath();
     };
-    const ink = (k = 1, a = 0.95) => {
-      b.strokeStyle = rgba(p.line, a);
-      b.lineWidth = 1.7 * k * u;
-      b.lineJoin = 'round';
-      b.lineCap = 'round';
-      b.stroke();
+    const fill = (col) => {
+      ctx.fillStyle = col;
+      ctx.fill();
     };
-    const fill = (hex) => {
-      b.fillStyle = col(hex);
-      b.fill();
+    const stroke = (col, w) => {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = w;
+      ctx.stroke();
     };
-    const rect = (x0, y0, x1, y1, h = 0) => path([[x0, y0, h], [x1, y0, h], [x1, y1, h], [x0, y1, h]]);
-    const seg = (a, c, hex, w, alpha = 1) => {
+    /** A left-to-right gradient between two boat points: lit on the sun's side, shaded on the other. */
+    const sideGrad = (xa, xb, y, h, hex, k = 0.7) => {
+      const [X0] = P(xa, y, h);
+      const [X1] = P(xb, y, h);
+      const g = ctx.createLinearGradient(X0, 0, X1 === X0 ? X0 + 1 : X1, 0);
+      g.addColorStop(0, sunSide > 0 ? Sh(hex, k) : L(hex));
+      g.addColorStop(1, sunSide > 0 ? L(hex) : Sh(hex, k));
+      return g;
+    };
+    const seg = (a, c, col, w) => {
       const [x0, y0] = P(a[0], a[1], a[2] || 0);
       const [x1, y1] = P(c[0], c[1], c[2] || 0);
-      b.strokeStyle = alpha < 1 ? rgba(hex, alpha) : hex;
-      b.lineWidth = w * u;
-      b.lineCap = 'round';
-      b.beginPath();
-      b.moveTo(x0, y0);
-      b.lineTo(x1, y1);
-      b.stroke();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+    };
+    /** A box standing on `base`: its shadow, the face toward the viewer, its top. */
+    const box = (x0, y0, x1, y1, h, top, face, base = hd) => {
+      ctx.fillStyle = shadow(0.42);
+      path([[x0 - sunSide * 0.07, y0 + 0.03, base], [x1 - sunSide * 0.07, y0 + 0.03, base], [x1 - sunSide * 0.07, y1, base], [x0 - sunSide * 0.07, y1, base]]);
+      ctx.fill();
+      path([[x0, y0, h], [x1, y0, h], [x1, y0, base], [x0, y0, base]]);
+      fill(front ? Sh(face, 0.85) : Sh(face, 0.25));
+      path([[x0, y0, h], [x1, y0, h], [x1, y1, h], [x0, y1, h]]);
+      fill(sideGrad(x0, x1, y0, h, top, 0.3));
+    };
+    /** A round thing standing on `base` (a tub, a bucket, a drum): radius r, top at h. */
+    const tub = (x, y, r, h, wall, inside, base = hd) => {
+      const [X, Yb] = P(x, y, base);
+      const [, Yt] = P(x, y, h);
+      const rx = r * S;
+      const ry = r * S * FORE;
+      ctx.fillStyle = shadow(0.4);
+      ctx.beginPath();
+      ctx.ellipse(X - sunSide * 0.06 * S, Yb + 0.01 * S, rx * 1.05, ry * 1.05, 0, 0, TAU);
+      ctx.fill();
+      const g = ctx.createLinearGradient(X - rx, 0, X + rx, 0);
+      g.addColorStop(0, sunSide > 0 ? Sh(wall, 0.8) : L(wall));
+      g.addColorStop(1, sunSide > 0 ? L(wall) : Sh(wall, 0.8));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(X, Yb, rx * 0.9, ry * 0.9, 0, 0, Math.PI);
+      ctx.lineTo(X - rx, Yt);
+      ctx.ellipse(X, Yt, rx, ry, 0, Math.PI, 0, true);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = L(wall);
+      ctx.beginPath();
+      ctx.ellipse(X, Yt, rx, ry, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = inside;
+      ctx.beginPath();
+      ctx.ellipse(X, Yt + ry * 0.08, rx * 0.84, ry * 0.8, 0, 0, TAU);
+      ctx.fill();
+      return [X, Yt, rx, ry];
     };
 
-    // ---- foam round the hull
-    still(() => {
-      for (let k = 0; k < 22; k++) {
+    const amp = o.amp == null ? 1 : o.amp;
+    const midY = (LEN / 2) * S * FORE; // the hull's middle, measured up from the stern
+    const moorK = o.moored ? 0.4 : 1;
+    ctx.save();
+    ctx.translate(view.cx, view.cy + moorK * Math.sin(tw * 1.3) * 2.2 * u * amp);
+    ctx.rotate(moorK * Math.sin(tw * 0.9 + 1) * 0.02 * amp + clamp(o.yaw || 0, -0.5, 0.5) * 0.7);
+    ctx.translate(0, midY); // (the stern is the origin of the boat's own frame)
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    // ---------------------------------------------------------------- the water round the hull
+    {
+      // the hull darkens the water beside it, more on the side away from the light
+      ctx.save();
+      ctx.translate(-sunSide * 0.16 * S, -midY + 0.06 * S);
+      ctx.scale(1, 1.75 * FORE);
+      const g = ctx.createRadialGradient(0, 0, 0.2 * S, 0, 0, 1.0 * S);
+      const dk = (p.wave === 'calm' ? 0.34 : 0.5) * (0.6 + 0.4 * show);
+      g.addColorStop(0, rgba(p.seaDark, dk));
+      g.addColorStop(0.6, rgba(p.seaDark, dk * 0.45));
+      g.addColorStop(1, rgba(p.seaDark, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(-S, -S, S * 2, S * 2);
+      ctx.restore();
+      // the hull seen again in the water under the stern, broken by the ripples
+      const hullC = M.open ? '#e8e6de' : '#eeeeea';
+      for (let j = 0; j < 7; j++) {
+        const f = j / 7;
+        const w = (0.37 - f * 0.1) * S;
+        ctx.fillStyle = rgba(Sh(hullC, 0.7), 0.36 * (1 - f) * (1 - night * 0.5));
+        ctx.beginPath();
+        ctx.ellipse(Math.sin(tw * 1.7 + j * 1.3) * 0.02 * S, (0.05 + f * 0.3) * S, w, 0.017 * S, 0, 0, TAU);
+        ctx.fill();
+      }
+      // foam along the waterline
+      const pf = foamPuffsIn(mixHex(L('#ffffff'), '#8a98b4', night * 0.8));
+      const sp = sea ? clamp(Math.abs(st.boat.speed || 0) / 6, 0, 1) : 0;
+      for (let k = 0; k < 30; k++) {
         const s = h2(k, 80);
         const sgn = k % 2 ? 1 : -1;
-        const [X, Y] = P(sgn * (0.56 + 0.07 * Math.sin(tw * 1.5 + k)), -s * 1.7);
-        const life = 0.5 + 0.5 * Math.sin(tw * (1 + s * 2) + k);
-        b.strokeStyle = rgba(p.crest, 0.5 + 0.35 * life);
-        b.lineWidth = 2.6 * u;
-        b.lineCap = 'round';
-        b.beginPath();
-        b.moveTo(X, Y);
-        b.quadraticCurveTo(X + sgn * 7 * u, Y + 4 * u, X + sgn * (8 + s * 12) * u, Y + (10 + s * 6) * u);
-        b.stroke();
+        const life = 0.5 + 0.5 * Math.sin(tw * (0.8 + s * 1.4) + k * 1.9);
+        const yy = k < 6 ? 0.06 + s * 0.12 : -s * (LEN - 0.25);
+        const half = k < 6 ? 0 : lerp(0.5, 0.06, smooth(1.9, 3.0, -yy));
+        const xx = k < 6 ? (s - 0.5) * 0.74 : sgn * (half + 0.03 + 0.03 * Math.sin(tw * 1.2 + k));
+        const [X, Y] = P(xx, yy);
+        const r = (0.07 + 0.07 * life) * S * (0.6 + 0.4 * amp) * (1 + sp * 0.8);
+        ctx.globalAlpha = (0.25 + 0.5 * life) * Math.min(1, 0.5 + 0.4 * amp + sp * 0.5);
+        ctx.drawImage(pf[k % 3], X - r, Y - r * 0.45, r * 2, r * 0.9);
       }
-    });
+      ctx.globalAlpha = 1;
+    }
 
-    // ---- stern
-    path([[-0.4, 0], [0.4, 0], [0.33, 0.2], [-0.33, 0.2]]);
-    fill(M.open ? '#3b2f2a' : '#ecebe4');
-    ink();
+    // the hull under the water shows pale beside the boat; right at the hull the water is dark
+    {
+      const under = mixHex(mixHex(p.seaLight, '#8fd8cc', 0.45), p.seaMid, 0.35 + 0.4 * night);
+      path(HULL.map(([x, y]) => [x * 1.02, y, 0]));
+      for (const [w, a] of [[0.2, 0.1], [0.13, 0.13], [0.07, 0.16]]) stroke(rgba(under, a * (1 - 0.6 * night)), w * S);
+      stroke(rgba(p.seaDark, 0.55), 0.03 * S);
+    }
+
+    // ---------------------------------------------------------------- the hull
+    // From here to the motor everything is drawn on a layer of its own, in the boat's frame, so that the light of the
+    // scene can be laid over the whole boat at once (C400: the boat must belong to the picture).
+    const LW = Math.ceil(5 * S);
+    const LH = Math.ceil(4.1 * S);
+    const LOY = Math.ceil(3.4 * S); // the stern's line in the layer
+    if (!layer || layer.width !== LW || layer.height !== LH) layer = canvasOf(LW, LH);
+    ctx = layer.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, LW, LH);
+    ctx.translate(LW / 2, LOY);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    const hullMain = M.open ? '#f0efe8' : '#f4f4f0';
+    // the outside under the gunwale (seen at the stern quarters)
+    path(HULL.map(([x, y]) => [x * 0.95, y, 0]));
+    fill(Sh(M.open ? '#cfd3d2' : '#d6dade', 0.8));
+    // the inside of the sides
+    path(gun);
+    fill(Sh(M.open ? '#d9dedb' : '#e2e6e4', 0.45));
+    ctx.save();
+    path(gun);
+    ctx.clip();
+    {
+      const g = ctx.createLinearGradient(-0.55 * S, 0, 0.55 * S, 0);
+      const dark = rgba(lit('#6f7a8c', p.shade), 0.55 * shK);
+      const bright = rgba(L('#ffffff'), 0.3 * show);
+      g.addColorStop(0, sunSide > 0 ? bright : dark);
+      g.addColorStop(0.5, 'rgba(0,0,0,0)');
+      g.addColorStop(1, sunSide > 0 ? dark : bright);
+      ctx.fillStyle = g;
+      ctx.fillRect(-S, -LEN * S, 2 * S, (LEN + 1) * S);
+    }
+    // 肋骨（内側の壁の縦のすじ）
+    ctx.strokeStyle = rgba(lit('#3a4458', p.shade), 0.28);
+    ctx.lineWidth = Math.max(0.6, 0.012 * S);
+    for (let i = 0; i < gun.length; i++) {
+      const [gx, gy, gh] = gun[i];
+      if (gy > -0.1 || gy < -2.7 || i % 1 !== 0) continue;
+      for (const f of [0, 0.5]) {
+        const j = Math.min(gun.length - 1, i + 1);
+        const x = lerp(gx, gun[j][0], f);
+        const y = lerp(gy, gun[j][1], f);
+        if (Math.abs(x) < 0.2) continue;
+        const k2 = 1 - 0.11 / Math.max(0.2, Math.abs(x) + 0.25);
+        path([[x * 0.96, y, lerp(gh, gun[j][2], f)], [x * k2 * 0.97, y, hd]], false);
+        ctx.stroke();
+      }
+    }
+    // the deck
+    path(floor);
+    {
+      const [, yb] = P(0, 0, hd);
+      const [, yf] = P(0, -LEN, hd);
+      const g = ctx.createLinearGradient(0, yb, 0, yf);
+      if (M.open) {
+        g.addColorStop(0, Sh('#a48a6a', 0.25));
+        g.addColorStop(1, Sh('#b89c7c', 0.1));
+      } else {
+        g.addColorStop(0, Sh('#3f7a5c', 0.3));
+        g.addColorStop(1, Sh('#4a8868', 0.1));
+      }
+      fill(g);
+    }
+    ctx.save();
+    path(floor);
+    ctx.clip();
     if (M.open) {
-      // outboard motor
-      b.fillStyle = col('#2c3338');
-      b.beginPath();
-      b.roundRect(-0.085 * S, -0.05 * S, 0.17 * S, 0.24 * S, 0.03 * S);
-      b.fill();
-      ink(0.8);
-      b.fillStyle = col('#c8472f');
-      b.fillRect(-0.085 * S, -0.012 * S, 0.17 * S, 0.035 * S);
+      // すのこ：1枚ずつ少し色が違う板と、すき間
+      const PL = [-0.42, -0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3, 0.42];
+      for (let i = 0; i + 1 < PL.length; i++) {
+        const tone = h2(i, 7);
+        ctx.fillStyle = tone > 0.5 ? rgba(L('#e8d8bc'), (tone - 0.5) * 0.36) : rgba(lit('#3a2c20', p.light), (0.5 - tone) * 0.3);
+        path([[PL[i], -0.02, hd], [PL[i + 1], -0.02, hd], [PL[i + 1] * 0.84, -2.3, hd], [PL[i] * 0.84, -2.3, hd]]);
+        ctx.fill();
+      }
+      for (const px of PL.slice(1, -1)) {
+        path([[px, -0.02, hd], [px * 0.84, -2.3, hd]], false);
+        stroke(rgba(lit('#3a2a1c', p.light), 0.5), Math.max(0.5, 0.7 * u));
+      }
+      for (let k = 1; k < 6; k++) {
+        path([[-0.45, -k * 0.4, hd], [0.45, -k * 0.4, hd]], false);
+        stroke(rgba(lit('#3a2a1c', p.light), 0.22), Math.max(0.5, 0.6 * u));
+      }
     } else {
-      // the boot stripe shows on the transom
-      path([[-0.36, 0.1], [0.36, 0.1], [0.33, 0.2], [-0.33, 0.2]]);
-      fill('#8a2b26');
-      ink(0.6, 0.8);
-    }
-
-    // ---- hull, deck, shade, planks
-    path(HULL);
-    fill(M.open ? '#d9b98a' : '#f1f1ec');
-    ink(1);
-    path(inset(0.055));
-    fill(M.open ? '#a9825a' : '#b98d5f');
-    ink(0.6, 0.7);
-    still(() => {
-      b.save();
-      path(inset(0.055));
-      b.clip();
-      b.fillStyle = 'rgba(20,20,60,0.2)';
-      path([[0.12, 0], [0.6, 0], [0.6, -2.2], [0.2, -2.2]]);
-      b.fill();
-      b.restore();
-    });
-    b.strokeStyle = rgba(p.line, 0.3);
-    b.lineWidth = 0.8 * u;
-    for (const px of [-0.26, -0.13, 0, 0.13, 0.26]) {
-      path([[px, -0.05], [px * 0.9, -1.5]], false);
-      b.stroke();
-    }
-    path([[0.37, -1.6], [0.26, -1.82], [0.12, -2.0], [0, -2.1], [-0.12, -2.0], [-0.26, -1.82], [-0.37, -1.6]]);
-    fill(M.open ? '#e2c79c' : '#e6e4da');
-    ink(0.6, 0.8);
-    if (M.open) {
-      for (const ty of [-0.62, -1.2]) {
-        rect(-0.47, ty, 0.47, ty - 0.085);
-        fill('#e2c79c');
-        ink(0.6, 0.8);
+      // 甲板：すべり止めの塗り。ハッチと排水の筋
+      for (let i = 0; i < 26; i++) {
+        const [X, Y] = P((h2(i, 21) - 0.5) * 0.8, -0.05 - h2(i, 22) * 2.6, hd);
+        ctx.fillStyle = rgba(i % 2 ? L('#8fc0a0') : lit('#16301f', p.light), 0.1);
+        ctx.beginPath();
+        ctx.ellipse(X, Y, (0.05 + h2(i, 23) * 0.1) * S, (0.015 + h2(i, 24) * 0.03) * S, 0, 0, TAU);
+        ctx.fill();
       }
-      // rope coil in the bow
-      still(() => {
-        const [X, Y] = P(0.14, -1.72);
-        b.strokeStyle = col('#e8dcc0');
-        b.lineWidth = 2 * u;
-        for (const r of [0.06, 0.035]) {
-          b.beginPath();
-          b.ellipse(X, Y, r * S, r * S * 0.7, 0, 0, TAU);
-          b.stroke();
+    }
+    // worn and wet places
+    for (let i = 0; i < 10; i++) {
+      const [X, Y] = P((h2(i, 31) - 0.5) * 0.7, -0.1 - h2(i, 32) * 2.2, hd);
+      ctx.fillStyle = rgba(i % 2 ? L('#f4ead4') : lit('#201a14', p.light), 0.09);
+      ctx.beginPath();
+      ctx.ellipse(X, Y, (0.04 + h2(i, 33) * 0.08) * S, (0.012 + h2(i, 34) * 0.03) * S, 0, 0, TAU);
+      ctx.fill();
+    }
+    // the dark line where the side meets the deck, and the side's shadow across the deck
+    path(floor);
+    stroke(rgba(lit('#1c2030', p.shade), 0.55), 0.03 * S);
+    {
+      const g = ctx.createLinearGradient(sunSide * 0.5 * S, 0, sunSide * (lowSun ? -0.1 : 0.12) * S, 0);
+      g.addColorStop(0, shadow(0.62));
+      g.addColorStop(1, shadow(0));
+      ctx.fillStyle = g;
+      ctx.fillRect(-S, -LEN * S, 2 * S, (LEN + 1) * S);
+    }
+    ctx.restore();
+    ctx.restore();
+
+    // ---------------------------------------------------------------- what stands on the deck, far things first
+    const items = [];
+    const add = (y, fn) => items.push({ y, fn });
+
+    // the covered bow: a small deck with a bitt and the anchor
+    const bowY = M.open ? -2.36 : -2.5;
+    add(-LEN, () => {
+      const pts = gun.filter(([, y]) => y <= bowY + 0.01);
+      const hb = sheer(bowY);
+      path(pts);
+      fill(sideGrad(-0.4, 0.4, bowY, hb, M.open ? '#ecebe4' : '#eef0ee', 0.4));
+      // its after edge drops to the deck
+      const half = Math.abs(pts[0][0]);
+      path([[half, bowY, hb], [-half, bowY, hb], [-half * 0.97, bowY, hd], [half * 0.97, bowY, hd]]);
+      fill(Sh(M.open ? '#d8d6cc' : '#dfe3e1', front ? 0.85 : 0.3));
+      // bitt
+      const [bx, bby] = P(0, bowY - 0.2, hb);
+      ctx.fillStyle = shadow(0.4);
+      ctx.beginPath();
+      ctx.ellipse(bx - sunSide * 0.04 * S, bby + 0.01 * S, 0.05 * S, 0.025 * S, 0, 0, TAU);
+      ctx.fill();
+      seg([0, bowY - 0.2, hb], [0, bowY - 0.2, hb + 0.1], L('#5a5650'), 0.035 * S);
+      seg([-0.05, bowY - 0.2, hb + 0.07], [0.05, bowY - 0.2, hb + 0.07], L('#6a665e'), 0.022 * S);
+      // the stem head
+      seg([0, -LEN + 0.03, sheer(-LEN)], [0, -LEN - 0.02, sheer(-LEN) + 0.1], L('#d8d4c8'), 0.03 * S);
+      if (!M.open) {
+        // 手すり（船首）
+        ctx.strokeStyle = L('#c8ccd0');
+        ctx.lineWidth = Math.max(1, 0.012 * S);
+        ctx.beginPath();
+        const rail = gun.filter(([, y]) => y <= -2.3);
+        rail.forEach(([x, y, h], i) => {
+          const [X, Y] = P(x * 0.96, y, h + 0.2);
+          if (i) ctx.lineTo(X, Y);
+          else ctx.moveTo(X, Y);
+        });
+        ctx.stroke();
+        for (const [x, y, h] of rail.filter((_, i) => i % 2 === 0)) seg([x * 0.96, y, h], [x * 0.96, y, h + 0.2], L('#c8ccd0'), Math.max(1, 0.01 * S));
+      }
+    });
+
+    if (M.open) {
+      // 腰掛けの板（2枚）
+      for (const ty of [-1.72, -0.9]) add(ty, () => box(-0.47, ty, 0.47, ty - 0.11, 0.15, '#c9b594', '#94805e'));
+      // 燃料タンク（赤）とバケツ
+      add(-0.2, () => {
+        box(0.2, -0.12, 0.38, -0.3, 0.15, '#c8402e', '#a03022');
+        const [X, Y] = P(0.29, -0.21, 0.15);
+        ctx.fillStyle = L('#2a2a2c');
+        ctx.beginPath();
+        ctx.arc(X, Y, 0.018 * S, 0, TAU);
+        ctx.fill();
+      });
+      add(-0.3, () => tub(-0.3, -0.3, 0.07, hd + 0.12, '#2f62a8', Sh('#16305a', 0.6)));
+      // ロープの束と、浮き玉（船首）
+      add(-2.2, () => {
+        const [rx, ry] = P(0.2, -2.16, hd);
+        ctx.strokeStyle = Sh('#d9cdb0', 0.25);
+        ctx.lineWidth = 0.016 * S;
+        for (const rr of [0.08, 0.056, 0.032]) {
+          ctx.beginPath();
+          ctx.ellipse(rx, ry, rr * S, rr * S * FORE, 0, 0, TAU);
+          ctx.stroke();
         }
+        const [fx, fy] = P(-0.2, -2.2, hd + 0.05);
+        ctx.fillStyle = shadow(0.4);
+        ctx.beginPath();
+        ctx.ellipse(fx - sunSide * 0.04 * S, fy + 0.04 * S, 0.055 * S, 0.03 * S, 0, 0, TAU);
+        ctx.fill();
+        const fg = ctx.createRadialGradient(fx + sunSide * 0.015 * S, fy - 0.02 * S, 0.004 * S, fx, fy, 0.058 * S);
+        fg.addColorStop(0, L('#ffb066'));
+        fg.addColorStop(1, Sh('#c8501e', 0.5));
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.arc(fx, fy, 0.052 * S, 0, TAU);
+        ctx.fill();
       });
     } else {
-      // a hatch on the foredeck
-      rect(-0.1, -1.06, 0.1, -1.2);
-      fill('#d8d2c2');
-      ink(0.6, 0.8);
+      // 前の甲板のハッチ（魚倉のふた）
+      for (const [hx, hy] of [[-0.14, -1.62], [0.14, -1.62], [0, -2.06]]) {
+        add(hy - 0.2, () => {
+          box(hx - 0.12, hy, hx + 0.12, hy - 0.22, hd + 0.045, '#e4e6e2', '#b8bcba');
+          seg([hx - 0.04, hy - 0.11, hd + 0.05], [hx + 0.04, hy - 0.11, hd + 0.05], L('#8a8f96'), Math.max(1, 0.012 * S));
+        });
+      }
     }
 
-    // ---- fish box
+    // 魚倉（クーラー）：白い箱に青いふた
     {
       const [x0, y0, x1, y1] = M.fishBox;
-      rect(x0, y0, x1, y1);
-      fill('#f2f2ec');
-      ink(0.6, 0.8);
-      rect(x0, y1 + 0.1, x1, y1);
-      fill('#3f7fb8');
-      ink(0.5, 0.7);
+      add(y0, () => {
+        box(x0, y0, x1, y1, hd + 0.17, '#3a6f9e', '#e9ecea');
+        path([[x0, y0, hd + 0.17], [x1, y0, hd + 0.17], [x1, y1, hd + 0.17], [x0, y1, hd + 0.17]]);
+        stroke(rgba(L('#ffffff'), 0.5), Math.max(0.5, 0.008 * S));
+        const my = (y0 + y1) / 2;
+        seg([lerp(x0, x1, 0.32), my, hd + 0.175], [lerp(x0, x1, 0.68), my, hd + 0.175], L('#d8dde0'), 0.016 * S);
+      });
     }
 
-    // ---- 延縄のかご（縄を入れた桶）
+    // 延縄のかご（縄を入れた桶）
     if (st.longlineId) {
-      still(() => {
-        for (const [x, y] of M.baskets) {
-          const [X, Y] = P(x, y);
-          b.beginPath();
-          b.ellipse(X, Y, 0.085 * S, 0.062 * S, 0, 0, TAU);
-          fill('#c9a66a');
-          ink(0.7, 0.9);
-          b.strokeStyle = col('#f0e6c8');
-          b.lineWidth = 1.4 * u;
-          for (const r of [0.055, 0.03]) {
-            b.beginPath();
-            b.ellipse(X, Y, r * S, r * S * 0.72, 0, 0, TAU);
-            b.stroke();
+      for (const [x, y] of M.baskets) {
+        add(y, () => {
+          const [X, Y, rx, ry] = tub(x, y, 0.1, hd + 0.09, '#c9a66a', Sh('#8a6a3a', 0.5));
+          ctx.strokeStyle = L('#f0e6c8');
+          ctx.lineWidth = Math.max(0.8, 0.012 * S);
+          for (const r of [0.72, 0.5, 0.28]) {
+            ctx.beginPath();
+            ctx.ellipse(X, Y + ry * 0.08, rx * r, ry * r, 0, 0, TAU);
+            ctx.stroke();
           }
-        }
-      });
-    }
-
-    // ---- 揚げ縄機（右舷の前寄り）
-    const hauling = sea && st.llMode === 'haul';
-    if (st.haulerId) {
-      still(() => {
-        const [X, Y] = P(M.haulerAt[0], M.haulerAt[1], 0.12);
-        const [bx, by] = P(M.haulerAt[0], M.haulerAt[1]);
-        b.strokeStyle = col('#4a4f55');
-        b.lineWidth = 3.4 * u;
-        b.beginPath();
-        b.moveTo(bx, by);
-        b.lineTo(X, Y);
-        b.stroke();
-        b.beginPath();
-        b.ellipse(X, Y, 0.075 * S, 0.06 * S, 0, 0, TAU);
-        fill('#7d8a92');
-        ink(0.8);
-        const a0 = hauling ? tw * 6 : 0.4;
-        b.strokeStyle = rgba(p.line, 0.8);
-        b.lineWidth = 1.1 * u;
-        for (let k = 0; k < 3; k++) {
-          const a = a0 + (k * TAU) / 3;
-          b.beginPath();
-          b.moveTo(X, Y);
-          b.lineTo(X + Math.cos(a) * 0.07 * S, Y + Math.sin(a) * 0.055 * S);
-          b.stroke();
-        }
-      });
-    }
-
-    // ---- 曳き縄の竿（船尾の両角）と、張り出し竿
-    if (st.trollId) {
-      for (const sgn of [-1, 1]) {
-        seg([sgn * 0.36, -0.06, 0.02], [sgn * 0.62, 0.1, 0.2], col('#3a2a1c'), 2);
-        if (st.trollId === 'troll_tr2') seg([sgn * 0.47, -0.86, 0.04], [sgn * 1.28, -0.5, 0.26], col('#5a4630'), 2.2);
+        });
       }
     }
 
-    // ---- 竿とリール、糸
+    // 揚げ縄機（右舷の前寄り）：柱の上のドラム
+    const hauling = sea && st.llMode === 'haul';
+    if (st.haulerId) {
+      const [hx, hy] = M.haulerAt;
+      add(hy, () => {
+        const hb = sheer(hy);
+        seg([hx, hy, hb], [hx, hy, hb + 0.16], L('#4a4f55'), 0.04 * S);
+        const [X, Y] = P(hx, hy, hb + 0.2);
+        const g = ctx.createRadialGradient(X - sunSide * -0.02 * S, Y - 0.02 * S, 0.01 * S, X, Y, 0.085 * S);
+        g.addColorStop(0, L('#aab4bc'));
+        g.addColorStop(1, Sh('#5d6a72', 0.6));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(X, Y, 0.085 * S, 0.07 * S, 0, 0, TAU);
+        ctx.fill();
+        const a0 = hauling ? tw * 6 : 0.4;
+        ctx.strokeStyle = rgba(lit('#20242a', p.light), 0.8);
+        ctx.lineWidth = Math.max(0.8, 0.012 * S);
+        for (let k = 0; k < 3; k++) {
+          const a = a0 + (k * TAU) / 3;
+          ctx.beginPath();
+          ctx.moveTo(X, Y);
+          ctx.lineTo(X + Math.cos(a) * 0.078 * S, Y + Math.sin(a) * 0.064 * S);
+          ctx.stroke();
+        }
+      });
+    }
+
+    // 曳き縄の竿（船尾の両角）と、張り出し竿
+    if (st.trollId) {
+      for (const sgn of [-1, 1]) {
+        add(-0.1, () => seg([sgn * 0.4, -0.08, sheer(0)], [sgn * 0.7, 0.16, sheer(0) + 0.5], L('#3a2a1c'), Math.max(1.2, 0.02 * S)));
+        if (st.trollId === 'troll_tr2') add(-1.2, () => seg([sgn * 0.49, -1.2, sheer(-1.2)], [sgn * 1.5, -0.72, sheer(-1.2) + 0.75], L('#5a4630'), Math.max(1.4, 0.022 * S)));
+      }
+    }
+
+    // 竿とリール、糸
     const lines = st.hlLines || [];
     const tips = {};
     for (const name of ROD_STATIONS) {
@@ -320,60 +544,84 @@ export function createBoat() {
       const line = lines.find((l) => l.station === name);
       const active = !!(line && line.active);
       const busy = active && st.station === name && st.working === 'retrieve';
-      const dip = active ? (busy ? 0.05 + 0.03 * Math.sin(tw * 9) : 0.02 + 0.012 * Math.sin(tw * 2.2 + sd.tip[0])) : 0;
-      const tipH = 0.2 - dip;
-      still(() => {
-        const [x0, y0] = P(sd.holder[0], sd.holder[1], 0.06);
-        const [x1, y1] = P(sd.tip[0], sd.tip[1], tipH);
-        b.strokeStyle = col('#3a2a1c');
-        b.lineWidth = 1.9 * u;
-        b.lineCap = 'round';
-        b.beginPath();
-        b.moveTo(x0, y0);
-        b.quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 - (6 - dip * 60) * u, x1, y1);
-        b.stroke();
+      const dip = active ? (busy ? 0.07 + 0.04 * Math.sin(tw * 9) : 0.03 + 0.016 * Math.sin(tw * 2.2 + sd.tip[0])) : 0;
+      const hb = sheer(sd.holder[1]);
+      const sgn = Math.sign(sd.tip[0]);
+      const hold = P(sd.holder[0], sd.holder[1], hb + 0.03);
+      const tip = P(sd.tip[0], sd.tip[1], hb + 0.42 - dip);
+      const water = [tip[0] + sgn * 5 * u, P(sd.tip[0], sd.tip[1], 0)[1] + 0.03 * S];
+      tips[name] = { x: tip[0], y: tip[1], wx: water[0], wy: water[1], active };
+      add(sd.holder[1], () => {
+        // the rod: dark, thicker at the butt, with a thin light along it
+        const mx = (hold[0] + tip[0]) / 2;
+        const my = (hold[1] + tip[1]) / 2 - (7 - dip * 70) * u;
+        ctx.strokeStyle = L('#2a221c');
+        ctx.lineWidth = Math.max(1.2, 0.02 * S);
+        ctx.beginPath();
+        ctx.moveTo(hold[0], hold[1]);
+        ctx.quadraticCurveTo(mx, my, lerp(hold[0], tip[0], 0.6), lerp(hold[1], tip[1], 0.6) - (4 - dip * 40) * u);
+        ctx.stroke();
+        ctx.lineWidth = Math.max(0.8, 0.011 * S);
+        ctx.beginPath();
+        ctx.moveTo(hold[0], hold[1]);
+        ctx.quadraticCurveTo(mx, my, tip[0], tip[1]);
+        ctx.stroke();
+        ctx.strokeStyle = rgba(L('#c8b8a0'), 0.5);
+        ctx.lineWidth = Math.max(0.5, 0.6 * u);
+        ctx.beginPath();
+        ctx.moveTo(hold[0], hold[1] - 1 * u);
+        ctx.quadraticCurveTo(mx, my - 1 * u, tip[0], tip[1] - 0.6 * u);
+        ctx.stroke();
         // the reel at the foot of the rod
         if (id === 'machine_af1') {
-          b.beginPath();
-          b.roundRect(x0 - 0.06 * S, y0 - 0.075 * S, 0.12 * S, 0.1 * S, 0.012 * S);
-          fill('#d8dadc');
-          ink(0.7);
-          b.fillStyle = col('#2f6fae');
-          b.fillRect(x0 - 0.06 * S, y0 - 0.03 * S, 0.12 * S, 0.022 * S);
+          // 自動釣り機：箱とドラム
+          ctx.fillStyle = sideGrad(sd.holder[0] - 0.07, sd.holder[0] + 0.07, sd.holder[1], hb, '#d8dadc', 0.6);
+          ctx.beginPath();
+          ctx.roundRect(hold[0] - 0.07 * S, hold[1] - 0.1 * S, 0.14 * S, 0.12 * S, 0.012 * S);
+          ctx.fill();
+          ctx.fillStyle = L('#2f6fae');
+          ctx.fillRect(hold[0] - 0.07 * S, hold[1] - 0.045 * S, 0.14 * S, 0.024 * S);
+          ctx.fillStyle = L('#3a3e44');
+          ctx.beginPath();
+          ctx.ellipse(hold[0] + sgn * 0.05 * S, hold[1] - 0.075 * S, 0.035 * S, 0.03 * S, 0, 0, TAU);
+          ctx.fill();
         } else if (id === 'reel_electric') {
-          b.beginPath();
-          b.roundRect(x0 - 0.04 * S, y0 - 0.045 * S, 0.08 * S, 0.062 * S, 0.012 * S);
-          fill('#4a5560');
-          ink(0.6);
-          b.fillStyle = col('#c8472f');
-          b.fillRect(x0 - 0.04 * S, y0 - 0.014 * S, 0.08 * S, 0.014 * S);
+          ctx.fillStyle = sideGrad(sd.holder[0] - 0.045, sd.holder[0] + 0.045, sd.holder[1], hb, '#4a5560', 0.6);
+          ctx.beginPath();
+          ctx.roundRect(hold[0] - 0.045 * S, hold[1] - 0.055 * S, 0.09 * S, 0.07 * S, 0.014 * S);
+          ctx.fill();
+          ctx.fillStyle = L('#c8472f');
+          ctx.fillRect(hold[0] - 0.045 * S, hold[1] - 0.018 * S, 0.09 * S, 0.016 * S);
         } else {
-          b.beginPath();
-          b.arc(x0, y0 - 0.012 * S, 0.026 * S, 0, TAU);
-          fill('#2c2a28');
+          ctx.fillStyle = L('#3a3e44');
+          ctx.beginPath();
+          ctx.arc(hold[0], hold[1] - 0.014 * S, 0.03 * S, 0, TAU);
+          ctx.fill();
+          ctx.fillStyle = rgba(L('#ffffff'), 0.5);
+          ctx.beginPath();
+          ctx.arc(hold[0] + sunSide * 0.008 * S, hold[1] - 0.022 * S, 0.01 * S, 0, TAU);
+          ctx.fill();
         }
-        tips[name] = { x: x1, y: y1, wx: x1 + Math.sign(sd.tip[0]) * 4 * u, wy: P(sd.tip[0], sd.tip[1])[1] + 0.1 * S, active };
         if (active) {
-          const t = tips[name];
-          b.strokeStyle = rgba(night > 0.5 ? '#cfd8e8' : '#f6f6f0', 0.85);
-          b.lineWidth = 0.9 * u;
-          b.beginPath();
-          b.moveTo(t.x, t.y);
-          b.lineTo(t.wx, t.wy);
-          b.stroke();
+          ctx.strokeStyle = rgba(mixHex('#f4f4ee', '#aab4c8', night), 0.6);
+          ctx.lineWidth = Math.max(0.5, 0.7 * u);
+          ctx.beginPath();
+          ctx.moveTo(tip[0], tip[1]);
+          ctx.lineTo(water[0], water[1]);
+          ctx.stroke();
           for (let k = 0; k < 2; k++) {
-            const ph = (tw * 0.5 + k * 0.5 + Math.abs(sd.tip[1])) % 1;
-            b.strokeStyle = rgba(p.crest, 0.7 * (1 - ph));
-            b.lineWidth = 1 * u;
-            b.beginPath();
-            b.ellipse(t.wx, t.wy, (3 + ph * 14) * u, (1.2 + ph * 5) * u, 0, 0, TAU);
-            b.stroke();
+            const ph = (((tw * 0.5 + k * 0.5 + Math.abs(sd.tip[1])) % 1) + 1) % 1;
+            ctx.strokeStyle = rgba(p.seaLight, 0.6 * (1 - ph));
+            ctx.lineWidth = Math.max(0.5, 0.9 * u);
+            ctx.beginPath();
+            ctx.ellipse(water[0], water[1], (3 + ph * 14) * u, (1 + ph * 4) * u, 0, 0, TAU);
+            ctx.stroke();
           }
         }
       });
     }
 
-    // ---- people: where they stand, and whether the wheelhouse hides them
+    // ---------------------------------------------------------------- people
     const stationOf = (name) => M.stations[name] || M.stations.helm;
     const walk = (who, name, speed) => {
       const t = stationOf(name).pos;
@@ -381,7 +629,7 @@ export function createBoat() {
       const dy = t[1] - who.y;
       const d = Math.hypot(dx, dy);
       const step = speed * dt;
-      if (d <= step || d > 3) {
+      if (d <= step || d > 4) {
         who.x = t[0];
         who.y = t[1];
       } else {
@@ -400,105 +648,414 @@ export function createBoat() {
       crew.y = fp[1];
     }
     const wName = sea ? st.station || 'helm' : 'helm';
-    const wMoving = walk(worker, wName, 1.1);
+    const wMoving = walk(worker, wName, 1.5);
     const cName = st.crewStation || 'fishbox';
-    const cMoving = st.crew && sea ? walk(crew, cName, 1.1) : false;
-    const figure = (who, o2) => {
-      still(() => {
-        const bob = o2.work === 'retrieve' ? Math.sin(tw * 8) * 0.012 : o2.work ? 0.02 : 0;
-        const [X, Y0] = P(who.x, who.y);
-        const Y = Y0 - 0.05 * S;
-        if (o2.arm) {
-          const [ax, ay] = P(o2.arm[0], o2.arm[1], 0.08);
-          const wob = o2.work === 'retrieve' ? Math.sin(tw * 8) * 0.03 * S : o2.work ? Math.sin(tw * 5) * 0.015 * S : 0;
-          b.strokeStyle = col(o2.jacket);
-          b.lineWidth = 0.07 * S;
-          b.lineCap = 'round';
-          b.beginPath();
-          b.moveTo(X, Y - 0.01 * S);
-          b.lineTo(lerp(X, ax, 0.8) + wob, lerp(Y, ay, 0.8) + wob * 0.6);
-          b.stroke();
+    const cMoving = st.crew && sea ? walk(crew, cName, 1.5) : false;
+    /**
+     * A standing figure seen from behind and above. who: { x, y }. q: { to: [x, y, h] the point the hands work at (or null),
+     * work: 'retrieve' | 'unhook' | 'prep' | other | null, moving, jacket, bib, hat: 'straw' | 'cap', hatC, seed }
+     */
+    const figure = (who, q) => {
+      const base = hd;
+      // which way the body leans: toward what the hands work at
+      let fx = 0;
+      let fy = -1;
+      if (q.to) {
+        const dx = q.to[0] - who.x;
+        const dy = q.to[1] - who.y;
+        const d = Math.hypot(dx, dy) || 1;
+        fx = dx / d;
+        fy = dy / d;
+      }
+      const cyc = q.work === 'retrieve' ? Math.sin(tw * 8 + q.seed) : q.work ? Math.sin(tw * 4 + q.seed) : 0;
+      const step = q.moving ? Math.sin(tw * 10 + q.seed) : 0;
+      const bend = q.work === 'unhook' ? 0.5 + 0.08 * cyc : q.work === 'retrieve' ? 0.2 + 0.07 * cyc : q.work ? 0.14 : q.to ? 0.06 : 0;
+      const hipH = base + 0.4 - bend * 0.04;
+      const shH = base + 0.69 - bend * 0.2;
+      const headH = base + 0.81 - bend * 0.3;
+      const lean = bend * 0.34;
+      const px = -fy; // across the shoulders
+      const py = fx;
+      const hip = [who.x + fx * lean * 0.2, who.y + fy * lean * 0.2];
+      const sh = [who.x + fx * lean * 0.8, who.y + fy * lean * 0.8];
+      const hdp = [who.x + fx * lean * 1.15, who.y + fy * lean * 1.15];
+      // shadow on the deck
+      {
+        const [X, Y] = P(who.x - sunSide * (lowSun ? 0.22 : 0.1), who.y, base);
+        ctx.fillStyle = shadow(0.45);
+        ctx.beginPath();
+        ctx.ellipse(X, Y, (lowSun ? 0.26 : 0.15) * S, 0.06 * S, 0, 0, TAU);
+        ctx.fill();
+      }
+      // legs and boots
+      for (const sg of [-1, 1]) {
+        const foot = [who.x + px * 0.06 * sg + fx * step * 0.05 * sg, who.y + py * 0.06 * sg + fy * step * 0.05 * sg, base];
+        const knee = [lerp(foot[0], hip[0] + px * 0.05 * sg, 0.45), lerp(foot[1], hip[1] + py * 0.05 * sg, 0.45), base + 0.19];
+        seg(knee, [hip[0] + px * 0.05 * sg, hip[1] + py * 0.05 * sg, hipH], Sh(q.bib, sg * sunSide > 0 ? 0.15 : 0.7), 0.085 * S);
+        seg(foot, knee, Sh('#eef0ee', sg * sunSide > 0 ? 0.15 : 0.6), 0.07 * S);
+      }
+      // the body: hips to shoulders, round, darker on the side away from the light
+      {
+        const a = P(hip[0], hip[1], hipH + 0.03);
+        const c = P(sh[0], sh[1], shH - 0.05);
+        const sL = P(sh[0] - px * 0.1, sh[1] - py * 0.1, shH - 0.02);
+        const sR = P(sh[0] + px * 0.1, sh[1] + py * 0.1, shH - 0.02);
+        const line = (col, w, dx) => {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = w;
+          ctx.beginPath();
+          ctx.moveTo(a[0] + dx, a[1]);
+          ctx.lineTo(c[0] + dx, c[1]);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(sL[0] + dx, sL[1]);
+          ctx.lineTo(sR[0] + dx, sR[1]);
+          ctx.lineWidth = w * 0.52;
+          ctx.stroke();
+        };
+        line(Sh(q.jacket, 0.9), 0.23 * S, 0);
+        line(L(q.jacket), 0.15 * S, sunSide * 0.035 * S * (0.4 + 0.6 * show));
+        // the bib's braces over the back
+        ctx.strokeStyle = Sh(q.bib, 0.3);
+        ctx.lineWidth = 0.022 * S;
+        for (const sg of [-1, 1]) {
+          const s0 = P(hip[0] + px * 0.05 * sg, hip[1] + py * 0.05 * sg, hipH + 0.04);
+          const s1 = P(sh[0] + px * 0.06 * sg, sh[1] + py * 0.06 * sg, shH + 0.01);
+          ctx.beginPath();
+          ctx.moveTo(s0[0], s0[1]);
+          ctx.lineTo(s1[0], s1[1]);
+          ctx.stroke();
         }
-        b.beginPath();
-        b.ellipse(X, Y + bob * S, 0.17 * S, 0.11 * S, 0, 0, TAU);
-        fill(o2.jacket);
-        ink(0.8, 0.9);
-        b.beginPath();
-        b.ellipse(X, Y - 0.07 * S + bob * S, o2.hatR * S, o2.hatR * 0.75 * S, 0, 0, TAU);
-        fill(o2.hat);
-        ink(0.8, 0.9);
-        b.beginPath();
-        b.ellipse(X, Y - 0.085 * S + bob * S, o2.hatR * 0.44 * S, o2.hatR * 0.34 * S, 0, 0, TAU);
-        fill(o2.crown);
-      });
+      }
+      // arms and hands
+      for (const sg of [-1, 1]) {
+        const s0 = [sh[0] + px * 0.13 * sg, sh[1] + py * 0.13 * sg, shH - 0.02];
+        let hand;
+        if (q.to) {
+          const lift = q.work === 'retrieve' ? 0.1 * cyc * sg : q.work ? 0.03 * cyc * sg : 0;
+          hand = [lerp(s0[0], q.to[0], 0.86) + px * 0.03 * sg, lerp(s0[1], q.to[1], 0.86) + py * 0.03 * sg, (q.to[2] == null ? base + 0.3 : q.to[2]) + lift];
+        } else hand = [s0[0] + px * 0.03 * sg + fx * step * 0.06 * sg, s0[1] + py * 0.03 * sg + fy * step * 0.06 * sg, hipH + 0.02];
+        const el = [(s0[0] + hand[0]) / 2 + px * 0.04 * sg, (s0[1] + hand[1]) / 2 + py * 0.04 * sg, Math.min(s0[2], hand[2]) - 0.02 + (s0[2] - hand[2]) * 0.2];
+        const col = Sh(q.jacket, sg * sunSide > 0 ? 0.1 : 0.75);
+        seg(s0, el, col, 0.062 * S);
+        seg(el, hand, col, 0.054 * S);
+        const [hx, hy] = P(hand[0], hand[1], hand[2]);
+        ctx.fillStyle = Sh('#e4dfd0', sg * sunSide > 0 ? 0.1 : 0.55);
+        ctx.beginPath();
+        ctx.arc(hx, hy, 0.025 * S, 0, TAU);
+        ctx.fill();
+      }
+      // head, and the hat
+      {
+        const [X, Y] = P(hdp[0], hdp[1], headH);
+        ctx.fillStyle = Sh('#c89c78', 0.4);
+        ctx.beginPath();
+        ctx.arc(X, Y, 0.058 * S, 0, TAU);
+        ctx.fill();
+        if (q.hat === 'straw') {
+          const hy = Y - 0.03 * S;
+          const g = ctx.createRadialGradient(X + sunSide * 0.05 * S, hy - 0.03 * S, 0.01 * S, X, hy, 0.15 * S);
+          g.addColorStop(0, L('#ead9a8'));
+          g.addColorStop(1, Sh('#b89c5c', 0.5));
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.ellipse(X, hy, 0.135 * S, 0.085 * S, 0, 0, TAU);
+          ctx.fill();
+          ctx.fillStyle = Sh('#d2bd84', 0.25);
+          ctx.beginPath();
+          ctx.ellipse(X, hy - 0.03 * S, 0.062 * S, 0.047 * S, 0, 0, TAU);
+          ctx.fill();
+          ctx.strokeStyle = rgba(lit('#4a3a20', p.light), 0.55);
+          ctx.lineWidth = Math.max(0.5, 0.012 * S);
+          ctx.beginPath();
+          ctx.ellipse(X, hy - 0.016 * S, 0.066 * S, 0.05 * S, 0, 0, TAU);
+          ctx.stroke();
+        } else {
+          // a cap, or a towel tied round the head
+          const g = ctx.createRadialGradient(X + sunSide * 0.02 * S, Y - 0.05 * S, 0.005 * S, X, Y - 0.02 * S, 0.075 * S);
+          g.addColorStop(0, L(q.hatC));
+          g.addColorStop(1, Sh(q.hatC, 0.6));
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.ellipse(X, Y - 0.025 * S, 0.066 * S, 0.055 * S, 0, 0, TAU);
+          ctx.fill();
+        }
+      }
     };
-    const people = [];
     {
       const sd = stationOf(wName);
-      people.push({ who: worker, o2: { jacket: '#2f5f8a', hat: '#e6c878', crown: '#c9a654', hatR: 0.14, arm: wMoving ? null : sd.holder || sd.arm, work: !wMoving && sea ? st.working : null } });
+      const to = wMoving ? null : sd.holder ? [sd.holder[0], sd.holder[1], sheer(sd.holder[1]) + 0.1] : sd.arm;
+      add(worker.y, () => figure(worker, { to, work: !wMoving && sea ? st.working : null, moving: wMoving, jacket: '#2c4f78', bib: '#5a6a3a', hat: 'straw', seed: 0 }));
     }
     if (st.crew && sea) {
       const sd = stationOf(cName);
-      people.push({ who: crew, o2: { jacket: '#d9822b', hat: '#f2f2ec', crown: '#d8d8d0', hatR: 0.1, arm: cMoving ? null : sd.holder || sd.arm, work: !cMoving && st.crewWorking ? 'unhook' : null } });
+      const to = cMoving ? null : sd.holder ? [sd.holder[0], sd.holder[1], sheer(sd.holder[1]) + 0.1] : sd.arm;
+      add(crew.y, () => figure(crew, { to, work: !cMoving && st.crewWorking ? 'unhook' : null, moving: cMoving, jacket: '#d9822b', bib: '#28344a', hat: 'cap', hatC: '#f2f2ec', seed: 2 }));
     }
-    const house = M.house;
-    for (const q of people) if (house && q.who.y < house.y1) figure(q.who, q.o2);
 
-    // ---- 操舵室（中型）
+    // ---------------------------------------------------------------- 操舵室（中型）
+    const house = M.house;
     if (house) {
       const { x, y0, y1, h } = house;
-      // the roof hides the forward wall; we see the after wall and the roof
-      rect(-x, y0, x, y0, 0);
-      path([[-x, y0, 0], [x, y0, 0], [x, y0, h], [-x, y0, h]]);
-      fill('#f1f1ec');
-      ink(0.9);
-      path([[-x * 0.3, y0, 0], [x * 0.3, y0, 0], [x * 0.3, y0, h * 0.78], [-x * 0.3, y0, h * 0.78]]);
-      fill('#c9c2b0');
-      ink(0.6, 0.8);
-      for (const sgn of [-1, 1]) {
-        path([[sgn * x * 0.42, y0, h * 0.45], [sgn * x * 0.88, y0, h * 0.45], [sgn * x * 0.88, y0, h * 0.82], [sgn * x * 0.42, y0, h * 0.82]]);
-        fill('#223344');
-        ink(0.5, 0.8);
-      }
-      path([[-x - 0.03, y0 + 0.03, h], [x + 0.03, y0 + 0.03, h], [x + 0.03, y1 - 0.03, h], [-x - 0.03, y1 - 0.03, h]]);
-      fill('#3d6f4f');
-      ink(0.9);
-      // mast and flag
-      seg([0, y1 + 0.12, h], [0, y1 + 0.12, h + 0.5], col('#dddddd'), 2);
-      path([[0, y1 + 0.12, h + 0.5], [0.16, y1 + 0.12, h + 0.45], [0, y1 + 0.12, h + 0.38]]);
-      fill('#d94b3d');
-      ink(0.5, 0.8);
-    }
-    for (const q of people) if (!house || q.who.y >= house.y1) figure(q.who, q.o2);
-
-    // ---- 灯り：作業灯（集魚灯）と航海灯
-    const lampP = P(M.lampAt[0], M.lampAt[1], house ? house.h + 0.16 : 0.36);
-    still(() => {
-      if (!house) seg([M.lampAt[0], M.lampAt[1], 0], [M.lampAt[0], M.lampAt[1], 0.34], col('#4a3a2a'), 2);
-      b.fillStyle = st.lightsOn ? '#fff3c8' : col('#e8e0c8');
-      b.beginPath();
-      b.arc(lampP[0], lampP[1], 0.035 * S, 0, TAU);
-      b.fill();
-      if (night > 0.3 && sea) {
-        for (const [x, hex] of [[-0.44, '#ff5a4a'], [0.44, '#5aff8a']]) {
-          const [X, Y] = P(x, -1.3, 0.05);
-          b.fillStyle = rgba(hex, 0.9 * night);
-          b.beginPath();
-          b.arc(X, Y, 2.2 * u, 0, TAU);
-          b.fill();
+      const top = hd + h;
+      add(y0 - 0.001, () => {
+        // shadow on the deck beside it
+        ctx.fillStyle = shadow(0.5);
+        path([[-x - sunSide * (lowSun ? 0.3 : 0.14), y0 + 0.04, hd], [x - sunSide * (lowSun ? 0.3 : 0.14), y0 + 0.04, hd], [x - sunSide * (lowSun ? 0.3 : 0.14), y1, hd], [-x - sunSide * (lowSun ? 0.3 : 0.14), y1, hd]]);
+        ctx.fill();
+        // the after wall, facing the viewer: door in the middle, a window each side
+        path([[-x, y0, hd], [x, y0, hd], [x, y0, top], [-x, y0, top]]);
+        fill(sideGrad(-x, x, y0, top, front ? '#d4d8d8' : '#f4f4f0', front ? 0.5 : 0.35));
+        path([[-x * 0.3, y0, hd], [x * 0.3, y0, hd], [x * 0.3, y0, hd + h * 0.8], [-x * 0.3, y0, hd + h * 0.8]]);
+        fill(Sh('#b9b4a4', front ? 0.8 : 0.35));
+        path([[-x * 0.2, y0, hd + h * 0.42], [x * 0.2, y0, hd + h * 0.42], [x * 0.2, y0, hd + h * 0.74], [-x * 0.2, y0, hd + h * 0.74]]);
+        fill(mixHex(lit('#1c2c3c', p.light), p.sky[1][1], 0.25));
+        for (const sgn of [-1, 1]) {
+          path([[sgn * x * 0.42, y0, hd + h * 0.46], [sgn * x * 0.9, y0, hd + h * 0.46], [sgn * x * 0.9, y0, hd + h * 0.82], [sgn * x * 0.42, y0, hd + h * 0.82]]);
+          fill(night > 0.5 && st.lightsOn ? '#e8d8a0' : mixHex(lit('#1c2c3c', p.light), p.sky[1][1], 0.3));
         }
+        // the blue band under the windows
+        path([[-x, y0, hd + h * 0.3], [x, y0, hd + h * 0.3], [x, y0, hd + h * 0.36], [-x, y0, hd + h * 0.36]]);
+        fill(Sh('#2f5f9a', front ? 0.7 : 0.2));
+        // the roof, a little wider than the walls
+        path([[-x - 0.04, y0 + 0.05, top], [x + 0.04, y0 + 0.05, top], [x + 0.04, y1 - 0.04, top], [-x - 0.04, y1 - 0.04, top]]);
+        fill(sideGrad(-x, x, y0, top, '#d4dad6', 0.35));
+        path([[-x - 0.04, y0 + 0.05, top], [x + 0.04, y0 + 0.05, top], [x + 0.04, y0 + 0.05, top - 0.03], [-x - 0.04, y0 + 0.05, top - 0.03]]);
+        fill(Sh('#c2c6c4', front ? 0.8 : 0.3));
+        // on the roof: the radar's dome, an aerial, the work lamps
+        const [dx, dy] = P(0.08, (y0 + y1) / 2, top + 0.06);
+        ctx.fillStyle = shadow(0.35);
+        ctx.beginPath();
+        ctx.ellipse(dx - sunSide * 0.05 * S, dy + 0.05 * S, 0.09 * S, 0.04 * S, 0, 0, TAU);
+        ctx.fill();
+        const dg = ctx.createRadialGradient(dx + sunSide * 0.02 * S, dy - 0.02 * S, 0.01 * S, dx, dy, 0.09 * S);
+        dg.addColorStop(0, L('#ffffff'));
+        dg.addColorStop(1, Sh('#c8ccd0', 0.6));
+        ctx.fillStyle = dg;
+        ctx.beginPath();
+        ctx.ellipse(dx, dy, 0.085 * S, 0.05 * S, 0, 0, TAU);
+        ctx.fill();
+        seg([-0.16, y1 + 0.1, top], [-0.16, y1 + 0.1, top + 0.62], L('#d8dadc'), Math.max(1, 0.012 * S));
+        seg([0.2, y1 + 0.16, top], [0.2, y1 + 0.16, top + 0.4], L('#d8dadc'), Math.max(1, 0.01 * S));
+        // mast and flag
+        seg([0, y1 + 0.06, top], [0, y1 + 0.06, top + 0.55], L('#dddddd'), Math.max(1.2, 0.016 * S));
+        path([[0, y1 + 0.06, top + 0.55], [0.17 + 0.02 * Math.sin(tw * 5), y1 + 0.06, top + 0.5], [0, y1 + 0.06, top + 0.42]]);
+        fill(L('#d94b3d'));
+      });
+    }
+
+    // 灯り：作業灯（集魚灯）
+    const lampH = house ? hd + house.h + 0.2 : hd + 0.62;
+    const lampP = P(M.lampAt[0], M.lampAt[1], lampH);
+    add(M.lampAt[1] + 0.01, () => {
+      seg([M.lampAt[0], M.lampAt[1], house ? hd + house.h : hd], [M.lampAt[0], M.lampAt[1], lampH], L('#8a8f96'), Math.max(1, 0.016 * S));
+      if (!house) seg([M.lampAt[0] - 0.1, M.lampAt[1], lampH], [M.lampAt[0] + 0.1, M.lampAt[1], lampH], L('#8a8f96'), Math.max(1, 0.014 * S));
+      for (const dx of house ? [-0.16, 0, 0.16] : [-0.1, 0.1]) {
+        const [X, Y] = P(M.lampAt[0] + dx, M.lampAt[1], lampH);
+        ctx.fillStyle = st.lightsOn ? '#fff6d0' : L('#e8e4d4');
+        ctx.beginPath();
+        ctx.arc(X, Y, 0.03 * S, 0, TAU);
+        ctx.fill();
       }
     });
 
-    // ---- 上がった魚：糸の先から魚倉へ
+    items.sort((a, b) => a.y - b.y);
+    for (const it of items) it.fn();
+
+    // ---------------------------------------------------------------- the gunwale's cap, the transom, the motor
+    {
+      // the cap: a band with width, bright on the sun's side, with a dark line under its inner edge
+      const ring = () => {
+        ctx.beginPath();
+        gun.forEach(([x, y, h], i) => {
+          const [X, Y] = P(x, y, h);
+          if (i) ctx.lineTo(X, Y);
+          else ctx.moveTo(X, Y);
+        });
+        ctx.closePath();
+        gunIn.forEach(([x, y, h], i) => {
+          const [X, Y] = P(x, y, h);
+          if (i) ctx.lineTo(X, Y);
+          else ctx.moveTo(X, Y);
+        });
+        ctx.closePath();
+      };
+      path(gunIn);
+      stroke(rgba(lit('#1c2030', p.shade), 0.4), 0.02 * S);
+      ring();
+      const g = ctx.createLinearGradient(-0.5 * S, 0, 0.5 * S, 0);
+      g.addColorStop(0, sunSide > 0 ? Sh(hullMain, 0.55) : L('#ffffff'));
+      g.addColorStop(1, sunSide > 0 ? L('#ffffff') : Sh(hullMain, 0.55));
+      ctx.fillStyle = g;
+      ctx.fill('evenodd');
+      path(gun);
+      stroke(Sh(hullMain, 0.5), Math.max(0.8, 0.012 * S));
+    }
+    // ゴムの防舷材（船べりの外の黒い帯）
+    path(gun.map(([x, y, h]) => [x * 1.02, y, h - 0.035]), false);
+    stroke(rgba(lit('#1c1e22', p.light), 0.7), 0.014 * S);
+    // the transom: its outside faces the viewer
+    {
+      const hs = sheer(0);
+      const half = M.side[0][0];
+      const [, y0] = P(0, 0, hs);
+      const [, y1] = P(0, 0, 0);
+      const c = front ? Sh(hullMain, 0.85) : L(hullMain);
+      const g = ctx.createLinearGradient(0, y0, 0, y1);
+      g.addColorStop(0, c);
+      g.addColorStop(0.72, mixHex(c, lit(hullMain, p.shade), 0.35));
+      g.addColorStop(1, mixHex(c, p.seaDark, 0.5));
+      path([[-half, 0, hs], [half, 0, hs], [half * 0.95, 0, 0], [-half * 0.95, 0, 0]]);
+      fill(g);
+      // the blue line (中型) and the red bottom paint at the water
+      if (!M.open) {
+        path([[-half * 0.99, 0, hs * 0.62], [half * 0.99, 0, hs * 0.62], [half * 0.985, 0, hs * 0.5], [-half * 0.985, 0, hs * 0.5]]);
+        fill(Sh('#2f5f9a', front ? 0.8 : 0.1));
+      }
+      path([[-half * 0.965, 0, 0.05], [half * 0.965, 0, 0.05], [half * 0.95, 0, 0], [-half * 0.95, 0, 0]]);
+      fill(Sh('#8a2b26', front ? 0.8 : 0.1));
+      // the cap along its top
+      path([[-half, 0, hs], [half, 0, hs]], false);
+      stroke(rgba(L('#ffffff'), 0.6 + 0.3 * show), 0.02 * S);
+      // 船の登録番号（読めないくらい小さい黒い字のあと）
+      if (!M.open) {
+        const [nx, ny] = P(-half * 0.6, 0, hs * 0.8);
+        ctx.fillStyle = rgba(lit('#1c1e22', p.light), 0.6);
+        for (let k = 0; k < 7; k++) ctx.fillRect(nx + k * 0.035 * S, ny, 0.022 * S, 0.035 * S);
+      }
+    }
+    if (M.open) {
+      // 船外機
+      const hs = sheer(0);
+      const [X, Y] = P(0, 0.03, hs);
+      ctx.fillStyle = L('#3a4046');
+      ctx.fillRect(X - 0.035 * S, Y - 0.02 * S, 0.07 * S, 0.16 * S);
+      const w = 0.2 * S;
+      const hh = 0.24 * S;
+      const g = ctx.createLinearGradient(X - w / 2, 0, X + w / 2, 0);
+      const c0 = '#22282e';
+      g.addColorStop(0, sunSide > 0 ? Sh(c0, 0.8) : L('#59636c'));
+      g.addColorStop(0.5, L(c0));
+      g.addColorStop(1, sunSide > 0 ? L('#59636c') : Sh(c0, 0.8));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.roundRect(X - w / 2, Y - hh * 0.66, w, hh, 0.045 * S);
+      ctx.fill();
+      ctx.fillStyle = rgba(L('#ffffff'), (front ? 0.12 : 0.32) * (0.4 + 0.6 * show));
+      ctx.beginPath();
+      ctx.roundRect(X - w * 0.42, Y - hh * 0.62, w * 0.84, hh * 0.2, 0.03 * S);
+      ctx.fill();
+      ctx.fillStyle = L('#b8402e');
+      ctx.fillRect(X - w / 2, Y - hh * 0.2, w, hh * 0.09);
+      // the tiller, reaching forward to the helmsman's hand
+      seg([0, 0.0, hs + 0.14], [0.03, -0.12, hd + 0.34], L('#2a2e34'), 0.026 * S);
+    }
+    // the light of a low sun ahead catches the far edges
+    if (front && lowSun && show > 0.3) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-S, -(LEN + 1) * S, 2 * S, (LEN + 1) * S - 0.3 * S * FORE);
+      ctx.clip();
+      path(gun);
+      stroke(rgba(p.glow, (night > 0.5 ? 0.3 : 0.6) * show), 0.012 * S);
+      ctx.restore();
+    }
+
+    // ---------------------------------------------------------------- the scene's light over the whole boat
+    {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = 'source-atop';
+      // the grain of paint, wood and cloth
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = ctx.createPattern(grain(), 'repeat');
+      ctx.fillRect(0, 0, LW, LH);
+      // the colour of the air and the sea thrown back on to everything
+      ctx.fillStyle = rgba(mixHex(p.seaMid, p.haze, 0.45), 0.07 + 0.07 * (p.overcast || 0) + 0.05 * night);
+      ctx.fillRect(0, 0, LW, LH);
+      // light from the sun's side, shade on the other
+      const gx = ctx.createLinearGradient(LW / 2 - 0.62 * S, 0, LW / 2 + 0.62 * S, 0);
+      const warm = rgba(mixHex(p.sunC, '#ffffff', 0.4), 0.12 * show * (1 - night));
+      const cool = rgba(lit('#1c2440', p.shade), 0.1 + 0.16 * show);
+      gx.addColorStop(0, sunSide > 0 ? cool : warm);
+      gx.addColorStop(0.5, 'rgba(0,0,0,0)');
+      gx.addColorStop(1, sunSide > 0 ? warm : cool);
+      ctx.fillStyle = gx;
+      ctx.fillRect(0, 0, LW, LH);
+      // toward the waterline at the stern the hull stands in its own shade
+      const gy = ctx.createLinearGradient(0, LOY - 0.3 * S, 0, LOY + 0.25 * S);
+      gy.addColorStop(0, 'rgba(0,0,0,0)');
+      gy.addColorStop(1, rgba(lit('#101828', p.shade), 0.3));
+      ctx.fillStyle = gy;
+      ctx.fillRect(0, LOY - 0.3 * S, LW, 0.6 * S);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx = main;
+      ctx.drawImage(layer, -LW / 2, -LOY);
+    }
+
+    // ---------------------------------------------------------------- lines that run from the boat into the sea
+    const lineC = rgba(mixHex('#f4f4ee', '#aab4c8', night), 0.7);
+    // 曳き縄：船尾（張り出し竿の先）から後ろの海へ
+    if (sea && st.trollLines) {
+      st.trollLines.forEach((l, i) => {
+        if (!l.active) return;
+        const off = clamp((l.offset || 0) / 3.54, -1.3, 1.3);
+        const wide = Math.abs(off) > 0.8 && st.trollId === 'troll_tr2';
+        const sgn = off < 0 ? -1 : 1;
+        const from = wide ? P(sgn * 1.5, -0.72, sheer(-1.2) + 0.75) : P(sgn * 0.7, 0.16, sheer(0) + 0.5);
+        const far = clamp((l.len || 40) / 40, 0.15, 1);
+        const ex = off * S * 1.25;
+        const ey = (0.3 + 1.2 * far) * S;
+        ctx.strokeStyle = lineC;
+        ctx.lineWidth = Math.max(0.6, 0.9 * u);
+        ctx.beginPath();
+        ctx.moveTo(from[0], from[1]);
+        ctx.quadraticCurveTo((from[0] + ex) / 2, (from[1] + ey) / 2 + 6 * u, ex, ey);
+        ctx.stroke();
+        const ph = (((tw * 0.8 + i * 0.37) % 1) + 1) % 1;
+        ctx.strokeStyle = rgba(p.seaLight, 0.75 * (1 - ph));
+        ctx.lineWidth = Math.max(0.6, 1.2 * u);
+        ctx.beginPath();
+        ctx.moveTo(ex - (4 + ph * 12) * u, ey + (2 + ph * 8) * u);
+        ctx.lineTo(ex, ey);
+        ctx.lineTo(ex + (4 + ph * 12) * u, ey + (2 + ph * 8) * u);
+        ctx.stroke();
+      });
+    }
+    // 延縄：入れるときは船尾から後ろへ、揚げるときは揚げ縄機へ右前から
+    if (sea && st.llMode) {
+      const set = st.llMode === 'set';
+      const from = set ? P(-0.14, 0.04, sheer(0)) : P(M.haulerAt[0], M.haulerAt[1], sheer(M.haulerAt[1]) + 0.2);
+      const to = set ? [-0.5 * S, 1.3 * S] : [from[0] + 1.5 * S, from[1] + 0.1 * S];
+      ctx.strokeStyle = rgba(mixHex('#f0e6c8', '#b8b098', night), 0.9);
+      ctx.lineWidth = Math.max(0.8, 1.3 * u);
+      ctx.beginPath();
+      ctx.moveTo(from[0], from[1]);
+      ctx.quadraticCurveTo((from[0] + to[0]) / 2, (from[1] + to[1]) / 2 + 10 * u, to[0], to[1]);
+      ctx.stroke();
+      // the branch lines hang from it
+      for (let k = 1; k < 5; k++) {
+        const f = (((k / 5 + (set ? 1 : -1) * tw * 0.12) % 1) + 1) % 1;
+        const X = lerp(from[0], to[0], f);
+        const Y = lerp(from[1], to[1], f) + Math.sin(Math.PI * f) * 5 * u;
+        ctx.strokeStyle = rgba('#f6f6f0', 0.6);
+        ctx.lineWidth = Math.max(0.5, 0.8 * u);
+        ctx.beginPath();
+        ctx.moveTo(X, Y);
+        ctx.lineTo(X + 2 * u, Y + 9 * u);
+        ctx.stroke();
+      }
+    }
+
+    // ---------------------------------------------------------------- 上がった魚：糸の先から魚倉へ
     for (const n of st.newLandings || []) {
       const t = tips[st.station] || Object.values(tips).find((q) => q.active) || null;
-      const from = t ? [t.wx, t.wy] : hauling ? P(M.haulerAt[0] + 0.2, M.haulerAt[1]) : P(0, 0.25);
-      for (let i = 0; i < Math.min(5, n); i++) fishFx.push({ born: rt + i * 0.18, from });
+      const from = t ? [t.wx, t.wy] : hauling ? P(M.haulerAt[0] + 0.3, M.haulerAt[1]) : P(0, 0.3);
+      const count = typeof n === 'number' ? n : 1;
+      for (let i = 0; i < Math.min(5, count); i++) fishFx.push({ born: rt + i * 0.18, from });
     }
-    still(() => {
+    {
       const [x0, y0, x1, y1] = M.fishBox;
-      const box = P((x0 + x1) / 2, (y0 + y1) / 2, 0.05);
+      const boxP = P((x0 + x1) / 2, (y0 + y1) / 2, hd + 0.2);
       for (let i = fishFx.length - 1; i >= 0; i--) {
         const f = fishFx[i];
         const k = (tw - f.born) / 0.9;
@@ -507,138 +1064,66 @@ export function createBoat() {
           continue;
         }
         if (k < 0) continue;
-        const X = lerp(f.from[0], box[0], k);
-        const Y = lerp(f.from[1], box[1], k) - Math.sin(Math.PI * k) * 0.42 * S;
-        b.save();
-        b.translate(X, Y);
-        b.rotate(-0.9 + k * 2.2);
-        b.beginPath();
-        b.ellipse(0, 0, 0.075 * S, 0.028 * S, 0, 0, TAU);
-        b.fillStyle = col('#dfe7ea');
-        b.fill();
-        ink(0.7, 0.9);
-        b.beginPath();
-        b.moveTo(-0.07 * S, 0);
-        b.lineTo(-0.115 * S, -0.03 * S);
-        b.lineTo(-0.115 * S, 0.03 * S);
-        b.closePath();
-        b.fillStyle = col('#9fb4bd');
-        b.fill();
-        ink(0.6, 0.9);
-        b.restore();
-      }
-    });
-
-    // ---- the brush marks over the boat
-    const key = `${LW}x${LH}:${p.line}`;
-    if (texKey !== key) {
-      texKey = key;
-      tex = document.createElement('canvas');
-      tex.width = LW;
-      tex.height = LH;
-      const x = tex.getContext('2d');
-      x.lineCap = 'round';
-      for (let i = 0; i < 700; i++) {
-        const j = h2(i, 3);
-        const len = (10 + j * 22) * u;
-        const ang = (h2(i, 4) - 0.5) * 0.7;
-        const cx = h2(i, 1) * LW;
-        const cy = h2(i, 2) * LH;
-        x.strokeStyle = i % 2 ? rgba('#fff4dc', 0.16) : rgba(p.line, 0.13);
-        x.lineWidth = (3 + h2(i, 5) * 5) * u;
-        x.beginPath();
-        x.moveTo(cx - (Math.cos(ang) * len) / 2, cy - (Math.sin(ang) * len) / 2);
-        x.lineTo(cx + (Math.cos(ang) * len) / 2, cy + (Math.sin(ang) * len) / 2);
-        x.stroke();
-      }
-    }
-    b.setTransform(1, 0, 0, 1, 0, 0);
-    b.globalCompositeOperation = 'source-atop';
-    b.drawImage(tex, 0, 0);
-    b.globalCompositeOperation = 'source-over';
-
-    // ---- onto the picture: the boat rides the swell and leans into a turn
-    const amp = o.amp == null ? 1 : o.amp;
-    const midY = 1.06 * S * FORE; // the hull's middle, measured up from the stern
-    ctx.save();
-    ctx.translate(view.cx, view.cy + (o.moored ? 0.4 : 1) * Math.sin(tw * 1.3) * 2.2 * u * amp);
-    ctx.rotate((o.moored ? 0.4 : 1) * Math.sin(tw * 0.9 + 1) * 0.022 * amp + clamp(o.yaw || 0, -0.5, 0.5) * 0.7);
-    const toX = (X) => X;
-    const toY = (Y) => Y + midY;
-
-    // 曳き縄：船尾（張り出し竿の先）から後ろの海へ
-    if (sea && st.trollLines) {
-      still(() => {
-        st.trollLines.forEach((l, i) => {
-          if (!l.active) return;
-          const off = clamp((l.offset || 0) / 3.54, -1.3, 1.3);
-          const wide = Math.abs(off) > 0.8 && st.trollId === 'troll_tr2';
-          const sgn = off < 0 ? -1 : 1;
-          const from = wide ? P(sgn * 1.28, -0.5, 0.26) : P(sgn * 0.62, 0.1, 0.2);
-          const far = clamp((l.len || 40) / 40, 0.15, 1);
-          const ex = off * S * 1.25;
-          const ey = (0.2 + 1.1 * far) * S;
-          ctx.strokeStyle = rgba(night > 0.5 ? '#cfd8e8' : '#f6f6f0', 0.8);
-          ctx.lineWidth = 0.9 * u;
-          ctx.beginPath();
-          ctx.moveTo(toX(from[0]), toY(from[1]));
-          ctx.quadraticCurveTo(toX((from[0] + ex) / 2), toY((from[1] + ey) / 2 + 6 * u), toX(ex), toY(ey));
-          ctx.stroke();
-          const ph = (tw * 0.8 + i * 0.37) % 1;
-          ctx.strokeStyle = rgba(p.crest, 0.75 * (1 - ph));
-          ctx.lineWidth = 1.2 * u;
-          ctx.beginPath();
-          ctx.moveTo(toX(ex) - (4 + ph * 12) * u, toY(ey) + (2 + ph * 8) * u);
-          ctx.lineTo(toX(ex), toY(ey));
-          ctx.lineTo(toX(ex) + (4 + ph * 12) * u, toY(ey) + (2 + ph * 8) * u);
-          ctx.stroke();
-        });
-      });
-    }
-    // 延縄：入れるときは船尾から後ろへ、揚げるときは揚げ縄機へ右前から
-    if (sea && st.llMode) {
-      still(() => {
-        const set = st.llMode === 'set';
-        const from = set ? P(-0.12, 0.08, 0.06) : P(M.haulerAt[0], M.haulerAt[1], 0.12);
-        const to = set ? [-0.5 * S, 1.25 * S] : [from[0] + 1.5 * S, from[1] - 0.28 * S];
-        ctx.strokeStyle = rgba(night > 0.5 ? '#d8d0b8' : '#f0e6c8', 0.9);
-        ctx.lineWidth = 1.3 * u;
+        const X = lerp(f.from[0], boxP[0], k);
+        const Y = lerp(f.from[1], boxP[1], k) - Math.sin(Math.PI * k) * 0.5 * S;
+        ctx.save();
+        ctx.translate(X, Y);
+        ctx.rotate(-0.9 + k * 2.2 + Math.sin(tw * 30 + i) * 0.2);
+        const g = ctx.createLinearGradient(0, -0.035 * S, 0, 0.035 * S);
+        g.addColorStop(0, L('#4a6a84'));
+        g.addColorStop(0.45, L('#c8d4dc'));
+        g.addColorStop(1, L('#f4f6f6'));
+        ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.moveTo(toX(from[0]), toY(from[1]));
-        ctx.quadraticCurveTo(toX((from[0] + to[0]) / 2), toY((from[1] + to[1]) / 2 + 10 * u), toX(to[0]), toY(to[1]));
-        ctx.stroke();
-        // the branch lines hang from it
-        for (let k = 1; k < 5; k++) {
-          const f = ((k / 5 + (set ? 1 : -1) * tw * 0.12) % 1 + 1) % 1;
-          const X = lerp(from[0], to[0], f);
-          const Y = lerp(from[1], to[1], f) + Math.sin(Math.PI * f) * 5 * u;
-          ctx.strokeStyle = rgba('#f6f6f0', 0.6);
-          ctx.lineWidth = 0.8 * u;
-          ctx.beginPath();
-          ctx.moveTo(toX(X), toY(Y));
-          ctx.lineTo(toX(X) + 2 * u, toY(Y) + 9 * u);
-          ctx.stroke();
-        }
-      });
+        ctx.ellipse(0, 0, 0.09 * S, 0.032 * S, 0, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = L('#8aa0ae');
+        ctx.beginPath();
+        ctx.moveTo(-0.08 * S, 0);
+        ctx.lineTo(-0.135 * S, -0.036 * S);
+        ctx.lineTo(-0.12 * S, 0);
+        ctx.lineTo(-0.135 * S, 0.036 * S);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
     }
-    ctx.drawImage(layer, -ox, midY - oy);
-    // 集魚灯の光
+
+    // ---------------------------------------------------------------- lights
+    if (night > 0.3 && sea) {
+      ctx.globalCompositeOperation = 'lighter';
+      for (const [xx, hex] of [[-0.48, '#ff5a4a'], [0.48, '#5aff8a']]) {
+        const [X, Y] = P(xx, -1.9, sheer(-1.9) + 0.03);
+        const g = ctx.createRadialGradient(X, Y, 0, X, Y, 7 * u);
+        g.addColorStop(0, rgba(hex, 0.95 * night));
+        g.addColorStop(1, rgba(hex, 0));
+        ctx.fillStyle = g;
+        ctx.fillRect(X - 7 * u, Y - 7 * u, 14 * u, 14 * u);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
     if (st.lightsOn && sea) {
-      const X = toX(lampP[0]);
-      const Y = toY(lampP[1]);
+      // 集魚灯：灯りのまわりと、甲板が明るくなる
       const R = 1.5 * S;
-      const g = ctx.createRadialGradient(X, Y, 0, X, Y, R);
-      g.addColorStop(0, 'rgba(255,228,150,0.62)');
-      g.addColorStop(0.28, 'rgba(255,215,130,0.18)');
-      g.addColorStop(1, 'rgba(255,215,130,0)');
+      const g = ctx.createRadialGradient(lampP[0], lampP[1], 0, lampP[0], lampP[1], R);
+      g.addColorStop(0, 'rgba(255,232,160,0.6)');
+      g.addColorStop(0.1, 'rgba(255,222,140,0.24)');
+      g.addColorStop(0.4, 'rgba(255,214,130,0.09)');
+      g.addColorStop(1, 'rgba(255,214,130,0)');
       ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = g;
-      ctx.fillRect(X - R, Y - R, R * 2, R * 2);
+      ctx.fillRect(lampP[0] - R, lampP[1] - R, R * 2, R * 2);
       ctx.globalCompositeOperation = 'source-over';
     }
     ctx.restore();
-    return { size: S, length: 2.12 * S * FORE, animating: fishFx.length > 0 || wMoving || cMoving };
+    return { size: S, length: LEN * S * FORE, animating: fishFx.length > 0 || wMoving || cMoving };
   }
 
-  return { draw, sizeOf: (model) => (MODELS[model] || MODELS.skiff_1).size, stationNames: (model) => Object.keys((MODELS[model] || MODELS.skiff_1).stations) };
+  return {
+    draw,
+    /** The boat's width and its length on the screen (pixels) for a picture H high. */
+    dims: (model, H) => ({ size: modelOf(model).size * H, length: LEN * modelOf(model).size * H * FORE }),
+    sizeOf: (model) => modelOf(model).size,
+    stationNames: (model) => Object.keys(modelOf(model).stations),
+  };
 }

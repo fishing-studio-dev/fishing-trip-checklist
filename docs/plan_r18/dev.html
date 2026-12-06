@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>景色の試し（PLAN_R18）</title>
+<style>
+  html, body { margin: 0; background: #111; }
+  canvas { display: block; }
+  #grid { display: grid; gap: 4px; }
+  .cell { position: relative; }
+  .cell span { position: absolute; left: 6px; top: 4px; font: 12px sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+</style>
+</head>
+<body>
+<div id="grid"></div>
+<script type="module">
+// 試しの画面：ゲームの景色（scene2d.js）に、手で作った状態を渡して描く。
+// ?cells=season=summer,clock=10;season=winter,weather=rough,wind=9.5&cols=2&w=640&h=360
+// 1つのマスの指定：season, weather, clock（時）, wind, vis, model, x, y, heading（rad）か lead（太陽・月からのずれ）,
+// mode（sea|port）, gear（rods|troll|troll2|ll|haul|ika）, work, crew, speed, lights, t（実時間 s）, land（数）
+import { createScene } from '../../game/src/ui/scene2d.js';
+import { skyBodies } from '../../game/src/ui/scenery.js';
+const q = new URLSearchParams(location.search);
+const cols = +(q.get('cols') || 1);
+const w = +(q.get('w') || 1280);
+const h = +(q.get('h') || 720);
+const SUNS = { spring: [5.4, 18.9], summer: [5.2, 19.4], autumn: [6.4, 17.5], winter: [7.3, 17.4], '': [5.5, 18.5] };
+const grid = document.getElementById('grid');
+grid.style.gridTemplateColumns = `repeat(${cols}, ${w}px)`;
+const cells = (q.get('cells') || 'season=summer').split(';').map((s) => Object.fromEntries(s.split(',').filter(Boolean).map((kv) => kv.split('='))));
+const stat = [];
+const scenes = [];
+for (const c of cells) {
+  const div = document.createElement('div');
+  div.className = 'cell';
+  const cv = document.createElement('canvas');
+  cv.style.width = w + 'px';
+  cv.style.height = h + 'px';
+  div.appendChild(cv);
+  if (q.get('label') !== '0') {
+    const sp = document.createElement('span');
+    sp.textContent = Object.entries(c).map(([k, v]) => `${k}=${v}`).join(' ');
+    div.appendChild(sp);
+  }
+  grid.appendChild(div);
+  const scene = createScene(cv);
+  scene.setPixelRatio(+(q.get('pr') || 1));
+  const season = c.season || '';
+  const sunT = SUNS[season] || SUNS[''];
+  const sun = { sunrise: sunT[0] * 3600, sunset: sunT[1] * 3600 };
+  const clock = +(c.clock || 10);
+  const bodies = skyBodies(clock * 3600, sun);
+  const body = bodies.sun || bodies.moon;
+  const heading = c.heading != null ? +c.heading : body ? body.az + +(c.lead || 0.3) : 0;
+  const gear = c.gear || 'rods';
+  const model = c.model || 'skiff_1';
+  const rodOn = gear === 'rods' || gear === 'ika';
+  const st = (rt) => ({
+    mode: c.mode || 'sea',
+    cues: c.cues ? [{ kind: 'birds', x: +(c.x || 2300) + Math.sin(heading + 0.2) * 260, y: +(c.y || 12700) + Math.cos(heading + 0.2) * 260, strength: 0.9 }, { kind: 'nabura', x: +(c.x || 2300) + Math.sin(heading - 0.25) * 120, y: +(c.y || 12700) + Math.cos(heading - 0.25) * 120, strength: 0.8 }] : [],
+    visibility: +(c.vis || 3000),
+    lightsOn: c.lights === '1',
+    boat: { x: +(c.x || 2300), y: +(c.y || 12700), heading, speed: +(c.speed || 0) },
+    gameTime: clock * 3600,
+    sun,
+    season,
+    windSpeed: +(c.wind || 3),
+    windDir: c.windDir != null ? +c.windDir : 0.7,
+    swell: c.swell ? 1 : 0,
+    murk: c.murk ? 1 : 0,
+    boatModel: model,
+    reels: rodOn ? (model === 'skiff_1' ? { starboard: 'reel_hand', port: 'reel_electric' } : { starboard: 'reel_electric', port: 'reel_electric', bowStarboard: 'machine_af1', bowPort: 'machine_af1' }) : {},
+    trollId: gear === 'troll' ? 'troll_tr1' : gear === 'troll2' ? 'troll_tr2' : null,
+    hlLines: rodOn ? [{ station: 'starboard', active: true, depth: 30 }, { station: 'port', active: true, depth: 30 }, { station: 'bowStarboard', active: true }, { station: 'bowPort', active: true }] : null,
+    trollLines: gear.startsWith('troll') ? [{ active: true, offset: -3, len: 40 }, { active: true, offset: 3, len: 40 }, { active: true, offset: -4.5, len: 40 }, { active: true, offset: 4.5, len: 40 }] : null,
+    working: c.work || null,
+    longlineId: gear === 'll' || gear === 'haul' ? 'longline_1' : null,
+    haulerId: gear === 'haul' ? 'hauler_1' : null,
+    crew: c.crew === '1' ? 1 : 0,
+    crewStation: c.crewStation || 'fishbox',
+    crewWorking: c.crew === '1' && !!c.work,
+    buoys: gear === 'll' || gear === 'haul' ? [{ x: +(c.x || 2300) + Math.sin(heading + 0.3) * 60, y: +(c.y || 12700) + Math.cos(heading + 0.3) * 60 }] : null,
+    llMode: gear === 'll' ? 'set' : gear === 'haul' ? 'haul' : null,
+    station: c.station || (gear === 'll' ? 'stern' : gear === 'haul' ? 'hauler' : gear.startsWith('troll') ? 'stern' : c.work ? 'starboard' : 'helm'),
+    weather: c.weather || 'fine',
+    realTime: rt,
+    realDt: 1 / 12,
+    snapCamera: false,
+    newLandings: [],
+  });
+  const t0 = +(c.t || 3.7);
+  const x = cv.getContext('2d');
+  const a = performance.now();
+  scene.render(st(t0));
+  for (let i = 1; i <= +(q.get('warm') || 0); i++) scene.render(st(t0 - 100 + i / 12));
+  scene.render(st(t0));
+  x.getImageData(0, 0, 1, 1);
+  const b = performance.now();
+  const N = +(q.get('n') || 12);
+  for (let i = 1; i <= N; i++) scene.render(st(t0 + i / 12));
+  x.getImageData(0, 0, 1, 1);
+  const frame = (performance.now() - b) / N;
+  stat.push({ first: Math.round(b - a), frame: +frame.toFixed(1), sky: scene.info().skyLeft });
+  scenes.push({ scene, st, t: t0 + N / 12 });
+}
+window.stat = stat;
+if (q.get('anim')) {
+  const loop = () => {
+    for (const s of scenes) {
+      s.t += 1 / 60;
+      s.scene.render(s.st(s.t));
+    }
+    requestAnimationFrame(loop);
+  };
+  loop();
+}
+window.done = true;
+</script>
+</body>
+</html>
