@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   paletteHour, paletteMix, paletteAt, skyBodies, viewOf, bearingX, distY,
-  coastHeight, islandHeight, landProfile,
+  coastHeight, islandHeight, landProfile, tune, lit,
 } from '../src/ui/scenery.js';
 import { isLand, ISLANDS } from '../src/core/sea.js';
 
@@ -34,7 +34,8 @@ test('paletteAt: cached, five sky stops, weather, fog and night', () => {
   const fine = paletteAt(12);
   const cloudy = paletteAt(12, { weather: 'cloudy' });
   assert.notEqual(cloudy.id, fine.id);
-  assert.equal(cloudy.overcast, 1);
+  assert.equal(cloudy.overcast, 0.7);
+  assert.equal(paletteAt(12, { weather: 'rough' }).overcast, 0.9);
   assert.ok(paletteAt(12, { visibility: 700 }).fog > 0);
   assert.equal(paletteAt(12, { visibility: 3000 }).fog, 0);
   assert.equal(paletteAt(22).night, 1);
@@ -107,4 +108,34 @@ test('landProfile: where the shore is, and that it is the same as the chart', ()
     assert.ok(isLand(1800 + Math.sin(az) * (s.shore[i] + 1), 12600 + Math.cos(az) * (s.shore[i] + 1)), `island land at ${i}`);
   }
   assert.ok(n2 > 50);
+});
+
+test('paletteAt: the four seasons give four different seas and lands', () => {
+  const ss = ['spring', 'summer', 'autumn', 'winter'];
+  const ps = ss.map((season) => paletteAt(12, { season }));
+  assert.equal(new Set(ps.map((p) => p.seaMid)).size, 4);
+  assert.equal(new Set(ps.map((p) => p.landLit)).size, 4);
+  for (const i of [0, 2, 3]) assert.ok(ps[i].accentK > 0, ss[i]);
+  assert.equal(ps[1].accentK, 0);
+});
+
+test("paletteAt: wind makes the waves, a typhoon's swell and the murk after a rough day", () => {
+  const calm = paletteAt(12, { wind: 1 });
+  assert.equal(calm.wave, 'calm');
+  assert.ok(calm.mirror > 0);
+  assert.equal(paletteAt(12, { wind: 4 }).wave, 'normal');
+  const chop = paletteAt(12, { wind: 9 });
+  assert.equal(chop.wave, 'chop');
+  assert.ok(chop.whitecap > 0.5);
+  near(paletteAt(12, { swell: true }).amp, paletteAt(12, {}).amp * 1.35, 1e-9);
+  const base = paletteAt(12, {});
+  const murky = paletteAt(12, { murk: true });
+  assert.notEqual(murky.id, base.id);
+  assert.notEqual(murky.seaMid, base.seaMid);
+  assert.equal(murky.murk, 1);
+});
+
+test('tune and lit: grey stays grey, white light changes nothing', () => {
+  assert.equal(tune('#808080', 1.5, 1).toLowerCase(), '#808080');
+  assert.equal(lit('#336699', '#ffffff').toLowerCase(), '#336699');
 });
