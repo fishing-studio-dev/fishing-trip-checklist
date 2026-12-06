@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>リアル調の試し（PLAN_R17）</title>
+<style>
+  html, body { margin: 0; background: #111; }
+  canvas { display: block; }
+  #grid { display: grid; gap: 4px; }
+</style>
+</head>
+<body>
+<div id="grid"></div>
+<script type="module">
+import { Real } from './real.js';
+const q = new URLSearchParams(location.search);
+const time = q.get('time') || 'day';
+const ids = (q.get('looks') || '31').split(',').map(Number);
+const cols = +(q.get('cols') || 1);
+const w = +(q.get('w') || 1280);
+const h = +(q.get('h') || 720);
+const t0 = +(q.get('t') || 3.7);
+const grid = document.getElementById('grid');
+grid.style.gridTemplateColumns = `repeat(${cols}, ${w}px)`;
+const cvs = ids.map((id) => {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  grid.appendChild(c);
+  return { id, c, x: c.getContext('2d') };
+});
+const stat = {};
+const times = time.split(',');
+let k = 0;
+for (const cv of cvs) {
+  const tm = times[k % times.length];
+  k++;
+  const a = performance.now();
+  Real.draw(cv.x, w, h, cv.id, tm, t0, { panel: q.get('panel') === '1', skip: q.get('skip') || '' });
+  const b = performance.now();
+  let n = 0;
+  const N = 20;
+  cv.x.getImageData(0, 0, 1, 1);
+  const b2 = performance.now();
+  for (let i = 0; i < N; i++) Real.draw(cv.x, w, h, cv.id, tm, t0 + i * 0.033, { panel: q.get('panel') === '1', skip: q.get('skip') || '' });
+  cv.x.getImageData(0, 0, 1, 1);
+  n = (performance.now() - b2) / N;
+  Real.draw(cv.x, w, h, cv.id, tm, t0, { panel: q.get('panel') === '1', skip: q.get('skip') || '' });
+  stat[`${cv.id}:${tm}`] = { first: +(b - a).toFixed(0), frame: +n.toFixed(2) };
+}
+window.stat = stat;
+if (q.get('anim')) {
+  let t = t0;
+  const loop = () => { t += 0.033; for (const cv of cvs) Real.draw(cv.x, w, h, cv.id, times[0], t, {}); requestAnimationFrame(loop); };
+  loop();
+}
+window.done = true;
+</script>
+</body>
+</html>
