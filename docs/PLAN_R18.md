@@ -48,14 +48,74 @@
    - `docs/VALIDATION.md` の最後に「## PLAN_R18 段1〜3（景色を素直な写真ふうに）の確かめ（2026-12-06）」：上の確かめの結果と数字、`dist/ryoshi-game.html` の大きさ。計画役が測った 1 コマの時間（GPU なしの試験機、`getImageData` まで含む）：640×360 で 6.6〜11.8ms、1280×720 で 15〜32ms（晴れ 15〜19、くもり・時化 24〜32）。最初の 1 コマは 0.4〜2.0 秒（雲の絵を作る）。
 6. コミット（`game/src/ui/*.js`・`game/tests/scenery.test.js`・`docs/` の変更と `docs/plan_r18/`・`docs/PLAN_R18.md` をまとめて）して push（ブランチ `ccr-54e180b6-f3sg4p`）。公開版の出し直しは計画役が行う。
 
-## 段4（計画役・high → Sonnet・medium）：漁の動きと釣れた魚を絵で
+## 段4（計画役・済み）：漁の動きと釣れた魚の絵
 
-- 計画役が描く：漁法ごとの動き（一本釣り・泳がせ・イカ・根魚・ジギング・曳き縄・延縄の投入と揚げ・落とし込み）。竿の曲がり、糸の角度、しゃくり、取り込み、タモ、魚を外す、仕掛けを入れる。
-- 釣れた魚を魚種ごとに見分けられる形と色で描く（21 種）。甲板・魚箱に見える形で残す。
-- Sonnet がつなぐ：`newLandings` に魚種と大きさ（`ev.fish[{ species, size }]`）、漁法（`methodId`）と段階（`phase`）を景色へ渡す。テスト。
-- 段4の細かい手順は、段3が終わってから計画役がここに書き足す。
+- `ui/fish2d.js`（新）：魚を横から見た姿で描く。21 種を形（体の高さ・頭の丸み・尾の形・背びれ）と色・模様（アジの黄色い線、サバの波模様、ブリ・ヒラマサの黄色い帯、マダイの青い点、キジハタの橙の点、アカハタの赤い帯、イカ 2 種 ほか）で描き分ける（`FISH_LOOK`）。長さは重さから（`fishCm`）。試し描き：`docs/plan_r18/fish.html?fit=1`。
+- `ui/boat2d.js`：
+  - **釣果の箱**：海にいて魚が 1 尾でもあれば、ふたの無い白い箱（氷）を甲板に置き、魚種の割合で 6 尾まで並べる（`st.hold`）。
+  - **取り込み**：糸が海に入る所でしぶき → 魚種の姿で弧を描いて箱へ（0.9 秒）→ 箱の上で 2.6 秒はねる（`st.newLandings` の 1 尾ずつ）。
+  - **竿**：漁法（`st.method`）と段階（`hlLines[i].phase`）で動きを変える。回収・やり取りは魚の数（`hooked`）だけ曲がり、糸の入る所が白く泡立つ。ジギングはしゃくり上げ、根魚は底たたき、イカは大きくゆっくり誘って止める、泳がせ・落とし込みは糸が離れた所で生き餌が泳ぐ、サビキ（`sabiki`）は穂先がふるえる、根掛かり（`snag`）は曲がったまま。
+  - **人**：`work` が `jig`（しゃくる）・`fight`（のけぞって耐える）・`prep`（かがんで仕掛けを作る）・`retrieve`・`unhook` で姿勢と手が変わる。
+- 絵は景色に渡された値を写すだけで、魚群の状態は読まない（方針どおり）。
+
+## 段5（Sonnet・medium）：段4のつなぎ込み・テスト・記録
+
+絵のコード（`game/src/ui/fish2d.js`・`boat2d.js`）と `docs/plan_r18/dev.html`・`fish.html`・`docs/DECISIONS.md`（C404）は計画役がコミット済み。絵のコードの中身は変えない。
+
+1. `game/src/ui/main.js`：
+   - `function consumeEvents` の定義のすぐ上（モジュールの階層）に `const landedNow = []; // fish landed since the last frame, for the sea picture: { species, kg }` を足す。
+   - `consumeEvents` の中の `landed += ev.fish.length;` の次の行に `for (const f of ev.fish) landedNow.push({ species: f.species, kg: f.kg });` を足す。
+   - `frame` の中の
+     ```js
+         const n = consumeEvents(v);
+         if (n) newLandings = [n];
+     ```
+     を
+     ```js
+         const n = consumeEvents(v);
+         if (n) newLandings = landedNow.slice(0, 12);
+         landedNow.length = 0;
+     ```
+     に直す。
+   - `function consumeEvents` のすぐ上に次の関数を足す：
+     ```js
+     /** The catch aboard for the sea picture: one entry per species with its count and mean weight. */
+     function holdForScene(v) {
+       const out = [];
+       for (const [species, c] of Object.entries(v.hold.counts)) {
+         let n = 0;
+         let kg = 0;
+         for (const [size, k] of Object.entries(c)) {
+           const sz = SPECIES[species].sizes[size];
+           if (!k || !sz) continue;
+           n += k;
+           kg += k * sz.kg;
+         }
+         if (n) out.push({ species, n, kg: kg / n });
+       }
+       return out;
+     }
+     ```
+   - `scene.render({ … })` の中：
+     - `hlLines:` の行の `({ station: stationOfLine(l), active: […].includes(l.phase), depth: l.depth })` を `({ station: stationOfLine(l), active: ['drop', 'fish', 'adjust', 'retrieve', 'fight', 'jig', 'sabiki', 'snag'].includes(l.phase), depth: l.depth, phase: l.phase, hooked: l.hooks ? l.hooks.filter((h) => h.fish).length : 0 })` に直す。
+     - `trollLines:` の行の返すオブジェクトに `phase: l.phase` を足す（ほかはそのまま）。
+     - `murk:` の行の次に 2 行足す：
+       ```js
+               method: atSea && v.op && (isOperating(v) || isTrolling(v) || isLonglining(v)) ? v.op.methodId : null,
+               hold: atSea ? holdForScene(v) : null,
+       ```
+   - `working` の式（`{ haul: 'retrieve', fight: 'retrieve', deploy: 'unhook' }[busy.phase] || busy.phase`）を、一本釣りの仲間（`hl` があるとき）は `fight` をそのまま渡すように直す：`let working = busy ? (hl ? busy.phase : { haul: 'retrieve', fight: 'retrieve', deploy: 'unhook' }[busy.phase] || busy.phase) : null;`
+   - `active` に段階を足したことで e2e の見た目以外の数字が変わらないこと（`simgolden` が同じ）を確かめる。
+2. `game/tests/fish2d.test.js`（新）：
+   - 「every species has a look」：`core/data.js` の `SPECIES` の id がすべて `FISH_LOOK` にある。`FISH_LOOK` の id がすべて `SPECIES` にある。
+   - 「fishCm grows with the weight; fishUnits stays between 0.07 and 0.6」：`fishCm('buri', 5) > fishCm('buri', 2)`、`fishCm('aji', 0.25)` は 20〜35、`fishCm('buri', 5)` は 65〜95。全種で `fishUnits(id, 0.01) >= 0.07`、`fishUnits(id, 80) <= 0.6`。
+   - 「drawFish draws every species without an error」：何でも受ける偽の ctx（`new Proxy({}, { get: (t, k) => (k === 'createLinearGradient' || k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : typeof k === 'string' ? (t[k] !== undefined ? t[k] : () => {}) : undefined), set: (t, k, v) => { t[k] = v; return true; } })`）に、全種を `len` 12・40・200、`flap` −1・0・1 で描いて例外が出ない。
+3. 確かめ（`game/` の中で、同時に走らせない）：`npm run lint`、`npm test`（434 + 3 = 437 件）、`npm run build:page`、`npm run e2e`（199/199）、`node tests/e2e/mobile.cjs`（156/156）、`node tools/simgolden.mjs`（前と同じ）。絵の中身に関わる落ち方は直さず「未決事項」に書いて止まる。
+4. 記録：`docs/STATUS.md` のいちばん上に 1 行（「（2026-12-06）PLAN_R18 段4・段5：漁の動きと釣れた魚が景色で見える（C404）。…数字…。次：ユーザーの試遊」）。`docs/VALIDATION.md` の最後に「## PLAN_R18 段4・段5（漁の動きと釣れた魚の絵）の確かめ（2026-12-06）」。計画役が測った 1 コマ（GPU なしの試験機、960×540）：12〜25ms。
+5. コミットして push（`game/src/ui/main.js`・`game/tests/fish2d.test.js`・`docs/STATUS.md`・`docs/VALIDATION.md`）。公開版の出し直しは計画役が行う。
 
 ## 未決事項
 
 1. **雨**：ゲームの天気（晴れ・くもり・時化・霧）に雨が無い。絵だけに雨を足すと中身と食い違うので、今は描かない。雨の日を入れるなら天気の作り（`core/sea.js weatherOf`）から足す（別の計画）。
 2. PLAN_R17 の未決事項 3（視野の外の鳥山の印）・4（ほかの船）はそのまま残っている。
+3. **もっと先の絵**（計画役の案。ユーザーが試してから決める）：延縄の枝に掛かった魚が上がってくる所、タモ・ギャフ、生き餌の桶の中の魚、イカの墨、スマホの小さい画面での魚の見え方。

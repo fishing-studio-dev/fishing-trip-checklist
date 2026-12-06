@@ -3,6 +3,7 @@
 // 形は「船の単位」（幅の半分が 0.5、長さが 3.0、船尾が y=0、船首が y=-3.0、右舷が +x、高さ h）で持ち、斜めから見た形に写す。
 import { TAU, h2, clamp, lerp, mixHex, rgba, lit } from './scenery.js';
 import { smooth, foamPuffsIn, canvasOf } from './sceneTex.js';
+import { drawFish, fishUnits } from './fish2d.js';
 
 const LEN = 3.0; // the hull's length in boat units (the beam is 1)
 const FORE = 0.6; // how much a length along the deck is foreshortened (the eye looks down at about 37°)
@@ -30,6 +31,7 @@ const MODELS = {
       fishbox: { pos: [0, -0.98], arm: [0, -1.2, 0.3] },
     },
     fishBox: [-0.15, -1.14, 0.15, -1.5],
+    tray: [-0.38, -0.36, 0.06, -0.68],
     baskets: [[-0.27, -0.66], [-0.28, -0.96]],
     haulerAt: [0.44, -2.0],
     lampAt: [0, -1.92],
@@ -54,7 +56,8 @@ const MODELS = {
       fishbox: { pos: [-0.06, -0.42], arm: [0.14, -0.44, 0.36] },
     },
     fishBox: [0.1, -0.26, 0.4, -0.6],
-    baskets: [[-0.29, -0.44], [-0.14, -0.28]],
+    tray: [-0.45, -0.05, -0.07, -0.33],
+    baskets: [[-0.36, -0.5], [-0.37, -0.72]],
     haulerAt: [0.44, -2.2],
     lampAt: [0, -1.06],
   },
@@ -80,7 +83,7 @@ export function grain() {
     im.data[i * 4] = dark ? 20 : 255;
     im.data[i * 4 + 1] = dark ? 24 : 255;
     im.data[i * 4 + 2] = dark ? 34 : 250;
-    im.data[i * 4 + 3] = Math.min(255, Math.abs(v) * 2 * 255 * (dark ? 0.16 : 0.1));
+    im.data[i * 4 + 3] = Math.min(255, Math.abs(v) * 2 * 255 * (dark ? 0.1 : 0.06));
   }
   g.putImageData(im, 0, 0);
   return grainTile;
@@ -91,6 +94,7 @@ export function createBoat() {
   const worker = { x: 0.1, y: -0.5, model: '' };
   const crew = { x: 0, y: -0.98 };
   const fishFx = [];
+  const caught = []; // what came aboard while this picture was up (used when the scene gives no `hold`)
   let lastRt = 0;
 
   /**
@@ -482,6 +486,59 @@ export function createBoat() {
       });
     }
 
+    // 釣れた魚：ふたの無い白い箱に氷、その上に魚（何が釣れたかを絵で見せる。PLAN_R18 段4）
+    const holdList = (() => {
+      const src = st.hold && st.hold.length ? st.hold : null;
+      const out = [];
+      if (src) {
+        const total = src.reduce((a, h) => a + h.n, 0);
+        const sorted = src.filter((h) => h.n > 0).sort((a, b) => b.n - a.n || (a.species < b.species ? -1 : 1));
+        for (const h of sorted) {
+          const k = Math.max(1, Math.round((6 * h.n) / Math.max(1, total)));
+          for (let i = 0; i < k && out.length < 6; i++) out.push({ species: h.species, kg: h.kg || 0.3 });
+        }
+      } else for (const f of caught.slice(-6)) out.push(f);
+      return out;
+    })();
+    /** A fish lying flat on a level at height h: (x, y) boat units, turned by `ang` in the deck's plane. */
+    const flatFish = (f, x, y, h, ang, o = {}) => {
+      const [X, Y] = P(x, y, h);
+      ctx.save();
+      ctx.translate(X, Y);
+      ctx.scale(1, FORE + 0.12);
+      ctx.rotate(ang);
+      drawFish(ctx, f.species, clamp(fishUnits(f.species, f.kg) * 1.5, 0.15, o.max || 0.56) * S * (o.k || 1), { light: p.light, shade: p.shade, seed: o.seed || 0, flap: o.flap || 0, wet: 0.7 * (0.4 + 0.6 * show) });
+      ctx.restore();
+    };
+    const trayAt = M.tray;
+    if (sea && holdList.length) {
+      const [x0, y0, x1, y1] = trayAt;
+      add(y0 + 0.02, () => {
+        const th = hd + 0.07;
+        box(x0, y0, x1, y1, th, '#f2f4f2', '#e4e8e6');
+        // ice inside
+        path([[x0 + 0.02, y0 - 0.02, th], [x1 - 0.02, y0 - 0.02, th], [x1 - 0.02, y1 + 0.02, th], [x0 + 0.02, y1 + 0.02, th]]);
+        fill(sideGrad(x0, x1, y0, th, '#cfe2ea', 0.35));
+        for (let i = 0; i < 26; i++) {
+          const [X, Y] = P(lerp(x0 + 0.03, x1 - 0.03, h2(i, 201)), lerp(y0 - 0.03, y1 + 0.03, h2(i, 203)), th);
+          ctx.fillStyle = rgba(L('#ffffff'), 0.55 + 0.4 * h2(i, 205));
+          ctx.fillRect(X, Y, Math.max(1, 0.016 * S), Math.max(1, 0.01 * S));
+        }
+        // the fish, the far ones first
+        const n = holdList.length;
+        const rows = n > 3 ? 2 : 1;
+        const per = Math.ceil(n / rows);
+        const max = (x1 - x0) * (per > 2 ? 0.62 : 0.86);
+        holdList.forEach((f, i) => {
+          const r = Math.floor(i / per);
+          const c = i % per;
+          const fx = lerp(x0, x1, (c + 0.5) / per) + (h2(i, 211) - 0.5) * 0.03;
+          const fy = lerp(y1, y0, (r + 0.5) / rows) + (h2(i, 213) - 0.5) * 0.02;
+          flatFish(f, fx, fy, th + 0.01 + r * 0.004, (i % 2 ? Math.PI : 0) + (h2(i, 217) - 0.5) * 0.4, { seed: i, max });
+        });
+      });
+    }
+
     // 延縄のかご（縄を入れた桶）
     if (st.longlineId) {
       for (const [x, y] of M.baskets) {
@@ -544,13 +601,45 @@ export function createBoat() {
       const line = lines.find((l) => l.station === name);
       const active = !!(line && line.active);
       const busy = active && st.station === name && st.working === 'retrieve';
-      const dip = active ? (busy ? 0.07 + 0.04 * Math.sin(tw * 9) : 0.03 + 0.016 * Math.sin(tw * 2.2 + sd.tip[0])) : 0;
+      const ph = line ? line.phase : null;
+      const hooked = line ? line.hooked || 0 : 0;
+      const sx = sd.tip[0] + sd.tip[1];
+      let dip = 0; // the tip pulled down by the weight on the line
+      let lift = 0; // the tip raised by the hand or the machine (しゃくり)
+      let out = 5; // how far from under the tip the line enters the water (u)
+      if (active && !ph) dip = busy ? 0.07 + 0.04 * Math.sin(tw * 9) : 0.03 + 0.016 * Math.sin(tw * 2.2 + sd.tip[0]);
+      else if (active) {
+        const method = st.method;
+        if (ph === 'retrieve' || ph === 'fight') dip = hooked ? Math.min(0.2, 0.1 + 0.025 * hooked) + 0.03 * Math.sin(tw * 11 + sx) : 0.035 + 0.012 * Math.sin(tw * 9 + sx);
+        else if (ph === 'snag') dip = 0.14;
+        else if (ph === 'drop') dip = 0.012;
+        else if (ph === 'sabiki') dip = 0.03 + 0.022 * Math.sin(tw * 17 + sx); // ベイトが付いて穂先がふるえる
+        else if (ph === 'jig' || method === 'jigging') {
+          // ワンピッチ：すばやくしゃくり上げて、巻きながら戻す
+          const c = (((tw * 1.15 + sx * 0.3) % 1) + 1) % 1;
+          lift = c < 0.28 ? 0.2 * Math.sin((c / 0.28) * Math.PI * 0.5) : 0.2 * (1 - (c - 0.28) / 0.72);
+          dip = 0.03;
+        } else if (method === 'negyo') dip = 0.02 + 0.04 * Math.pow(Math.max(0, Math.sin(tw * 4.4 + sx)), 6); // 底をたたく
+        else if (method === 'ika') {
+          const c = (((tw * 0.34 + sx * 0.2) % 1) + 1) % 1;
+          lift = c < 0.3 ? 0.11 * smooth(0, 0.3, c) : 0.11 * (1 - smooth(0.3, 0.55, c)); // 大きくゆっくり誘って、止める
+          dip = 0.02;
+        } else if (method === 'oyogase' || method === 'otoshikomi') {
+          dip = 0.025 + 0.012 * Math.sin(tw * 3.1 + sx) + 0.02 * Math.pow(Math.max(0, Math.sin(tw * 0.7 + sx)), 8); // 生き餌が泳いで穂先が動く
+          out = 20 + 8 * Math.sin(tw * 0.5 + sx);
+        } else {
+          dip = 0.028 + 0.012 * Math.sin(tw * 2.2 + sx);
+          lift = 0.05 * Math.pow(Math.max(0, Math.sin(tw * 1.5 + sx)), 3); // 軽い誘い
+        }
+      }
       const hb = sheer(sd.holder[1]);
       const sgn = Math.sign(sd.tip[0]);
       const hold = P(sd.holder[0], sd.holder[1], hb + 0.03);
-      const tip = P(sd.tip[0], sd.tip[1], hb + 0.42 - dip);
-      const water = [tip[0] + sgn * 5 * u, P(sd.tip[0], sd.tip[1], 0)[1] + 0.03 * S];
+      const tip = P(sd.tip[0] - sgn * dip * 0.5, sd.tip[1], hb + 0.42 - dip + lift);
+      const swim = out > 6 ? [Math.cos(tw * 0.9 + sx) * 5 * u, Math.sin(tw * 0.9 + sx) * 2 * u] : [0, 0];
+      const water = [P(sd.tip[0], sd.tip[1], 0)[0] + sgn * out * u + swim[0], P(sd.tip[0], sd.tip[1], 0)[1] + 0.03 * S + swim[1]];
       tips[name] = { x: tip[0], y: tip[1], wx: water[0], wy: water[1], active };
+      const fightK = active && hooked && (ph === 'retrieve' || ph === 'fight') ? 1 : 0;
       add(sd.holder[1], () => {
         // the rod: dark, thicker at the butt, with a thin light along it
         const mx = (hold[0] + tip[0]) / 2;
@@ -610,12 +699,23 @@ export function createBoat() {
           ctx.lineTo(water[0], water[1]);
           ctx.stroke();
           for (let k = 0; k < 2; k++) {
-            const ph = (((tw * 0.5 + k * 0.5 + Math.abs(sd.tip[1])) % 1) + 1) % 1;
-            ctx.strokeStyle = rgba(p.seaLight, 0.6 * (1 - ph));
+            const rp = (((tw * (fightK ? 1.4 : 0.5) + k * 0.5 + Math.abs(sd.tip[1])) % 1) + 1) % 1;
+            ctx.strokeStyle = rgba(p.seaLight, (fightK ? 0.85 : 0.6) * (1 - rp));
             ctx.lineWidth = Math.max(0.5, 0.9 * u);
             ctx.beginPath();
-            ctx.ellipse(water[0], water[1], (3 + ph * 14) * u, (1 + ph * 4) * u, 0, 0, TAU);
+            ctx.ellipse(water[0], water[1], (3 + rp * (fightK ? 22 : 14)) * u, (1 + rp * (fightK ? 6 : 4)) * u, 0, 0, TAU);
             ctx.stroke();
+          }
+          if (fightK) {
+            // the fish turns under the surface: white water where the line goes in
+            const pf = foamPuffsIn(mixHex(L('#ffffff'), '#8a98b4', night * 0.8));
+            for (let k = 0; k < 3; k++) {
+              const a = 0.5 + 0.5 * Math.sin(tw * (5 + k * 1.7) + k * 2 + sx);
+              const r = (5 + 5 * a) * u;
+              ctx.globalAlpha = 0.35 + 0.5 * a;
+              ctx.drawImage(pf[k], water[0] - r + Math.sin(tw * 3 + k * 2.1) * 4 * u, water[1] - r * 0.5, r * 2, r);
+            }
+            ctx.globalAlpha = 1;
           }
         }
       });
@@ -667,9 +767,11 @@ export function createBoat() {
         fx = dx / d;
         fy = dy / d;
       }
-      const cyc = q.work === 'retrieve' ? Math.sin(tw * 8 + q.seed) : q.work ? Math.sin(tw * 4 + q.seed) : 0;
+      const jigC = (((tw * 1.15) % 1) + 1) % 1;
+      const jig = q.work === 'jig' ? (jigC < 0.28 ? Math.sin((jigC / 0.28) * Math.PI * 0.5) : 1 - (jigC - 0.28) / 0.72) : 0;
+      const cyc = q.work === 'retrieve' || q.work === 'fight' ? Math.sin(tw * 8 + q.seed) : q.work === 'jig' ? jig * 2 - 1 : q.work === 'drop' || q.work === 'fish' || q.work === 'adjust' ? Math.sin(tw * 1.5 + q.seed) * 0.5 : q.work ? Math.sin(tw * 4 + q.seed) : 0;
       const step = q.moving ? Math.sin(tw * 10 + q.seed) : 0;
-      const bend = q.work === 'unhook' ? 0.5 + 0.08 * cyc : q.work === 'retrieve' ? 0.2 + 0.07 * cyc : q.work ? 0.14 : q.to ? 0.06 : 0;
+      const bend = q.work === 'unhook' ? 0.5 + 0.08 * cyc : q.work === 'retrieve' ? 0.2 + 0.07 * cyc : q.work === 'fight' ? -0.3 + 0.06 * cyc : q.work === 'jig' ? 0.12 - 0.3 * jig : q.work === 'prep' ? 0.3 + 0.1 * cyc : q.work ? 0.14 : q.to ? 0.06 : 0;
       const hipH = base + 0.4 - bend * 0.04;
       const shH = base + 0.69 - bend * 0.2;
       const headH = base + 0.81 - bend * 0.3;
@@ -732,7 +834,7 @@ export function createBoat() {
         const s0 = [sh[0] + px * 0.13 * sg, sh[1] + py * 0.13 * sg, shH - 0.02];
         let hand;
         if (q.to) {
-          const lift = q.work === 'retrieve' ? 0.1 * cyc * sg : q.work ? 0.03 * cyc * sg : 0;
+          const lift = q.work === 'retrieve' ? 0.1 * cyc * sg : q.work === 'jig' ? 0.22 * jig : q.work === 'fight' ? 0.16 + 0.03 * cyc : q.work ? 0.03 * cyc * sg : 0;
           hand = [lerp(s0[0], q.to[0], 0.86) + px * 0.03 * sg, lerp(s0[1], q.to[1], 0.86) + py * 0.03 * sg, (q.to[2] == null ? base + 0.3 : q.to[2]) + lift];
         } else hand = [s0[0] + px * 0.03 * sg + fx * step * 0.06 * sg, s0[1] + py * 0.03 * sg + fy * step * 0.06 * sg, hipH + 0.02];
         const el = [(s0[0] + hand[0]) / 2 + px * 0.04 * sg, (s0[1] + hand[1]) / 2 + py * 0.04 * sg, Math.min(s0[2], hand[2]) - 0.02 + (s0[2] - hand[2]) * 0.2];
@@ -1050,42 +1152,62 @@ export function createBoat() {
     for (const n of st.newLandings || []) {
       const t = tips[st.station] || Object.values(tips).find((q) => q.active) || null;
       const from = t ? [t.wx, t.wy] : hauling ? P(M.haulerAt[0] + 0.3, M.haulerAt[1]) : P(0, 0.3);
-      const count = typeof n === 'number' ? n : 1;
-      for (let i = 0; i < Math.min(5, count); i++) fishFx.push({ born: rt + i * 0.18, from });
+      const list = typeof n === 'number' ? Array.from({ length: Math.min(5, n) }, () => ({ species: 'aji', kg: 0.25 })) : [n];
+      for (const f of list) {
+        if (fishFx.length < 12) fishFx.push({ born: tw + fishFx.filter((q) => q.born > tw - 0.05).length * 0.22, from, species: f.species, kg: f.kg || 0.3, seed: (fishFx.length * 7 + Math.floor(tw * 10)) % 97 });
+        caught.push({ species: f.species, kg: f.kg || 0.3 });
+        if (caught.length > 30) caught.shift();
+      }
     }
+    if (!sea) caught.length = 0;
     {
-      const [x0, y0, x1, y1] = M.fishBox;
-      const boxP = P((x0 + x1) / 2, (y0 + y1) / 2, hd + 0.2);
+      const [x0, y0, x1, y1] = trayAt;
+      const boxP = P((x0 + x1) / 2, (y0 + y1) / 2, hd + 0.12);
+      const FLY = 0.9; // seconds in the air
+      const LIE = 2.6; // seconds it lies on top, flapping, before it is one of the catch
       for (let i = fishFx.length - 1; i >= 0; i--) {
         const f = fishFx[i];
-        const k = (tw - f.born) / 0.9;
-        if (k >= 1) {
+        const age = tw - f.born;
+        if (age >= FLY + LIE || age < -3) {
           fishFx.splice(i, 1);
           continue;
         }
-        if (k < 0) continue;
-        const X = lerp(f.from[0], boxP[0], k);
-        const Y = lerp(f.from[1], boxP[1], k) - Math.sin(Math.PI * k) * 0.5 * S;
-        ctx.save();
-        ctx.translate(X, Y);
-        ctx.rotate(-0.9 + k * 2.2 + Math.sin(tw * 30 + i) * 0.2);
-        const g = ctx.createLinearGradient(0, -0.035 * S, 0, 0.035 * S);
-        g.addColorStop(0, L('#4a6a84'));
-        g.addColorStop(0.45, L('#c8d4dc'));
-        g.addColorStop(1, L('#f4f6f6'));
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 0.09 * S, 0.032 * S, 0, 0, TAU);
-        ctx.fill();
-        ctx.fillStyle = L('#8aa0ae');
-        ctx.beginPath();
-        ctx.moveTo(-0.08 * S, 0);
-        ctx.lineTo(-0.135 * S, -0.036 * S);
-        ctx.lineTo(-0.12 * S, 0);
-        ctx.lineTo(-0.135 * S, 0.036 * S);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
+        if (age < 0) continue;
+        const len = clamp(fishUnits(f.species, f.kg) * 1.5, 0.13, 0.56) * S * 1.15;
+        if (age < FLY) {
+          const k = age / FLY;
+          const X = lerp(f.from[0], boxP[0], k);
+          const Y = lerp(f.from[1], boxP[1], k) - Math.sin(Math.PI * k) * 0.55 * S;
+          // the splash where it left the water, and the drops that fall from it
+          if (k < 0.45) {
+            const pf = foamPuffsIn(mixHex(L('#ffffff'), '#8a98b4', night * 0.8));
+            const r = (6 + 16 * k) * u;
+            ctx.globalAlpha = 0.9 * (1 - k / 0.45);
+            ctx.drawImage(pf[i % 3], f.from[0] - r, f.from[1] - r * 0.5, r * 2, r);
+            ctx.globalAlpha = 1;
+          }
+          ctx.fillStyle = rgba(L('#eaf4fa'), 0.8);
+          for (let d = 0; d < 4; d++) {
+            const kd = k - 0.06 * (d + 1);
+            if (kd <= 0) continue;
+            const dx = lerp(f.from[0], boxP[0], kd) + (h2(d, f.seed) - 0.5) * 6 * u;
+            const dy = lerp(f.from[1], boxP[1], kd) - Math.sin(Math.PI * kd) * 0.55 * S + (4 + d * 5) * u;
+            ctx.fillRect(dx, dy, Math.max(1, 1.2 * u), Math.max(1, 2 * u));
+          }
+          ctx.save();
+          ctx.translate(X, Y);
+          ctx.rotate(-1.1 + k * 1.6);
+          drawFish(ctx, f.species, len, { light: p.light, shade: p.shade, seed: f.seed, flap: Math.sin(tw * 26 + i), wet: 1 });
+          ctx.restore();
+        } else {
+          const k = (age - FLY) / LIE;
+          ctx.save();
+          ctx.translate(boxP[0], boxP[1]);
+          ctx.scale(1, FORE + 0.12);
+          ctx.rotate((f.seed % 2 ? Math.PI : 0) + (h2(f.seed, 5) - 0.5) * 0.6);
+          drawFish(ctx, f.species, Math.min(len, (x1 - x0) * S), { light: p.light, shade: p.shade, seed: f.seed, flap: Math.sin(tw * 22 + i) * (1 - k) * (1 - k), wet: 1 });
+          ctx.restore();
+        }
       }
     }
 

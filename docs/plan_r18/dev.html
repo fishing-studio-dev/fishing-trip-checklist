@@ -55,7 +55,13 @@ for (const c of cells) {
   const gear = c.gear || 'rods';
   const model = c.model || 'skiff_1';
   const rodOn = gear === 'rods' || gear === 'ika';
+  const KG = { aji: 0.25, iwashi: 0.08, masaba: 0.5, isaki: 0.5, sawara: 2.5, buri: 5, hiramasa: 6, kanpachi: 5, yokowa: 4, shiira: 5, madai: 2, akaamadai: 0.8, shiroamadai: 1.2, kasago: 0.3, kijihata: 0.7, oomonhata: 1.5, akahata: 0.8, ara: 6, kue: 10, kensaki: 0.3, yari: 0.25 };
+  const hold = c.hold ? c.hold.split('/').map((e) => ({ species: e.split(':')[0], n: +(e.split(':')[1] || 1), kg: KG[e.split(':')[0]] || 0.3 })) : null;
+  const land = c.land ? c.land.split('/').map((sp) => ({ species: sp, kg: KG[sp] || 0.3 })) : [];
+  let landNow = false;
   const st = (rt) => ({
+    method: c.method || null,
+    hold,
     mode: c.mode || 'sea',
     cues: c.cues ? [{ kind: 'birds', x: +(c.x || 2300) + Math.sin(heading + 0.2) * 260, y: +(c.y || 12700) + Math.cos(heading + 0.2) * 260, strength: 0.9 }, { kind: 'nabura', x: +(c.x || 2300) + Math.sin(heading - 0.25) * 120, y: +(c.y || 12700) + Math.cos(heading - 0.25) * 120, strength: 0.8 }] : [],
     visibility: +(c.vis || 3000),
@@ -71,7 +77,7 @@ for (const c of cells) {
     boatModel: model,
     reels: rodOn ? (model === 'skiff_1' ? { starboard: 'reel_hand', port: 'reel_electric' } : { starboard: 'reel_electric', port: 'reel_electric', bowStarboard: 'machine_af1', bowPort: 'machine_af1' }) : {},
     trollId: gear === 'troll' ? 'troll_tr1' : gear === 'troll2' ? 'troll_tr2' : null,
-    hlLines: rodOn ? [{ station: 'starboard', active: true, depth: 30 }, { station: 'port', active: true, depth: 30 }, { station: 'bowStarboard', active: true }, { station: 'bowPort', active: true }] : null,
+    hlLines: rodOn ? ['starboard', 'port', 'bowStarboard', 'bowPort'].map((station, i) => ({ station, active: true, depth: 30, phase: c.phase ? (i === 0 ? c.phase : c.phase2 || 'fish') : undefined, hooked: i === 0 ? +(c.hooked || 0) : 0 })) : null,
     trollLines: gear.startsWith('troll') ? [{ active: true, offset: -3, len: 40 }, { active: true, offset: 3, len: 40 }, { active: true, offset: -4.5, len: 40 }, { active: true, offset: 4.5, len: 40 }] : null,
     working: c.work || null,
     longlineId: gear === 'll' || gear === 'haul' ? 'longline_1' : null,
@@ -86,7 +92,7 @@ for (const c of cells) {
     realTime: rt,
     realDt: 1 / 12,
     snapCamera: false,
-    newLandings: [],
+    newLandings: landNow ? land : [],
   });
   const t0 = +(c.t || 3.7);
   const x = cv.getContext('2d');
@@ -97,7 +103,12 @@ for (const c of cells) {
   x.getImageData(0, 0, 1, 1);
   const b = performance.now();
   const N = +(q.get('n') || 12);
-  for (let i = 1; i <= N; i++) scene.render(st(t0 + i / 12));
+  const landF = +(c.landF || 6);
+  for (let i = 1; i <= N; i++) {
+    landNow = i === N - landF;
+    scene.render(st(t0 + i / 12));
+  }
+  landNow = false;
   x.getImageData(0, 0, 1, 1);
   const frame = (performance.now() - b) / N;
   stat.push({ first: Math.round(b - a), frame: +frame.toFixed(1), sky: scene.info().skyLeft });

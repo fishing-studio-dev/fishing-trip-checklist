@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>魚の絵の試し描き（PLAN_R18 段4）</title>
+<style>body{margin:0;background:#6b7f8a;font:12px sans-serif;color:#fff}canvas{display:block}</style>
+<canvas id="c"></canvas>
+<script type="module">
+import { FISH_LOOK, drawFish, fishCm } from '../../game/src/ui/fish2d.js';
+const q = new URLSearchParams(location.search);
+const scale = +(q.get('scale') || 4); // pixels per cm
+const KG = { aji: 0.25, iwashi: 0.08, masaba: 0.5, isaki: 0.5, sawara: 2.5, buri: 5, hiramasa: 6, kanpachi: 5, yokowa: 4, shiira: 5, madai: 2, akaamadai: 0.8, shiroamadai: 1.2, kasago: 0.3, kijihata: 0.7, oomonhata: 1.5, akahata: 0.8, ara: 6, kue: 10, kensaki: 0.3, yari: 0.25 };
+const ids = Object.keys(FISH_LOOK);
+const cols = 3;
+const cw = 430, ch = 150;
+const c = document.getElementById('c');
+c.width = cols * cw; c.height = Math.ceil(ids.length / cols) * ch;
+const x = c.getContext('2d');
+x.fillStyle = '#b9ae98'; x.fillRect(0, 0, c.width, c.height);
+ids.forEach((id, i) => {
+  const ox = (i % cols) * cw, oy = Math.floor(i / cols) * ch;
+  const cm = fishCm(id, KG[id]);
+  x.save(); x.translate(ox + cw / 2, oy + ch / 2 + 8);
+  drawFish(x, id, cm * scale * (q.get('fit') ? 380 / (cm * scale) : 1), { seed: i, light: q.get('light') || '#ffffff' });
+  x.restore();
+  // the size it has on the boat (about 0.7 px per cm)
+  x.save(); x.translate(ox + 40, oy + ch - 22); drawFish(x, id, cm * 0.7, { seed: i }); x.restore();
+  x.fillStyle = '#222'; x.fillText(`${id} ${cm.toFixed(0)}cm (${KG[id]}kg)`, ox + 8, oy + 16);
+});
+window.done = true;
+</script>
