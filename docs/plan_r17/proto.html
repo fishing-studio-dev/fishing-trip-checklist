@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>景色 2.5D の試作（PLAN_R17）</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; background: #111; color: #eee; font: 13px/1.4 system-ui, sans-serif; }
+  #cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #bar { position: absolute; left: 8px; top: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; background: rgba(0,0,0,.55); padding: 6px 10px; border-radius: 8px; }
+  #bar label { display: flex; gap: 4px; align-items: center; }
+  #info { position: absolute; left: 8px; bottom: 8px; background: rgba(0,0,0,.55); padding: 4px 8px; border-radius: 6px; }
+  body.bare #bar, body.bare #info { display: none; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="bar">
+  <label>時刻 <input id="time" type="range" min="3" max="21" step="0.05" value="10"><span id="timeV"></span></label>
+  <label>向き <input id="head" type="range" min="-180" max="180" step="1" value="0"><span id="headV"></span></label>
+  <label>場所 <select id="place"><option value="port">港の沖</option><option value="mid">沖 6km</option><option value="shima">北の島の南</option><option value="goto">西の大島の東</option><option value="far">沖 25km</option></select></label>
+  <label>天気 <select id="weather"><option>fine</option><option>cloudy</option><option>rough</option><option>fog</option></select></label>
+  <label>季節 <select id="season"><option>spring</option><option selected>summer</option><option>autumn</option><option>winter</option></select></label>
+  <label>船 <select id="model"><option value="skiff_1">和船</option><option value="cruiser_2">中型</option></select></label>
+  <label>操業 <select id="op"><option value="">なし</option><option value="hl">一本釣り</option><option value="troll">曳き縄</option><option value="set">延縄を入れる</option><option value="haul">延縄を揚げる</option><option value="run">走る</option><option value="squid">夜のイカ</option></select></label>
+  <label><input id="port" type="checkbox"> 港</label>
+  <label><input id="cues" type="checkbox" checked> 鳥山など</label>
+</div>
+<div id="info"></div>
+<script type="module">
+import { createScene } from '../../game/src/ui/scene2d.js';
+
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+if (q.get('bare')) document.body.classList.add('bare');
+const scene = createScene($('cv'));
+window.addEventListener('resize', () => scene.resize());
+const PLACES = { port: [1500, 900], mid: [1500, 6000], shima: [1800, 12600], goto: [-4200, 9500], far: [2000, 25000] };
+const S = { fixedTime: null, center: null, extra: {} };
+window.proto = { scene, S, set(o) { for (const [k, v] of Object.entries(o)) { const el = $(k); if (!el) continue; if (el.type === 'checkbox') el.checked = !!v; else el.value = v; } } };
+for (const [k, v] of q) { const el = $(k); if (!el) continue; if (el.type === 'checkbox') el.checked = v === '1'; else el.value = v; }
+if (q.get('cx')) S.center = { x: +q.get('cx'), y: +q.get('cy') };
+if (q.get('t')) S.fixedTime = +q.get('t');
+
+let trav = 0;
+let last = performance.now();
+let landed = 0;
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  const rt = S.fixedTime != null ? S.fixedTime : now / 1000;
+  const hour = +$('time').value;
+  const heading = (+$('head').value * Math.PI) / 180;
+  const op = $('op').value;
+  const speed = op === 'run' ? 9 : op === 'troll' ? 3 : op === 'set' ? 2.5 : 0;
+  trav += speed * dt;
+  const [px, py] = PLACES[$('place').value];
+  const boat = { x: px + Math.sin(heading) * trav, y: py + Math.cos(heading) * trav, heading, speed };
+  const weather = $('weather').value;
+  const model = $('model').value;
+  const hl = op === 'hl' || op === 'squid';
+  const reels = model === 'cruiser_2' ? { starboard: 'reel_electric', port: 'reel_electric', bowStarboard: 'machine_af1', bowPort: 'reel_hand' } : { starboard: 'reel_hand', port: 'reel_electric' };
+  const fwd = (d, side) => ({ x: boat.x + Math.sin(heading) * d + Math.cos(heading) * side, y: boat.y + Math.cos(heading) * d - Math.sin(heading) * side });
+  const newLandings = hl && Math.floor(rt / 4) !== landed ? [3] : [];
+  landed = Math.floor(rt / 4);
+  const a = fwd(700, -500);
+  const b = fwd(1300, 600);
+  scene.setCenter(S.center);
+  scene.render({
+    mode: $('port').checked ? 'port' : 'sea',
+    cues: $('cues').checked ? [{ kind: 'birds', ...fwd(900, 260), strength: 0.8 }, { kind: 'birds', ...fwd(280, -140), strength: 0.5 }, { kind: 'nabura', ...fwd(160, 70), strength: 0.7 }, { kind: 'shiome', a, b, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, strength: 0.8 }] : [],
+    visibility: weather === 'fog' ? 700 : 3000,
+    weather,
+    lightsOn: op === 'squid',
+    boat,
+    gameTime: hour * 3600,
+    sun: { sunrise: 5.5 * 3600, sunset: 18.5 * 3600 },
+    season: $('season').value,
+    windSpeed: weather === 'rough' ? 9.5 : 3,
+    boatModel: model,
+    reels,
+    trollId: op === 'troll' ? 'troll_tr2' : model === 'cruiser_2' ? 'troll_tr1' : null,
+    hlLines: hl ? Object.keys(reels).map((station, i) => ({ station, active: i < 3, depth: 40 })) : null,
+    trollLines: op === 'troll' ? [{ active: true, offset: -5, len: 40 }, { active: true, offset: -2, len: 40 }, { active: true, offset: 2, len: 40 }, { active: true, offset: 5, len: 22 }] : null,
+    working: hl ? 'retrieve' : op === 'set' ? 'prep' : op === 'haul' ? 'retrieve' : null,
+    longlineId: op === 'set' || op === 'haul' || model === 'cruiser_2' ? 'll_1' : null,
+    haulerId: op === 'haul' || model === 'cruiser_2' ? 'hauler_1' : null,
+    crew: model === 'cruiser_2' ? 1 : 0,
+    crewStation: hl ? 'port' : op === 'haul' ? 'haulerAft' : op === 'troll' ? 'sternPort' : 'fishbox',
+    crewWorking: hl || op === 'haul',
+    buoys: op === 'set' || op === 'haul' ? [fwd(120, 60), fwd(420, 140), fwd(-80, -30)] : null,
+    llMode: op === 'set' ? 'set' : op === 'haul' ? 'haul' : null,
+    station: hl ? 'starboard' : op === 'troll' || op === 'set' ? 'stern' : op === 'haul' ? 'hauler' : 'helm',
+    view: 'helm',
+    realTime: rt,
+    realDt: dt,
+    snapCamera: !!S.snap,
+    newLandings,
+    ...S.extra,
+  });
+  $('timeV').textContent = `${Math.floor(hour)}:${String(Math.round((hour % 1) * 60)).padStart(2, '0')}`;
+  $('headV').textContent = `${$('head').value}°`;
+  const i = scene.info();
+  $('info').textContent = `${i.width}×${i.height}　${i.ms.toFixed(1)} ms　描いた ${i.drawn}／省いた ${i.skipped}`;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
