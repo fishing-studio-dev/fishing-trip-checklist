@@ -10,7 +10,7 @@
 // Needs the bundler esbuild, installed once without touching package.json:
 //   npm install --no-save esbuild@0.28.2
 // (or point ESBUILD_BIN at an esbuild binary). The game itself still has no
-// runtime dependencies. three.js keeps its license comment.
+// runtime dependencies.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -32,7 +32,7 @@ const tmp = mkdtempSync(join(tmpdir(), 'ryoshi-build-'));
 const bundlePath = join(tmp, 'game.js');
 execFileSync(
   ESBUILD_BIN,
-  ['src/ui/main.js', '--bundle', '--format=iife', '--minify', '--target=es2020', '--legal-comments=eof', '--alias:three=./vendor/three/three.module.js', '--define:globalThis.RYOSHI_HOSTED=true', `--outfile=${bundlePath}`, '--log-level=warning'],
+  ['src/ui/main.js', '--bundle', '--format=iife', '--minify', '--target=es2020', '--legal-comments=eof', '--define:globalThis.RYOSHI_HOSTED=true', `--outfile=${bundlePath}`, '--log-level=warning'],
   { cwd: root, stdio: 'inherit' },
 );
 

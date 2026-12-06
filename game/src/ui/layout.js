@@ -5,7 +5,7 @@
 /** The presets: 探す・釣る（操業の開始・終了で自動で替わる）・海図を大きく・見る. */
 export const PRESETS = ['search', 'fish', 'chartBig', 'watch'];
 
-// [x, y, w, h] in percent of the workspace. The 3D sea is always behind everything and takes no place; where the boat is shown in it is the saved point `boat` (PLAN_R12).
+// [x, y, w, h] in percent of the workspace. The sea view is always behind everything and takes no place; where the boat is shown in it is the saved point `boat` (PLAN_R12).
 export const DEFAULT_LAYOUTS = {
   pc: {
     search: { chart: [0, 0, 32, 46], sonar: [0, 46, 32, 54], msgs: [32, 80, 32, 20], sounder: [64, 0, 36, 60], op: [64, 60, 36, 40] },
@@ -130,7 +130,7 @@ export function loadLayout(mode, preset, storage = globalThis.localStorage) {
 
 const pct = (n) => Math.max(0, Math.min(100, n));
 
-/** Where the 3D boat is shown in the workspace ([x, y] in percent), or null (the middle of the screen). An old 「海の様子」 window counts as its middle. */
+/** Where the boat in the sea view is shown in the workspace ([x, y] in percent), or null (the middle of the screen). An old 「海の様子」 window counts as its middle. */
 export function loadBoat(mode, preset, storage = globalThis.localStorage) {
   try {
     const raw = storage && storage.getItem(KEY(mode, preset));

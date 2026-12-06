@@ -78,7 +78,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   });
   console.log('mode', mode, '| perfBox:', box.replace(/\n/g, ' / '));
   console.log('busy (not idle) ms in 10 s:', (total / 1000).toFixed(0), '| game seconds done in 10 s:', (g1 - g0).toFixed(0), '(asked for', (mode === 'op4' ? 600 : mode === 'op1' ? 150 : 60) * 1, '; the simulation is held to a slice of each frame, so at ×4 this is what shows how far it keeps up)');
-  const want = ['frame main.js', 'advanceVoyage', 'stepVoyage', 'updateHud ', 'updateHudStatic', 'layoutHudNow', 'drawChart', 'draw sounderView', 'drawSideView', 'drawSonar', 'render scene3d', 'bathyCanvas', 'updateGuide', 'saveVoyageNow', 'perfSample', 'chartReports', 'sound', 'stepSonar', 'pingColumn', 'sideColumn', 'stepOperation', 'consumeEvents', '(garbage collector)'];
+  const want = ['frame main.js', 'advanceVoyage', 'stepVoyage', 'updateHud ', 'updateHudStatic', 'layoutHudNow', 'drawChart', 'draw sounderView', 'drawSideView', 'drawSonar', 'bathyCanvas', 'updateGuide', 'saveVoyageNow', 'perfSample', 'chartReports', 'sound', 'stepSonar', 'pingColumn', 'sideColumn', 'stepOperation', 'consumeEvents', '(garbage collector)'];
   const rows = [...incl.entries()].filter(([k]) => want.some((w) => k.startsWith(w) || k.includes(w)));
   rows.sort((a, b) => b[1] - a[1]);
   for (const [k, v] of rows.slice(0, 26)) console.log(`${(v / 1000).toFixed(0).padStart(6)} ms ${((v / total) * 100).toFixed(0).padStart(3)}%  ${k}`);

@@ -84,7 +84,7 @@ test('overlapsOf and packLayout: overlapping windows are found and pushed apart'
   for (const r of Object.values(packed)) assert.ok(r[1] + r[3] <= 100.3 && r[0] + r[2] <= 100.3);
 });
 
-test('the 3D sea takes no place: no default has a stage; a saved stage is dropped; a saved sea window is kept (PLAN_R11 段0)', () => {
+test('the sea view takes no place: no default has a stage; a saved stage is dropped; a saved sea window is kept (PLAN_R11 段0)', () => {
   for (const p of PRESETS) assert.ok(!('stage' in DEFAULT_LAYOUTS.pc[p]), p);
   const m = memory();
   m.setItem('ryoshi-game:layout:pc:search', JSON.stringify({ v: 1, panels: { stage: [28, 0, 36, 76], chart: [0, 0, 30, 50] } }));

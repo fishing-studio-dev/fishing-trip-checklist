@@ -2067,3 +2067,11 @@ E・F が届かなかったので、計画どおり1回に1つだけ変えて測
 - `simgolden`：前と同じ（`core` 90300dee・8025d9d3・e6514191・cae1a2a2）。
 - 結果：lint クリーン、`npm test` 431件、PC e2e 199/199、mobile 156/156（歩く確認 4 件を外した）、`dist/ryoshi-game.html` 883,292 バイト（three.js はまだ入っている。段2で外す）。公開版 v65。
 
+
+## PLAN_R17 段2（3D を外す）の確かめ（2026-12-06）
+
+- 消したもの：`ui/scene3d.js`、`vendor/` の全部、`index.html` の importmap、`tools/build-artifact.mjs` の `--alias:three=…` と three.js の注意書き、`eslint.config.js` の `vendor/**`。コメントの「3D」を景色の言葉に（`scene2d.js`・`canvasDpr.js`・`layout.js`・`styles.css`・`tests/layout.test.js` のテスト名）。`tools/perfbreakdown.cjs` の古い計測名 `render scene3d` も外した。
+- 残しておいたもの：`core/world.js` の「Full 3D centre」（魚群の座標の話）。
+- 確認の grep（`from 'three'|three\.module|vendor/three|THREE\.|scene3d|importmap|WebGL`）：0 件。
+- `simgolden`：前と同じ（`core` 90300dee・8025d9d3・e6514191・cae1a2a2）。
+- 結果：lint クリーン、`npm test` 431件、PC e2e 199/199、mobile 156/156、`dist/ryoshi-game.html` 883,300 バイト（段1は 883,292）。

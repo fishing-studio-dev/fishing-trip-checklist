@@ -608,7 +608,7 @@ table.market td.down { color: #7fd3ff; }
 .hud-chart.big #chart { position: absolute; }
 .chart-clip { z-index: 0; }
 
-/* ---- PC の作業場（R9 段5）: 窓は割合の表（layout.js）で並ぶ。窓どうしは重ならず、真ん中の3Dを隠さない */
+/* ---- PC の作業場（R9 段5）: 窓は割合の表（layout.js）で並ぶ。窓どうしは重ならず、真ん中の景色を隠さない */
 #hud.ws .hud-chart, #hud.ws .hud-sounder, #hud.ws .hud-sonar, #hud.ws .hud-op { box-sizing: border-box; overflow: hidden; z-index: 2; }
 #hud.ws .hud-chart canvas, #hud.ws .hud-sounder canvas, #hud.ws .hud-sonar canvas { margin: 6px; display: block; }
 #hud.ws .hud-chart.big canvas { margin: 0; }
@@ -765,7 +765,7 @@ table.market td.down { color: #7fd3ff; }
 .brief-chart canvas { max-width: min(380px, 33vh); }
 .cand details[open] { max-height: 150px; overflow-y: auto; }
 
-/* the optional 「海の様子」 window frames the 3D sea behind (PLAN_R11 段0): transparent inside */
+/* the optional 「海の様子」 window frames the sea view behind (PLAN_R11 段0): transparent inside */
 .rig-now { display: none; font-size: 12px; color: var(--accent); }
 
 /* ---- スマホの配置変更（PLAN_R11 段2）: 区画の選択と仕切り ---- */
@@ -934,7 +934,7 @@ table.market td.down { color: #7fd3ff; }
   .port-page[data-page=sea] ul { font-size: 12.5px; }
 }
 
-/* PLAN_R12: where the boat is shown in the 3D sea is moved in the layout edit (the mark, or anywhere with no window) */
+/* PLAN_R12: where the boat is shown in the sea view is moved in the layout edit (the mark, or anywhere with no window) */
 .boat-handle { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 2px dashed var(--accent); background: rgba(10,26,43,.6); color: var(--accent); font-weight: 700; display: flex; align-items: center; justify-content: center; z-index: 8; cursor: grab; touch-action: none; }
 .boat-handle[hidden] { display: none; }
 

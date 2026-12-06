@@ -1,6 +1,6 @@
 // 景色（2.5D）を描く本体（PLAN_R17）。Canvas 2D だけ、絵の素材なし。画風 24：ポスターカラーの面の上に、ペンの輪郭と波の線。
 // 船首の向きを中心にした横長の景色：空・雲・太陽と月・陸（海図と同じ場所）・海・鳥山などを、方位と距離で並べる。
-// scene3d.js と同じ形の createScene(canvas) を返す（render / resize / setCenter / boatScreen / info / setPixelRatio）。
+// main.js が使う形の createScene(canvas) を返す（render / resize / setCenter / boatScreen / info / setPixelRatio）。
 // 乱数はハッシュだけ（シミュレーションの乱数は使わない）。動く部分は 1 秒 8 コマで、変わらないコマは描き直さない。
 import { TAU, EYE, h1, h2, lerp, clamp, wrapPi, mix, mixHex, rgba, paletteHour, paletteAt, skyBodies, viewOf, bearingX, seaPoint, LAND_IDS, landProfile, landStale, LANDMARKS } from './scenery.js';
 import { createBoat } from './boat2d.js';
