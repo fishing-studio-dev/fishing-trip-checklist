@@ -25,7 +25,7 @@ kbd { font: 11px/1 ui-monospace, Menlo, Consolas, monospace; background: rgba(25
 /* the game fills the page inside the phone's safe areas (notch, home bar) */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
 #app { position: relative; width: 100%; height: 100%; overflow: hidden; }
-#view3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#viewSea { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .loading { position: absolute; inset: 0; display: grid; place-items: center; background: var(--bg); font-size: 18px; }
 
 /* ---------- HUD ---------- */
@@ -246,11 +246,8 @@ textarea.paste { width: 100%; min-height: 90px; background: var(--panel-solid); 
 #hud.phone-land ol.steps li { font-size: 10px; padding: 2px 0; }
 #hud.phone-port.op-mode .hud-msgs .msg:nth-last-child(n+2) { display: none; }
 
-/* M3: walking the deck, longline note */
-.walk-bar { position: absolute; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 6px; max-width: calc(100vw - 16px); z-index: 6; padding: 5px 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
-.walk-bar .mini { font-size: 13px; padding: 5px 9px; min-height: 34px; white-space: nowrap; flex: 0 0 auto; }
-#hud.phone-port .walk-bar .mini, #hud.phone-land .walk-bar .mini { font-size: 12px; padding: 4px 7px; }
-.op-note.ll-note { color: #ffe0a0; }
+/* M3: longline note */
+#hud.phone-port .op-note.ll-note { color: #ffe0a0; }
 .hdg-arrow { display: inline-block; width: 12px; height: 12px; vertical-align: -1px; margin-right: 4px; fill: #ffd84d; }
 @media (max-width: 360px) {
   #hud.phone-port.op-mode .hud-sounder { left: 160px; }
@@ -351,8 +348,7 @@ textarea.paste { width: 100%; min-height: 90px; background: var(--panel-solid); 
 #hud.chart-mode.phone-port .hud-op, #hud.chart-mode.phone-land .hud-op,
 #hud.chart-mode.phone-port .hud-msgs, #hud.chart-mode.phone-land .hud-msgs,
 #hud.chart-mode.phone-port .hud-top, #hud.chart-mode.phone-land .hud-top,
-#hud.chart-mode .walk-bar { display: none !important; }
-#hud.chart-mode.phone-port .chart-hint, #hud.chart-mode.phone-land .chart-hint { font-size: 12px; margin-bottom: 4px; }
+#hud.chart-mode #hud.chart-mode.phone-port .chart-hint, #hud.chart-mode.phone-land .chart-hint { font-size: 12px; margin-bottom: 4px; }
 #hud.chart-mode.phone-land .chart-foot { padding: 4px 6px 6px; }
 #hud.chart-mode.phone-land .tool { min-height: 34px; font-size: 13px; padding: 4px 9px; }
 #hud.chart-mode.phone-land .tool kbd, #hud.chart-mode.phone-port .tool kbd { display: none; }

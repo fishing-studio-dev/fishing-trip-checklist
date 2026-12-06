@@ -38,7 +38,7 @@ const pick = process.argv[3] ? process.argv[3].split(',') : null;
 // ------------------------------------------------------------------ in-page measurements
 /** Layout of the sea HUD: panel rects, overlaps, inner scrolling, clipping, things off the screen. */
 function seaLayoutInPage() {
-  const ids = ['chartPanel', 'sounderPanel', 'sonarPanel', 'opPanel', 'msgs', 'hudTop', 'controls', 'helmGroup', 'guide', 'walkBar'];
+  const ids = ['chartPanel', 'sounderPanel', 'sonarPanel', 'opPanel', 'msgs', 'hudTop', 'controls', 'helmGroup', 'guide'];
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const vis = (el) => {
@@ -894,18 +894,6 @@ async function runFlow(browser, port, vp) {
       await closeModal();
       await bigChart(false);
       return { ok: rows >= 3 && memo, detail: `印${rows}件・メモ保存=${memo}・海図で見る後モーダル=${afterShow}` };
-    });
-    await step('視点（V／視点ボタン：操舵→甲板→歩く→操舵）', async () => {
-      const views = [(await st()).view];
-      for (let i = 0; i < 3; i++) {
-        if (vp.touch) await act('#btnView', { scroll: false });
-        else await page.keyboard.press('v');
-        await sleep(400);
-        views.push((await st()).view);
-        if (views[views.length - 1] === 'walk') await seaM('甲板を歩く', 'walk');
-      }
-      await closeMore();
-      return { ok: views.includes('walk') && views[0] === views[3], detail: views.join('→') };
     });
     await step('時間の早さ 1/2/3 と ×ボタン', async () => {
       const out = [];

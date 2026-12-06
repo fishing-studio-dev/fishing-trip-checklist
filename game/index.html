@@ -14,7 +14,7 @@
 </head>
 <body>
 <div id="app">
-  <canvas id="view3d" aria-label="海と船の表示"></canvas>
+  <canvas id="viewSea" aria-label="海と船の表示"></canvas>
 
   <div id="hud" hidden>
     <div class="hud-top" id="hudTop"></div>
@@ -49,7 +49,6 @@
       <div class="guide-acts"><button type="button" class="tool primary" data-act="guideOk">わかった</button><button type="button" class="tool" data-act="guideOff">案内を出さない</button></div>
     </div>
     <div class="throttle-menu" id="throttleMenu" hidden role="menu" aria-label="レバーの段"></div>
-    <div class="walk-bar" id="walkBar" hidden aria-label="持ち場へ移動"></div>
     <div class="hud-controls" id="controls">
       <div class="ctl-group helm" id="helmGroup">
         <button type="button" class="ctl rudder-btn" data-hold="left" aria-label="左へ舵（A・押している間）">◀<span>舵</span></button>
@@ -66,15 +65,6 @@
         <button type="button" class="ctl port-only" data-act="throttleUp" aria-label="レバーを1段上げる（W）">▲</button>
         <button type="button" class="ctl rudder-btn" data-hold="right" aria-label="右へ舵（D・押している間）"><span>舵</span>▶</button>
       </div>
-      <div class="ctl-group helm walkpad" id="walkPad" hidden>
-        <button type="button" class="ctl" data-hold="wl" aria-label="左を向く（A）">◀ 向き</button>
-        <div class="throttle">
-          <button type="button" class="ctl" data-hold="wf" aria-label="前へ歩く（W）">前へ ▲</button>
-          <span>甲板</span>
-          <button type="button" class="ctl" data-hold="wb" aria-label="後ろへ歩く（S）">後ろ ▼</button>
-        </div>
-        <button type="button" class="ctl" data-hold="wr" aria-label="右を向く（D）">向き ▶</button>
-      </div>
       <div class="ctl-group cmds">
         <button type="button" class="ctl primary" id="btnOp" data-act="op">操業開始<kbd>Space</kbd></button>
         <button type="button" class="ctl" id="btnRedrift" data-act="redrift">流し直し<kbd>R</kbd></button>
@@ -88,7 +78,6 @@
       <button type="button" class="ctl small more-btn" id="btnMore" data-act="more" title="その他のボタン" hidden>その他</button>
       <div class="ctl-group sys" id="sysGroup">
         <button type="button" class="ctl small" id="btnSpeed" data-act="speed" title="時間の早さ（1/2/3）">×1</button>
-        <button type="button" class="ctl small" id="btnView" data-act="view" title="視点切替（V）">視点</button>
         <button type="button" class="ctl small" id="btnSonar" data-act="sonar" title="ソナー（O）" hidden>ソナー</button>
         <button type="button" class="ctl small" id="btnSeaView" data-act="seaView" title="計器と海の見え方を切り替え（横持ち）" hidden>海を見る</button>
         <button type="button" class="ctl small" id="btnWatch" data-act="watch" title="海を大きく見る（PC）。もう一度か Esc で戻る" hidden>海を見る</button>

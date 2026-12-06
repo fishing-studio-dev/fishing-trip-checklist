@@ -447,12 +447,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await press('p');
     await sleep(300);
     const before = JSON.stringify((await st()).voyage);
-    for (const k of ['f', 'f', 'v', 'v', 'c', 'c', 'f', 'f', 'v', 'v']) {
+    for (const k of ['f', 'f', 'c', 'c', 'f', 'f']) {
       await press(k);
       await sleep(60);
     }
     await sleep(300);
-    check('A06: view/sounder/chart toggles do not change the sea, boat or catch', before === JSON.stringify((await st()).voyage));
+    check('A06: sounder/chart toggles do not change the sea, boat or catch', before === JSON.stringify((await st()).voyage));
     await press('p');
     s = await returnAndLand('day1');
     const receiptText = await page.textContent('#screen');
@@ -550,10 +550,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await press('3');
     await sleep(3000);
     await shot('09-trolling-helm');
-    await press('v');
     await sleep(1500);
     await shot('10-trolling-deck');
-    await press('v');
     await ff(1500);
     s = await st();
     const trollFish = s.voyage.hold.counts.sawara.s + s.voyage.hold.counts.sawara.m + s.voyage.hold.counts.sawara.l;
@@ -725,20 +723,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const opText = await pg.textContent('#opPanel').catch(() => '');
     check('operation panel lists both rigs', /右舷/.test(opText) && /左舷/.test(opText), opText.slice(0, 120));
     await pg.screenshot({ path: path.join(outDir, '18-cruiser-two-rigs.png') });
-    await pg.keyboard.press('v');
     await sleep(1200);
     await pg.screenshot({ path: path.join(outDir, '19-cruiser-deck.png') });
-    // switching helm / deck views keeps the sea as it is (paused)
+    // toggling the panels keeps the sea as it is (paused)
     await pg.keyboard.press('p');
     await sleep(300);
     const snapV = JSON.stringify((await st3()).voyage);
-    for (const k of ['v', 'v', 'f', 'f', 'c', 'c', 'v']) {
+    for (const k of ['f', 'f', 'c', 'c']) {
       await pg.keyboard.press(k);
       await sleep(60);
     }
     await sleep(300);
-    check('helm/deck view switching on the new boat changes nothing in the sea, boat or catch', snapV === JSON.stringify((await st3()).voyage));
-    await pg.keyboard.press('v');
+    check('panel toggling on the new boat changes nothing in the sea, boat or catch', snapV === JSON.stringify((await st3()).voyage));
     await pg.keyboard.press('p');
     await pg.evaluate(() => window.__ryoshi.fastForward(900));
     s3 = await st3();
@@ -770,7 +766,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     check('M2 boat purchase playthrough', false, e.message);
   }
 
-  // ---------------------------------------------------------------- M3: 延縄 (longline) and walking the deck
+  // ---------------------------------------------------------------- M3: 延縄 (longline)
   try {
     const pg = page;
     await pg.goto(`http://localhost:${port}/?dev=1&seed=77`);
@@ -833,27 +829,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     s4 = await st();
     check('the line is laid automatically (100 hooks) and soaks with two end buoys; the boat is free again', s4.voyage.line.state === 'soaking' && s4.voyage.line.hooks === 100 && s4.voyage.line.buoys.length === 2 && !s4.voyage.operating, JSON.stringify(s4.voyage.line && s4.voyage.line.state));
     await shot('20-longline-soaking');
-    // walking the deck while the line soaks: paused, nothing in the sea changes
-    await press('p');
-    await sleep(200);
-    const frozen = JSON.stringify((await st()).voyage);
-    await press('v');
-    await press('v');
-    s4 = await st();
-    await pg.keyboard.down('w');
-    await sleep(700);
-    await pg.keyboard.up('w');
-    await pg.keyboard.down('d');
-    await sleep(400);
-    await pg.keyboard.up('d');
-    await pg.click('[data-act=walkTo][data-station=fishbox]');
-    await sleep(400);
-    await shot('21-walk-deck');
-    const walkBar = await pg.textContent('#walkBar');
-    check('甲板を歩く: walk view with work-position shortcuts; walking changes nothing in the sea, boat or catch', s4.view === 'walk' && /操舵席/.test(walkBar) && /魚倉/.test(walkBar) && frozen === JSON.stringify((await st()).voyage), walkBar);
-    await pg.click('[data-act=walkTo][data-station=helm]');
-    await press('v');
-    await press('p');
+    // the sea picture (2.5D, PLAN_R17 段1): one view only, no view button or deck-walk bar; the picture is drawn and changes from sky to sea
+    await sleep(500);
+    await shot('21-scene-2d');
+    const sc = await pg.evaluate(() => {
+      const info = window.__ryoshi.renderInfo();
+      const cv = document.getElementById('viewSea');
+      const ctx = cv.getContext('2d');
+      const px = (fx, fy) => Array.from(ctx.getImageData(Math.floor(cv.width * fx), Math.floor(cv.height * fy), 1, 1).data).slice(0, 3);
+      return { kind: info.kind, drawn: info.drawn, sky: px(0.5, 0.03), sea: px(0.5, 0.97), btnView: !!document.getElementById('btnView'), walkBar: !!document.getElementById('walkBar'), walkPad: !!document.getElementById('walkPad') };
+    });
+    check('景色: 2.5D picture is drawn (sky and sea differ); no view button, deck-walk bar or walk pad', sc.kind === '2d' && sc.drawn > 0 && sc.sky.join() !== sc.sea.join() && !sc.btnView && !sc.walkBar && !sc.walkPad, JSON.stringify(sc));
+    const rf0 = await pg.evaluate(() => window.__ryoshi.renderInfo());
+    await sleep(2000);
+    const rf1 = await pg.evaluate(() => window.__ryoshi.renderInfo());
+    check('景色: a picture that would come out the same is not drawn again (8 frames a second)', rf1.skipped - rf0.skipped > rf1.drawn - rf0.drawn && rf1.drawn > rf0.drawn, JSON.stringify({ rf0: [rf0.drawn, rf0.skipped], rf1: [rf1.drawn, rf1.skipped] }));
     await ff(1500);
     await ff(2400); // soak about 45 minutes in all: a catch that does not depend on how long the real-time waits above took
     // 揚げ縄: L runs to the nearer buoy and hauls
@@ -1357,11 +1347,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     {
       const pc2 = await panelClashes(pg);
       check('R9段5: PC の「海図を大きく」でも窓が重ならない', !pc2.out.length && pc2.preset === 'chartBig', JSON.stringify(pc2));
-      // R10 段3: while the big chart covers the screen the 3D picture is not drawn
+      // R10 段3: while the big chart covers the screen the sea picture is not drawn
       const r0 = await pg.evaluate(() => window.__ryoshi.renders3d());
       await sleep(900);
       const r1 = await pg.evaluate(() => window.__ryoshi.renders3d());
-      check('R10段3: 海図を大きくしている間は3Dを描かない', r1.drawn === r0.drawn && r1.skipped > r0.skipped, JSON.stringify({ r0, r1 }));
+      check('R10段3: 海図を大きくしている間は景色を描かない', r1.drawn === r0.drawn && r1.skipped > r0.skipped, JSON.stringify({ r0, r1 }));
     }
     // 楽しい瞬間（R9段5）: a good echo glows the sounder once and offers 「印に残す」; a record or a 1.6× fish raises the banner (2.5 s)
     {
@@ -1388,7 +1378,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const r0 = await pg.evaluate(() => window.__ryoshi.renders3d());
       await sleep(600);
       const r1 = await pg.evaluate(() => window.__ryoshi.renders3d());
-      check('R10段3: 「見る」で海図とソナーが隠れ、魚探は右に残り、窓が重ならず、3Dは描き続ける', w1.preset === 'watch' && !vis.chart && !vis.sonar && vis.sounder && !w1.out.length && r1.drawn > r0.drawn, JSON.stringify({ w1, vis, r0, r1 }));
+      check('R10段3: 「見る」で海図とソナーが隠れ、魚探は右に残り、窓が重ならず、景色は描き続ける', w1.preset === 'watch' && !vis.chart && !vis.sonar && vis.sounder && !w1.out.length && r1.drawn > r0.drawn, JSON.stringify({ w1, vis, r0, r1 }));
       await pg.click('#btnWatch');
       await sleep(500);
       const back = await pg.evaluate(() => ({ chart: document.getElementById('chartPanel').offsetParent !== null, preset: document.getElementById('hud').dataset.preset }));
@@ -1873,7 +1863,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await pg.waitForFunction(() => /長いコマの主/.test(document.getElementById('perfBox').textContent), null, { timeout: 8000 });
     const boxText = await pg.evaluate(() => document.getElementById('perfBox').textContent);
     const parts = await pg.evaluate(() => window.__ryoshi.perfParts());
-    check('PLAN_R15 段5: 性能表示に「長いコマの主」と「最大：」の行があり、perfParts() が区間の数字を返す', /長いコマの主：.*（直近10秒）/.test(boxText) && /最大：海の計算 \d+ms／海図 \d+ms／魚探 \d+ms／ソナー \d+ms／3D \d+ms／帯 \d+ms/.test(boxText) && parts.frames > 0 && typeof parts.max['3D'] === 'number', boxText.split('\n').slice(-2).join(' | '));
+    check('PLAN_R15 段5: 性能表示に「長いコマの主」と「最大：」の行があり、perfParts() が区間の数字を返す', /長いコマの主：.*（直近10秒）/.test(boxText) && /最大：海の計算 \d+ms／海図 \d+ms／魚探 \d+ms／ソナー \d+ms／景色 \d+ms／帯 \d+ms/.test(boxText) && parts.frames > 0 && typeof parts.max['景色'] === 'number', boxText.split('\n').slice(-2).join(' | '));
     await pg.click('[data-act=perfShow]');
     await pg.click('[data-act=perfQuality][data-q=auto]');
     // 魚群アラーム: on by default; the port's card switches it off and on, and the choice is remembered

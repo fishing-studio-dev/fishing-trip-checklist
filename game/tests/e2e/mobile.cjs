@@ -232,23 +232,6 @@ async function layout(page) {
       check(`${name}: chart mode by touch: zoom in, tap a point, 航路で移動`, zoomed === 3 && goVisible && ap === 'route', `zoom ${zoomed} go ${goVisible} ap ${ap}`);
       await page.tap('[data-act=clearRoute]');
       await page.tap('#chartToggle');
-      // walking the deck by touch: view button twice, the walk pad and the work-position bar
-      await tapSys(page, '#btnView');
-      await tapSys(page, '#btnView');
-      await sleep(300);
-      const wbox = await page.evaluate(() => {
-        const r = (id) => { const e = document.getElementById(id); if (!e || e.hidden) return null; const b = e.getBoundingClientRect(); return { left: b.left, top: b.top, right: b.right, bottom: b.bottom }; };
-        return { bar: r('walkBar'), pad: r('walkPad'), controls: r('controls'), vw: window.innerWidth, vh: window.innerHeight, view: window.__ryoshi.state().view };
-      });
-      const wb = page.locator('[data-hold=wf]');
-      await wb.dispatchEvent('pointerdown', { pointerId: 8, pointerType: 'touch', isPrimary: true, bubbles: true });
-      await sleep(600);
-      await wb.dispatchEvent('pointerup', { pointerId: 8, pointerType: 'touch', isPrimary: true, bubbles: true });
-      await page.tap('[data-act=walkTo][data-station=stern]');
-      await sleep(500);
-      check(`${name}: 甲板を歩く by touch: walk pad and work-position bar on screen, not covering the controls`, wbox.view === 'walk' && wbox.bar && wbox.pad && wbox.bar.left >= 0 && wbox.bar.right <= wbox.vw + 1 && wbox.bar.top >= 0 && !overlap(wbox.bar, wbox.controls), JSON.stringify(wbox));
-      await page.screenshot({ path: path.join(outDir, `${slug}-2b-walk.png`) });
-      await tapSys(page, '#btnView');
       // 全画面 (user request): the button goes full screen and back, or says what works where a page can't
       await tapSys(page, '#btnFull');
       await sleep(400);
@@ -282,7 +265,7 @@ async function layout(page) {
         const pf = await page.evaluate(() => {
           const r = (id) => { const e = document.getElementById(id); if (!e || e.hidden || e.offsetParent === null) return null; const b = e.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, h: b.height }; };
           const op = document.getElementById('opPanel');
-          return { port: window.innerWidth < window.innerHeight, vh: window.innerHeight, op: r('opPanel'), sounder: r('sounderPanel'), chart: r('chartPanel'), sonar: r('sonarPanel'), controls: r('controls'), fold: Number(op.dataset.fold || 0), cls: document.getElementById('hud').classList.contains('port-fish'), guide: (() => { const g = document.getElementById('guide'); return g && !g.hidden ? Math.round(g.getBoundingClientRect().height) : 0; })(), walk: (() => { const g = document.getElementById('walkBar'); return g && !g.hidden ? Math.round(g.getBoundingClientRect().height) : 0; })(), top: Math.round(document.getElementById('hudTop').getBoundingClientRect().bottom) };
+          return { port: window.innerWidth < window.innerHeight, vh: window.innerHeight, op: r('opPanel'), sounder: r('sounderPanel'), chart: r('chartPanel'), sonar: r('sonarPanel'), controls: r('controls'), fold: Number(op.dataset.fold || 0), cls: document.getElementById('hud').classList.contains('port-fish'), guide: (() => { const g = document.getElementById('guide'); return g && !g.hidden ? Math.round(g.getBoundingClientRect().height) : 0; })(), top: Math.round(document.getElementById('hudTop').getBoundingClientRect().bottom) };
         });
         if (pf.port) {
           const ov = (a, b) => a && b && a.left < b.right - 2 && b.left < a.right - 2 && a.top < b.bottom - 2 && b.top < a.bottom - 2;

@@ -137,7 +137,6 @@ const app = {
   loadResult: null,
   speedIdx: TIME.DEFAULT_MULT_IDX, // ×2 is the standard pace (×1 real, ×4 fast)
   paused: false,
-  view: 'helm',
   sounderOpen: true,
   chartBig: false,
   briefView: 'home', // 港の海図の表示: 'home' 港前 / 'bay' 湾内 / 'coast' 岸沿い（保存しない）
@@ -167,16 +166,16 @@ function commit(profile, reason) {
   return r;
 }
 
-// ---------------------------------------------------------------- 3D (optional)
+// ---------------------------------------------------------------- 景色（2.5D）
 let scene = null;
 async function initScene() {
   try {
-    const mod = await import('./scene3d.js');
-    scene = mod.createScene($('view3d'));
+    const mod = await import('./scene2d.js');
+    scene = mod.createScene($('viewSea'));
     window.addEventListener('resize', () => scene && scene.resize());
   } catch (e) {
     console.error(e);
-    toast('3D表示を初期化できませんでした（海図と魚探で遊べます）');
+    toast('景色の表示を初期化できませんでした（海図と魚探で遊べます）');
   }
 }
 
@@ -1074,10 +1073,6 @@ function toggle(name) {
     if (app.voyage && app.voyage.sonar) toast(`ソナーの距離 ${cycleSonarRange(app.voyage)}m`);
   } else if (name === 'chart') {
     app.chartBig = !app.chartBig;
-  } else if (name === 'view') {
-    app.view = { helm: 'deck', deck: 'walk', walk: 'helm' }[app.view] || 'helm';
-    for (const k of ['wf', 'wb', 'wl', 'wr']) held[k] = false;
-    toast({ helm: '操船視点', deck: '作業視点', walk: '甲板を歩く（W/S 前後・A/D 向き、持ち場ボタンで移動）' }[app.view]);
   } else if (name === 'more') {
     app.moreOpen = !app.moreOpen;
   } else if (name === 'seaView') {
@@ -1092,7 +1087,7 @@ function toggle(name) {
 }
 
 // ---------------------------------------------------------------- input
-const held = { left: false, right: false, wf: false, wb: false, wl: false, wr: false };
+const held = { left: false, right: false };
 let lastRudderInput = 0;
 let lastRudderTry = 0;
 document.addEventListener('keydown', (e) => {
@@ -1108,13 +1103,6 @@ document.addEventListener('keydown', (e) => {
   }
   if (app.screen !== 'sea') return;
   const k = e.key.toLowerCase();
-  const walkKey = { w: 'wf', arrowup: 'wf', s: 'wb', arrowdown: 'wb', a: 'wl', arrowleft: 'wl', d: 'wr', arrowright: 'wr' }[k];
-  if (app.view === 'walk' && walkKey) {
-    held[walkKey] = true;
-    if (!e.repeat) walkBusyNote();
-    e.preventDefault();
-    return;
-  }
   if (k === 'a' || e.key === 'ArrowLeft') held.left = true;
   else if (k === 'd' || e.key === 'ArrowRight') held.right = true;
   if (e.repeat) {
@@ -1202,9 +1190,6 @@ document.addEventListener('keydown', (e) => {
     case 'c':
       toggle('chart');
       break;
-    case 'v':
-      toggle('view');
-      break;
     case 'p':
     case 'escape':
       toggle('pause');
@@ -1222,8 +1207,6 @@ document.addEventListener('keydown', (e) => {
 });
 document.addEventListener('keyup', (e) => {
   const k = e.key.toLowerCase();
-  const walkKey = { w: 'wf', arrowup: 'wf', s: 'wb', arrowdown: 'wb', a: 'wl', arrowleft: 'wl', d: 'wr', arrowright: 'wr' }[k];
-  if (walkKey) held[walkKey] = false;
   if (k === 'a' || e.key === 'ArrowLeft') held.left = false;
   else if (k === 'd' || e.key === 'ArrowRight') held.right = false;
 });
@@ -1231,35 +1214,10 @@ window.addEventListener('blur', () => {
   for (const key of Object.keys(held)) held[key] = false;
 });
 
-/** While an operation runs the fisher stays at his work; walking is for the free moments. */
-let walkNoteAt = 0;
-function walkBusyNote() {
-  const v = app.voyage;
-  if (!v || !isOperating(v) || performance.now() - walkNoteAt < 4000) return;
-  walkNoteAt = performance.now();
-  toast('作業中は持ち場で作業しています（甲板を歩けるのは操業していないとき）');
-}
-
-function walkTo(name) {
-  const v = app.voyage;
-  if (!v || !scene) return;
-  if (isOperating(v)) {
-    walkNoteAt = 0;
-    walkBusyNote();
-    return;
-  }
-  if (app.view !== 'walk') {
-    app.view = 'walk';
-    updateHudStatic();
-  }
-  scene.walkTo(name);
-}
-
 document.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('[data-hold]');
   if (!b) return;
   held[b.dataset.hold] = true;
-  if (b.dataset.hold.startsWith('w')) walkBusyNote();
   try {
     b.setPointerCapture?.(e.pointerId); // keep receiving pointerup even if the finger slides off
   } catch {
@@ -1274,13 +1232,13 @@ const releaseHold = (e) => {
 document.addEventListener('pointerup', releaseHold);
 // long-press on a control must not open the phone's text/context menu
 document.addEventListener('contextmenu', (e) => {
-  if (e.target.closest && e.target.closest('.ctl, #view3d, #chart')) e.preventDefault();
+  if (e.target.closest && e.target.closest('.ctl, #viewSea, #chart')) e.preventDefault();
 });
 document.addEventListener('pointercancel', releaseHold);
 // a press that ends away from its button (the finger slid off, the event went to something else) must not leave the rudder held
 for (const evName of ['pointerup', 'pointercancel']) {
   window.addEventListener(evName, () => {
-    for (const k of ['left', 'right', 'wf', 'wb', 'wl', 'wr']) held[k] = false;
+    for (const k of ['left', 'right']) held[k] = false;
   }, true);
 }
 document.addEventListener('visibilitychange', () => {
@@ -1922,9 +1880,6 @@ document.addEventListener('click', (e) => {
     case 'closeModal':
       modal(null);
       break;
-    case 'walkTo':
-      walkTo(b.dataset.station);
-      break;
     case 'haulConfirm':
       haulConfirm(b.dataset.then, b.dataset.line ? Number(b.dataset.line) : null);
       break;
@@ -2018,7 +1973,6 @@ document.addEventListener('click', (e) => {
     case 'sonarRange':
     case 'sideview':
     case 'chart':
-    case 'view':
     case 'pause':
     case 'speed':
     case 'seaView':
@@ -2453,20 +2407,13 @@ function updateHudStatic() {
   const soaking = soakingLines(v).length > 0;
   $('btnHaul').hidden = !soaking || (v.method === 'longline' && !isOperating(v));
   $('btnHaul').innerHTML = v.autopilot && v.autopilot.kind === 'haul' ? 'ブイへ移動中…' : '揚げ縄<kbd>L</kbd>';
-  const walkView = app.view === 'walk';
-  $('helmGroup').hidden = walkView;
-  $('walkPad').hidden = !walkView;
-  $('walkBar').hidden = !walkView;
-  if (walkView && scene && !$('walkBar').childElementCount) {
-    $('walkBar').innerHTML = scene.stationNames().map((st) => `<button type="button" class="mini" data-act="walkTo" data-station="${S.esc(st.name)}">${S.esc(st.label)}</button>`).join('');
-  }
+  $('helmGroup').hidden = false;
   const bp = $('btnPort');
   bp.innerHTML = v.autopilot && v.autopilot.kind === 'return' ? '帰港中…' : `${nearPort(v) ? '入港' : '帰港'}<kbd>H</kbd>`;
   const compact = hudMode().land; // 横持ち: short labels so the buttons fit on one line
   $('btnSpeed').textContent = compact ? `×${TIME.USER_MULT[app.speedIdx]}` : `速さ×${TIME.USER_MULT[app.speedIdx]}`;
   $('btnPause').textContent = app.paused ? '再開' : compact ? '停止' : '一時停止';
   $('btnPause').classList.toggle('active', app.paused);
-  $('btnView').textContent = compact ? { deck: '作業', walk: '歩く', helm: '操船' }[app.view] : { deck: '作業視点', walk: '甲板を歩く', helm: '操船視点' }[app.view];
   // the instrument layout (phone held sideways) always shows the sounder and the sonar: say so here too, or the panels
   // would blink off between two layout passes
   const instOn = hudMode().inst;
@@ -2705,16 +2652,13 @@ function layoutHudNow() {
   if (!gd.hidden) {
     gd.style.top = gd.style.bottom = '';
     if (port) {
-      const wbar = $('walkBar');
-      gd.style.bottom = `${appR.bottom - ctl.top + 6 + (wbar.hidden ? 0 : wbar.getBoundingClientRect().height + 6)}px`; // (above the deck-walk bar too)
+      gd.style.bottom = `${appR.bottom - ctl.top + 6}px`;
     } else if (land) {
-      // just above the controls (and the deck-walk bar when it is out), never over them
-      const wbar = $('walkBar');
-      gd.style.bottom = `${aboveControls + (wbar.hidden ? 0 : wbar.getBoundingClientRect().height + 6)}px`;
+      // just above the controls, never over them
+      gd.style.bottom = `${aboveControls}px`;
     }
     else gd.style.top = `${rel(top.getBoundingClientRect().bottom) + 6}px`;
   }
-  $('walkBar').style.bottom = `${aboveControls}px`;
   const snd = ($('sounderPanel').hidden ? $('sounderOpen') : $('sounderPanel')).getBoundingClientRect();
   if (!land && !port) {
     msgs.style.bottom = `${aboveControls + 4}px`; // above the helm (the lever makes it taller)
@@ -2735,9 +2679,7 @@ function layoutHudNow() {
     layoutInstruments(appR, ctl);
     return;
   }
-  const wb = $('walkBar');
-  const walkH = wb.hidden ? 0 : wb.getBoundingClientRect().height + 6;
-  msgs.style.bottom = `${aboveControls + walkH}px`;
+  msgs.style.bottom = `${aboveControls}px`;
   if (land) {
     if (opMode) {
       // operation panel: the whole left column; messages next to it
@@ -2785,10 +2727,8 @@ function layoutPortraitFish(appR, ctl) {
   const topH = top.getBoundingClientRect().height;
   const gd = $('guide');
   const gdH = gd.hidden ? 0 : gd.getBoundingClientRect().height + gap;
-  const wb = $('walkBar');
-  const wbH = wb.hidden ? 0 : wb.getBoundingClientRect().height + gap;
   const y0 = gap + topH + gap;
-  const H = Math.max(120, ctl.top - appR.top - gap - y0 - gdH - wbH);
+  const H = Math.max(120, ctl.top - appR.top - gap - y0 - gdH);
   const W = appR.width - gap * 2;
   // the player's slots and shares (PLAN_R11 段2); the defaults are the numbers of before: sounder 28%, operation 48%, chart | sonar below
   const lay = phoneEdit && phoneEdit.kind === 'portFish' ? phoneEdit.lay : loadPhoneLayout('portFish');
@@ -2840,7 +2780,7 @@ function layoutPortraitFish(appR, ctl) {
     y += h + gap;
     spec.dividers.push({ id: 'rows1', axis: 'y', pos: y - gap / 2, l: gap, t: y - gap / 2, w: W, h: 0 });
   }
-  const rowH = Math.max(60, ctl.top - appR.top - gap - y - gdH - wbH);
+  const rowH = Math.max(60, ctl.top - appR.top - gap - y - gdH);
   const blOn = shown(lay.slots.bl);
   const brOn = shown(lay.slots.br);
   const bothOn = blOn && brOn;
@@ -3075,7 +3015,7 @@ document.addEventListener('pointerdown', (ev) => {
   if (t.closest && t.closest('#editBar')) return;
   const grip = t.closest && t.closest('.ws-grip');
   const entry = Object.entries(EDIT_PANELS).find(([, id]) => $(id).contains(t));
-  // the boat's mark, or anywhere with no window: move where the boat is shown (the 3D sea stays behind everything)
+  // the boat's mark, or anywhere with no window: move where the boat is shown (the sea picture stays behind everything)
   if (t.closest && (t.closest('#boatHandle') || (!entry && !t.closest('#hudTop,#controls,.modal')))) {
     ev.preventDefault();
     layoutDrag = { name: 'boat', x: ev.clientX, y: ev.clientY, start: boatNow() };
@@ -3144,7 +3084,7 @@ document.addEventListener('keydown', (ev) => {
 /**
  * PC の作業場（PLAN_R9 段5）: the windows are laid in the space between the status chips and the helm / buttons by the preset
  * (探す・釣る・海図を大きく), from the table in layout.js. None is over another; a window that is not there gives its place to its
- * neighbour. The middle (the stage) is left open for the 3D sea.
+ * neighbour. The middle (the stage) is left open for the sea picture.
  */
 function layoutWorkspacePC(appR, ctl) {
   const hud = $('hud');
@@ -3198,7 +3138,7 @@ function layoutWorkspacePC(appR, ctl) {
     $(id).classList.toggle('ws-off', !boxes[k] && !!lay0[k] === false && preset === 'watch');
     if (boxes[k]) place($(id), boxes[k]);
   }
-  // where the boat is shown in the 3D sea behind (the middle of the screen when nothing is set)
+  // where the boat is shown in the sea picture behind (the middle of the screen when nothing is set)
   const boat = layoutEdit ? layoutEdit.boat : loadBoat('pc', preset);
   app.seaCenter = boat ? { x: wsX + (boat[0] / 100) * wsW, y: y0 + (boat[1] / 100) * wsH } : null;
   if (scene) scene.setCenter(app.seaCenter);
@@ -3230,13 +3170,12 @@ function layoutWorkspacePC(appR, ctl) {
     gd.style.bottom = '';
     gd.style.top = `${chipsBottom + 4}px`;
   }
-  $('walkBar').style.bottom = `${appR.bottom - ctl.top + 6}px`;
   // short notices (confirmations) come up just under the status chips, never over a window's buttons or the messages
   $('toast').style.top = `${chipsBottom + 6}px`;
   $('toast').style.bottom = 'auto';
 }
 
-/** In the PC layout edit, the 「船」 mark sits on the boat as the 3D sea shows it (the middle of the screen before the first picture). */
+/** In the PC layout edit, the 「船」 mark sits on the boat as the sea picture shows it (the middle of the screen before the first picture). */
 function placeBoatHandle() {
   const bh = $('boatHandle');
   bh.hidden = !layoutEdit;
@@ -3244,7 +3183,7 @@ function placeBoatHandle() {
   const a = $('app').getBoundingClientRect();
   let c = app.seaCenter || { x: a.width / 2, y: a.height / 2 };
   if (scene && scene.boatScreen) {
-    const cv = $('view3d').getBoundingClientRect();
+    const cv = $('viewSea').getBoundingClientRect();
     const p = scene.boatScreen();
     if (Number.isFinite(p.x) && Number.isFinite(p.y)) c = { x: p.x + cv.left - a.left, y: p.y + cv.top - a.top };
   }
@@ -3489,7 +3428,7 @@ function tideSparkHtml(v) {
   return S.tideSparkWrap(app.tideSpark.body + S.tideSparkNow(t0, t1, v.world.time));
 }
 
-// the rod holders' places on deck (3D): 右舷・左舷, and the medium boat's bow holders
+// the rod holders' places on deck (boat picture): 右舷・左舷, and the medium boat's bow holders
 const STATION_OF = { 右舷: 'starboard', 左舷: 'port', 船首右: 'bowStarboard', 船首左: 'bowPort' };
 const stationOfLine = (l) => STATION_OF[String(l.label || '').replace('（自動）', '')] || 'starboard';
 
@@ -3857,7 +3796,7 @@ let chartAt = 0; // the chart is redrawn at most 10 (enlarged: 20) times a secon
 let chartSkip = false;
 let heavyDrawn = false;
 let last3d = 0;
-// 3D resolution steps: lowered when frames are slow, raised again when there is room
+// sea-picture resolution steps: lowered when frames are slow, raised again when there is room
 const PIXEL_STEPS = [2, 1.5, 1.25, 1, 0.75, 0.6];
 let pixelStep = PIXEL_STEPS.findIndex((r) => r <= Math.min(window.devicePixelRatio || 1, 2));
 let slowFor = 0;
@@ -3932,9 +3871,9 @@ try {
 }
 // PLAN_R15 段5: where a frame's time goes. A frame is cut into sections and each is timed with performance.now() (only while the
 // readout is on). The last 10 seconds of frames live in a ring of fixed arrays, so a frame adds nothing to the garbage.
-const SEC_NAMES = ['海の計算', '海図', '魚探', 'ソナー', '3D', '帯', 'そのほか'];
+const SEC_NAMES = ['海の計算', '海図', '魚探', 'ソナー', '景色', '帯', 'そのほか'];
 const SEC_SHOWN = 6; // (the last, そのほか, is not listed in the maximum line)
-const SEC = { sim: 0, chart: 1, sounder: 2, sonar: 3, scene3d: 4, hud: 5, other: 6 };
+const SEC = { sim: 0, chart: 1, sounder: 2, sonar: 3, scene: 4, hud: 5, other: 6 };
 const RING = 1024; // (a frame comes at most every 12 ms: 833 in 10 seconds)
 const LONG_FRAME_MS = 50;
 const secRing = new Float32Array(RING * SEC_NAMES.length);
@@ -4011,7 +3950,7 @@ function perfSample(jsMs, realDt, now) {
   perfStat.long = perfStat.long.filter(([s]) => now - s < 10000);
   const worst = perfStat.long.reduce((a, [, d]) => Math.max(a, d), 0);
   const info = scene && scene.info ? scene.info() : null;
-  $('perfBox').textContent = `${(1000 / avgDt).toFixed(0)}fps  処理${avgJs.toFixed(1)}ms(最大${maxJs.toFixed(0)})\n解像度×${PIXEL_STEPS[pixelStep]}  上限${minFrameMs > 20 ? 30 : 60}fps  質:${app.perf.quality}\n長い処理 10秒に${perfStat.long.length}回(最大${worst.toFixed(0)}ms)${info ? `\n描画${info.calls}回・${(info.triangles / 1000).toFixed(0)}k三角形・${info.width}x${info.height}` : ''}\n${perfPartsLines(now)}`;
+  $('perfBox').textContent = `${(1000 / avgDt).toFixed(0)}fps  処理${avgJs.toFixed(1)}ms(最大${maxJs.toFixed(0)})\n解像度×${PIXEL_STEPS[pixelStep]}  上限${minFrameMs > 20 ? 30 : 60}fps  質:${app.perf.quality}\n長い処理 10秒に${perfStat.long.length}回(最大${worst.toFixed(0)}ms)${info ? `\n景色 ${info.ms.toFixed(1)}ms 描${info.drawn}／省${info.skipped}・${info.width}x${info.height}` : ''}\n${perfPartsLines(now)}`;
 }
 
 // Frame pacing: a 90/120 Hz screen asks for a frame every 8-11 ms, twice the work for no gain (the picture is slow water and a
@@ -4134,7 +4073,7 @@ function frame(now) {
   if (!(app.screen === 'sea' && v)) sound.update({ atSea: false }); // in port: only the harbour's soft sea
   if (app.screen === 'sea' && v) {
     // rudder from held keys / buttons
-    const rIn = app.view === 'walk' ? 0 : (held.right ? 1 : 0) - (held.left ? 1 : 0);
+    const rIn = (held.right ? 1 : 0) - (held.left ? 1 : 0);
     // sped up (×2, ×4) the game clock runs that many times faster, so the same press would turn the boat that many times as far:
     // the rudder is eased by the same factor, and a tap turns the boat as much as it does at ×1 (the arc is wider, not the reaction faster)
     const rEff = rIn / (TIME.USER_MULT[app.speedIdx] || 1);
@@ -4256,7 +4195,7 @@ function frame(now) {
     if (v.phase === 'docked') arriveAndSettle();
   }
   lap(SEC.other);
-  // while the enlarged chart covers the view, the 3D only needs a slow refresh
+  // while the enlarged chart covers the view, the sea picture only needs a slow refresh
   frameNo++;
   // when the player asked for a lighter picture (or the page had to fall back to 30 frames a second) the sea is drawn every
   // other frame; a fish coming aboard is always drawn
@@ -4306,7 +4245,7 @@ function frame(now) {
       cuesNow = surfaceCues(v.world).filter((c) => Math.hypot(c.x - v.boat.x, c.y - v.boat.y) < 2600);
     }
     // the enlarged chart covers the whole sea screen (PC: chart, sounder and the right column fill it; phones: it fills the room above
-    // the buttons): the 3D picture is not drawn then, and comes back when the chart is closed (R10 段3)
+    // the buttons): the sea picture is not drawn then, and comes back when the chart is closed (R10 段3)
     if (atSea && app.chartBig && !app.seaCenter) app.skipped3d = (app.skipped3d || 0) + 1;
     else {
       app.rendered3d = (app.rendered3d || 0) + 1;
@@ -4334,15 +4273,14 @@ function frame(now) {
         buoys: lineBuoys,
         llMode: llOp ? llOp.kind : null,
         station,
-        walkInput: atSea && app.view === 'walk' && !isOperating(v) ? { f: held.wf, b: held.wb, l: held.wl, r: held.wr } : null,
-        view: atSea ? app.view : 'helm',
+        weather: atSea && v.world.cond.weather ? v.world.cond.weather.kind : 'fine',
         realTime,
         realDt,
         snapCamera,
         newLandings,
       });
     }
-    lap(SEC.scene3d);
+    lap(SEC.scene);
     snapCamera = false;
     if (layoutEdit) placeBoatHandle(); // (the mark follows the boat as drawn)
   }
@@ -4427,7 +4365,6 @@ function devApi() {
       const v = app.voyage;
       return {
         screen: app.screen,
-        view: app.view,
         funds: app.profile && app.profile.funds,
         day: app.profile && app.profile.day,
         level: app.profile && levelFromXp(app.profile.methods.handline.xp),
