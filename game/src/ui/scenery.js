@@ -9,7 +9,7 @@ export const PPR = 1.213;
 /** 目の高さ（m）。海面の距離 d は、水平線から PPR×高さ×EYE/d だけ下に見える。 */
 export const EYE = 9;
 /** 船の点（船の中心）は、水平線からこの割合（×画面の高さ）だけ下。 */
-export const HZ_GAP = 0.36;
+export const HZ_GAP = 0.27;
 
 export function h1(n) {
   let x = Math.imul((n | 0) ^ 0x9e3779b9, 0x85ebca6b);
@@ -187,7 +187,7 @@ export function skyBodies(t, sun) {
  */
 export function viewOf(W, H, center) {
   const cx = center && Number.isFinite(center.x) ? clamp(center.x, 0, W) : W / 2;
-  const cy = center && Number.isFinite(center.y) ? clamp(center.y, H * 0.3, H * 0.92) : H * 0.62;
+  const cy = center && Number.isFinite(center.y) ? clamp(center.y, H * 0.3, H * 0.92) : H * 0.53;
   const hz = clamp(cy - HZ_GAP * H, H * 0.14, H * 0.5);
   return { W, H, cx, cy, hz, ppr: PPR * H, u: H / 540 };
 }

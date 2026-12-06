@@ -57,10 +57,10 @@ test('skyBodies: noon sun in the south, sunrise in the east, the moon at midnigh
 test('viewOf, bearingX, distY', () => {
   const v = viewOf(1280, 720, null);
   near(v.cx, 640);
-  near(v.cy, 446.4);
+  near(v.cy, 381.6);
   near(v.hz, 187.2);
   near(v.ppr, 873.36);
-  const w = viewOf(1280, 720, { x: 300, y: 360 });
+  const w = viewOf(1280, 720, { x: 300, y: 250 });
   near(w.cx, 300);
   near(w.hz, 100.8);
   near(bearingX(v, 1, 1), v.cx);

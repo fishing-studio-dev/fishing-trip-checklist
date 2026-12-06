@@ -878,7 +878,7 @@ export function createScene(canvas) {
     }
     drawSea(p, st, tw, amp, road);
     if (sea) drawCues(p, st, tw);
-    const M = st.boatModel === 'cruiser_2' ? 0.238 : 0.2;
+    const M = boat.sizeOf(st.boatModel);
     const size = { size: M * H, length: 2.12 * M * H * 0.74 };
     if (!sea) drawPort(p, st, tw, size.size);
     drawWake(p, st, tw, size);

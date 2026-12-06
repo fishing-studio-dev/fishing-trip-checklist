@@ -9,7 +9,7 @@ const LIFT = 0.62; // how far a height lifts a point up the screen
 // 船型ごとの形と持ち場（船の単位：幅の半分が 0.5、長さが 2.12、船尾が y=0、船首が y=-2.12、右舷が +x）
 const MODELS = {
   skiff_1: {
-    size: 0.2,
+    size: 0.16,
     open: true,
     stations: {
       helm: { pos: [0.08, -0.33], arm: [0.02, -0.08] },
@@ -29,7 +29,7 @@ const MODELS = {
     lampAt: [0, -1.36],
   },
   cruiser_2: {
-    size: 0.238,
+    size: 0.19,
     open: false,
     house: { x: 0.26, y0: -0.52, y1: -0.96, h: 0.3 },
     stations: {
@@ -640,5 +640,5 @@ export function createBoat() {
     return { size: S, length: 2.12 * S * FORE, animating: fishFx.length > 0 || wMoving || cMoving };
   }
 
-  return { draw, stationNames: (model) => Object.keys((MODELS[model] || MODELS.skiff_1).stations) };
+  return { draw, sizeOf: (model) => (MODELS[model] || MODELS.skiff_1).size, stationNames: (model) => Object.keys((MODELS[model] || MODELS.skiff_1).stations) };
 }
