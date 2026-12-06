@@ -2092,3 +2092,11 @@ E・F が届かなかったので、計画どおり1回に1つだけ変えて測
 - `node tools/simgolden.mjs`：core 90300dee / 8025d9d3 / e6514191 / cae1a2a2（前と同じ）。
 - `dist/ryoshi-game.html`：917357 バイト。
 - 1 コマの時間（計画役が測った。GPU なしの試験機、`getImageData` まで含む）：640×360 で 6.6〜11.8ms、1280×720 で 15〜32ms（晴れ 15〜19、くもり・時化 24〜32）。最初の 1 コマは 0.4〜2.0 秒（雲の絵を作る）。
+
+## PLAN_R18 段4・段5（漁の動きと釣れた魚の絵）の確かめ（2026-12-06）
+
+- `npm run lint`：クリーン。`npm test`：437 件すべて合格（434 + 3：`tests/fish2d.test.js` の全種の見た目・大きさ・描画）。
+- `npm run e2e`：199/199 合格。`node tests/e2e/mobile.cjs`：156/156 合格（先に `npm run build:page`）。
+- `node tools/simgolden.mjs`：core 90300dee / 8025d9d3 / e6514191 / cae1a2a2（前と同じ。`active` に段階を足しても中身の数字は変わらない）。
+- `dist/ryoshi-game.html`：931243 バイト。
+- 1 コマの時間（計画役が測った。GPU なしの試験機、960×540）：12〜25ms。

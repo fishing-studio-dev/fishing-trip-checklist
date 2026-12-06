@@ -4,6 +4,7 @@
 
 ## 現在の段階
 
+- **（2026-12-06）PLAN_R18 段4・段5：漁の動きと釣れた魚が景色で見える**（C404）。`ui/fish2d.js` で 21 種を魚種ごとに描き、釣果の箱・取り込み・漁法ごとの竿と人の動きを `main.js` から渡す（`landedNow`・`holdForScene`・`phase`・`hooked`・`method`・`hold`）。`npm test` 437 件、e2e 199/199、mobile 156/156、simgolden は前と同じ（core 90300dee / 8025d9d3 / e6514191 / cae1a2a2）。次：ユーザーの試遊。
 - **（2026-12-06）PLAN_R18 段1〜3：景色が素直な写真ふうになった**（C400〜C403）。四季・天気（晴れ・くもり・時化・霧・台風のうねり・時化明けのにごり）・船（和船・中型）の作り込み。絵のコードは計画役が書き、段3でつなぎ込み（`main.js` に windDir・swell・murk）とテスト（434 件）。lint クリーン、e2e 199/199、mobile 156/156、simgolden core 90300dee / 8025d9d3 / e6514191 / cae1a2a2（前と同じ）、`dist/ryoshi-game.html` 917357 バイト。**次**：計画役（high）：段4（漁の動きと釣れた魚を絵で）。
 （済み・C400 で決定）- **（2026-12-06）景色の画風を選び直している：リアル調の見本 10 案（31〜40）を出した。ユーザーの返事待ち**（C398）。ユーザーから「機器はリアルなのに背景だけ絵だと合わない」。画風 24 は保留。見本は `docs/plan_r17/keshiki-real10.html`（作り方：`node docs/plan_r17/real/build.mjs`、描く本体は `docs/plan_r17/real/real.js`、試しの画面は `docs/plan_r17/real/dev.html`）。公開先：https://claude.ai/artifact/5juF8jWTwfwQghrDnmqRXn 。ゲーム本体はまだ画風 24 のまま（v65）。**次**：番号（または組み合わせ）が決まったら、計画役が「本番の景色をリアル調に差し替える」計画を書く（向きを変えたときの雲、1 日を通した色のつなぎ、天気、船 2 種と道具・人、航跡、港、鳥山・ナブラ）。そのあと PLAN_R17 の締め。
 - **（2026-12-06）PLAN_R17 段2が終わった：3D を外した**。`ui/scene3d.js` と `vendor/`（three.js）を消し、`index.html` の importmap・ビルドの別名・eslint の除外・古いコメントを景色の言葉に直した。動きは変わらない。lint クリーン、`npm test` 431件、PC e2e 199/199、mobile 156/156、`simgolden` 前と同じ、`dist/ryoshi-game.html` 883,300 バイト（段1は 883,292。three.js は段1の時点でもう束ねに入っていなかった）。次は PLAN_R17 の締め（計画役）。

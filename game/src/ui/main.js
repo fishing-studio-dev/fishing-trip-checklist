@@ -3732,6 +3732,25 @@ function lineSoakNote(v) {
 const guideOpen = () => !$('guide').hidden; // the first-time guide card is up: the big notice goes to a toast instead
 const goodToastSeen = new WeakMap(); // voyage -> the fish whose 良型 toast was shown (once per fish per voyage)
 
+const landedNow = []; // fish landed since the last frame, for the sea picture: { species, kg }
+
+/** The catch aboard for the sea picture: one entry per species with its count and mean weight. */
+function holdForScene(v) {
+  const out = [];
+  for (const [species, c] of Object.entries(v.hold.counts)) {
+    let n = 0;
+    let kg = 0;
+    for (const [size, k] of Object.entries(c)) {
+      const sz = SPECIES[species].sizes[size];
+      if (!k || !sz) continue;
+      n += k;
+      kg += k * sz.kg;
+    }
+    if (n) out.push({ species, n, kg: kg / n });
+  }
+  return out;
+}
+
 function consumeEvents(v) {
   let landed = 0;
   for (const ev of v.events) {
@@ -3776,6 +3795,7 @@ function consumeEvents(v) {
     if (ev.type === 'landed') {
       sound.event('land');
       landed += ev.fish.length;
+      for (const f of ev.fish) landedNow.push({ species: f.species, kg: f.kg });
       const by = {};
       for (const f of ev.fish) {
         const name = SPECIES[f.species].sizes[f.size].label;
@@ -4099,7 +4119,8 @@ function frame(now) {
       app.carry = Math.min(app.carry, Math.max(1, realDt * scale * 4));
     }
     const n = consumeEvents(v);
-    if (n) newLandings = [n];
+    if (n) newLandings = landedNow.slice(0, 12);
+    landedNow.length = 0;
     // sound follows what is on screen: speed, wind, a line being wound up, birds nearby
     const lines = isOperating(v) && v.op.lines ? v.op.lines : [];
     const birds = cuesNow.filter((c) => c.kind === 'birds').reduce((a, c) => Math.max(a, c.strength * Math.max(0, 1 - Math.hypot(c.x - v.boat.x, c.y - v.boat.y) / 700)), 0);
@@ -4218,7 +4239,7 @@ function frame(now) {
     if (hl) station = stationOfLine(busy || hl.find((l) => !l.machine) || hl[0]);
     else if (tl) station = 'stern';
     else if (llOp) station = llOp.kind === 'set' ? 'stern' : 'hauler';
-    let working = busy ? ({ haul: 'retrieve', fight: 'retrieve', deploy: 'unhook' }[busy.phase] || busy.phase) : null;
+    let working = busy ? (hl ? busy.phase : { haul: 'retrieve', fight: 'retrieve', deploy: 'unhook' }[busy.phase] || busy.phase) : null;
     if (llOp) working = llOp.kind === 'set' ? 'prep' : llOp.phase === 'unhook' ? 'unhook' : 'retrieve';
     // the deckhand: the second pair of hands goes where the second job is
     let crewStation = 'fishbox';
@@ -4262,8 +4283,8 @@ function frame(now) {
         boatModel: atSea ? v.modelId : app.profile ? app.profile.boat.model : 'skiff_1',
         reels,
         trollId: atSea ? v.equip.trollId : Object.values(slots).map((x) => x && x.itemId).find((id) => id && EQUIPMENT[id].type === 'troll') || null,
-        hlLines: hl ? hl.map((l) => ({ station: stationOfLine(l), active: ['drop', 'fish', 'adjust', 'retrieve'].includes(l.phase), depth: l.depth })) : null,
-        trollLines: tl ? tl.map((l) => ({ active: l.phase === 'tow' || l.phase === 'fight' || (l.phase === 'haul'), offset: l.offset != null ? l.offset : l.side * 3, len: l.phase === 'haul' ? l.haulLeft : 40 })) : null,
+        hlLines: hl ? hl.map((l) => ({ station: stationOfLine(l), active: ['drop', 'fish', 'adjust', 'retrieve', 'fight', 'jig', 'sabiki', 'snag'].includes(l.phase), depth: l.depth, phase: l.phase, hooked: l.hooks ? l.hooks.filter((h) => h.fish).length : 0 })) : null,
+        trollLines: tl ? tl.map((l) => ({ active: l.phase === 'tow' || l.phase === 'fight' || (l.phase === 'haul'), offset: l.offset != null ? l.offset : l.side * 3, len: l.phase === 'haul' ? l.haulLeft : 40, phase: l.phase })) : null,
         working,
         longlineId,
         haulerId,
@@ -4277,6 +4298,8 @@ function frame(now) {
         windDir: atSea ? v.world.cond.windDir : 0.7,
         swell: !!(atSea && v.world.cond.weather && v.world.cond.weather.typhoon),
         murk: !!(atSea && v.world.cond.afterRough),
+        method: atSea && v.op && (isOperating(v) || isTrolling(v) || isLonglining(v)) ? v.op.methodId : null,
+        hold: atSea ? holdForScene(v) : null,
         realTime,
         realDt,
         snapCamera,
