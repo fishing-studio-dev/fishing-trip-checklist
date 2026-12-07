@@ -149,7 +149,8 @@ const PLAYS = {
     V.setMethod(v, 'ika');
     const b = best(v, (s) => s.species === 'kensaki' || s.species === 'yari');
     if (!b) return;
-    goto(v, b.c.x, b.c.y);
+    // ECON_IKA_OFF=<m>: anchor that far east of the school (a player who has not found its middle)
+    goto(v, b.c.x + (+process.env.ECON_IKA_OFF || 0), b.c.y);
     if (V.startOperation(v).ok) {
       while (v.world.time < endT && V.isOperating(v)) adv(v, 60);
       V.stopOperation(v, 'player');
@@ -170,7 +171,7 @@ export function runDay({ seed = 77, day, method, level = 1, boat = 'skiff_1', sl
   const s = settleVoyage(dep, V.summarizeVoyage(v));
   if (!s.ok) return { day, method, error: s.reason };
   const r = s.receipt;
-  return { day, method, sales: r.sales, cost: r.costs.total, net: r.net, kg: Math.round(v.logs.reduce((a, l) => a + l.kg, 0)), n: v.logs.reduce((a, l) => a + l.count, 0), opS: Math.round(v.logs.reduce((a, l) => a + l.durationS, 0)) };
+  return { day, method, sales: r.sales, cost: r.costs.total, net: r.net, kg: Math.round(v.logs.reduce((a, l) => a + l.kg, 0)), n: v.logs.reduce((a, l) => a + l.count, 0), opS: Math.round(v.logs.reduce((a, l) => a + l.durationS, 0)), gathered: v.logs.reduce((a, l) => a + (l.gathered || 0), 0) };
 }
 
 void depthAt;

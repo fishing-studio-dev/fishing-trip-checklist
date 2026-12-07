@@ -823,14 +823,23 @@ export function createScene(canvas) {
   function drawLampPatch(st, size) {
     if (!st.lightsOn || st.mode !== 'sea') return;
     const { cx, cy } = view;
-    const R = size.size * 2.6;
+    // メタハラは強く広く、海を青緑に光らせる（集魚灯の海の色）。LED は暖かい白で狭い
+    const mh = st.lightsId === 'lights_mh1';
+    const R = size.size * (mh ? 4.4 : 2.6);
     ctx.save();
     ctx.translate(cx, cy);
     ctx.scale(1, 0.5);
     const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
-    g.addColorStop(0, 'rgba(255,232,170,0.34)');
-    g.addColorStop(0.5, 'rgba(240,225,160,0.13)');
-    g.addColorStop(1, 'rgba(240,225,160,0)');
+    if (mh) {
+      g.addColorStop(0, 'rgba(170,255,225,0.5)');
+      g.addColorStop(0.3, 'rgba(90,220,190,0.24)');
+      g.addColorStop(0.65, 'rgba(60,170,160,0.09)');
+      g.addColorStop(1, 'rgba(60,170,160,0)');
+    } else {
+      g.addColorStop(0, 'rgba(255,232,170,0.34)');
+      g.addColorStop(0.5, 'rgba(240,225,160,0.13)');
+      g.addColorStop(1, 'rgba(240,225,160,0)');
+    }
     ctx.globalCompositeOperation = 'lighter';
     ctx.fillStyle = g;
     ctx.fillRect(-R, -R, R * 2, R * 2);

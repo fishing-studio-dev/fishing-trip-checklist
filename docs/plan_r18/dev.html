@@ -66,6 +66,7 @@ for (const c of cells) {
     cues: c.cues ? [{ kind: 'birds', x: +(c.x || 2300) + Math.sin(heading + 0.2) * 260, y: +(c.y || 12700) + Math.cos(heading + 0.2) * 260, strength: 0.9 }, { kind: 'nabura', x: +(c.x || 2300) + Math.sin(heading - 0.25) * 120, y: +(c.y || 12700) + Math.cos(heading - 0.25) * 120, strength: 0.8 }] : [],
     visibility: +(c.vis || 3000),
     lightsOn: c.lights === '1',
+    lightsId: c.lamp === 'mh' ? 'lights_mh1' : 'lights_ld1',
     boat: { x: +(c.x || 2300), y: +(c.y || 12700), heading, speed: +(c.speed || 0) },
     gameTime: clock * 3600,
     sun,

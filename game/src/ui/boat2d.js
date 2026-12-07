@@ -35,6 +35,7 @@ const MODELS = {
     baskets: [[-0.27, -0.66], [-0.28, -0.96]],
     haulerAt: [0.44, -2.0],
     lampAt: [0, -1.92],
+    mh: { y0: -0.34, y1: -2.42, h: 1.02, n: 4 }, // メタハラ：船尾と船首の柱に張った線に、電球が4つ
   },
   cruiser_2: {
     size: 0.19,
@@ -60,6 +61,7 @@ const MODELS = {
     baskets: [[-0.36, -0.5], [-0.37, -0.72]],
     haulerAt: [0.44, -2.2],
     lampAt: [0, -1.06],
+    mh: { y0: -0.18, y1: -2.6, h: 1.16, n: 8 }, // メタハラ：操舵室の上を通る線に、電球が8つ
   },
 };
 const ROD_STATIONS = ['starboard', 'port', 'bowStarboard', 'bowPort'];
@@ -949,7 +951,63 @@ export function createBoat() {
     // 灯り：作業灯（集魚灯）
     const lampH = house ? hd + house.h + 0.2 : hd + 0.62;
     const lampP = P(M.lampAt[0], M.lampAt[1], lampH);
-    add(M.lampAt[1] + 0.01, () => {
+    // メタルハライド集魚灯：船の中心線に張った線から、かさの付いた大きな電球が並んで下がる（C408）
+    const mhOn = st.lightsId === 'lights_mh1';
+    const bulbs = []; // where the bulbs are, for the glow drawn over everything
+    if (mhOn) {
+      const { y0, y1, h, n } = M.mh;
+      const wireH = (f) => hd + h - 0.07 * Math.sin(Math.PI * f); // the wire sags a little between the posts
+      const posts = [[y0, sheer(y0)], [y1, sheer(y1)]];
+      for (const [py, base] of posts) {
+        add(py + 0.005, () => {
+          seg([0, py, base], [0, py, hd + h + 0.04], L('#9aa0a8'), Math.max(1.2, 0.022 * S));
+          seg([0, py, base], [0, py, hd + h + 0.04], rgba(L('#ffffff'), 0.4), Math.max(0.5, 0.007 * S));
+        });
+      }
+      for (let i = 0; i < n; i++) {
+        const f = (i + 0.5) / n;
+        const y = lerp(y0, y1, f);
+        const hz = wireH(f);
+        bulbs.push(P(0, y, hz - 0.13));
+        add(y + 0.004, () => {
+          // the wire to the next bulb
+          const f2 = Math.min(1, (i + 1.5) / n);
+          const fa = i === 0 ? 0 : f;
+          seg([0, lerp(y0, y1, fa), wireH(fa)], [0, lerp(y0, y1, f2 >= 1 ? 1 : f2), wireH(f2 >= 1 ? 1 : f2)], rgba(lit('#2a2e34', p.light), 0.85), Math.max(0.7, 0.008 * S));
+          const [X, Yw] = P(0, y, hz);
+          const [, Yb] = P(0, y, hz - 0.13);
+          const r = 0.075 * S;
+          // the hanger, the reflector (a shallow dish, light inside), the glass bulb under it
+          ctx.strokeStyle = L('#3a3e44');
+          ctx.lineWidth = Math.max(0.6, 0.008 * S);
+          ctx.beginPath();
+          ctx.moveTo(X, Yw);
+          ctx.lineTo(X, Yb - 0.06 * S);
+          ctx.stroke();
+          const dish = ctx.createLinearGradient(X - r, 0, X + r, 0);
+          dish.addColorStop(0, sunSide > 0 ? Sh('#c8ccd2', 0.7) : L('#eef0f2'));
+          dish.addColorStop(1, sunSide > 0 ? L('#eef0f2') : Sh('#c8ccd2', 0.7));
+          ctx.fillStyle = dish;
+          ctx.beginPath();
+          ctx.ellipse(X, Yb - 0.045 * S, r, r * 0.42, 0, Math.PI, 0);
+          ctx.lineTo(X + r * 0.55, Yb - 0.02 * S);
+          ctx.lineTo(X - r * 0.55, Yb - 0.02 * S);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = st.lightsOn ? '#f4fff8' : rgba(L('#dfe6ea'), 0.9);
+          ctx.beginPath();
+          ctx.ellipse(X, Yb + 0.005 * S, 0.034 * S, 0.05 * S, 0, 0, TAU);
+          ctx.fill();
+          if (!st.lightsOn) {
+            ctx.fillStyle = rgba(L('#ffffff'), 0.7);
+            ctx.beginPath();
+            ctx.ellipse(X - 0.012 * S, Yb - 0.012 * S, 0.008 * S, 0.016 * S, 0, 0, TAU);
+            ctx.fill();
+          }
+        });
+      }
+    }
+    if (!mhOn) add(M.lampAt[1] + 0.01, () => {
       seg([M.lampAt[0], M.lampAt[1], house ? hd + house.h : hd], [M.lampAt[0], M.lampAt[1], lampH], L('#8a8f96'), Math.max(1, 0.016 * S));
       if (!house) seg([M.lampAt[0] - 0.1, M.lampAt[1], lampH], [M.lampAt[0] + 0.1, M.lampAt[1], lampH], L('#8a8f96'), Math.max(1, 0.014 * S));
       for (const dx of house ? [-0.16, 0, 0.16] : [-0.1, 0.1]) {
@@ -1224,7 +1282,38 @@ export function createBoat() {
       }
       ctx.globalCompositeOperation = 'source-over';
     }
-    if (st.lightsOn && sea) {
+    if (st.lightsOn && sea && mhOn) {
+      // メタハラ：電球ひとつひとつがまぶしく、まわりの空気まで青白く光る。甲板は真昼のように白い
+      ctx.globalCompositeOperation = 'lighter';
+      const R0 = 1.9 * S;
+      const mid = bulbs[Math.floor(bulbs.length / 2)];
+      const g0 = ctx.createRadialGradient(mid[0], mid[1], 0, mid[0], mid[1], R0);
+      g0.addColorStop(0, 'rgba(225,255,240,0.42)');
+      g0.addColorStop(0.25, 'rgba(200,250,230,0.16)');
+      g0.addColorStop(1, 'rgba(190,245,225,0)');
+      ctx.fillStyle = g0;
+      ctx.fillRect(mid[0] - R0, mid[1] - R0, R0 * 2, R0 * 2);
+      for (const [X, Y] of bulbs) {
+        const r = 0.3 * S;
+        const g = ctx.createRadialGradient(X, Y, 0, X, Y, r);
+        g.addColorStop(0, 'rgba(255,255,255,0.95)');
+        g.addColorStop(0.1, 'rgba(235,255,245,0.45)');
+        g.addColorStop(0.35, 'rgba(200,250,230,0.12)');
+        g.addColorStop(1, 'rgba(190,245,225,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(X - r, Y - r, r * 2, r * 2);
+        // the star of a very bright small light
+        ctx.strokeStyle = 'rgba(240,255,250,0.35)';
+        ctx.lineWidth = Math.max(0.6, 0.008 * S);
+        ctx.beginPath();
+        ctx.moveTo(X - 0.16 * S, Y);
+        ctx.lineTo(X + 0.16 * S, Y);
+        ctx.moveTo(X, Y - 0.1 * S);
+        ctx.lineTo(X, Y + 0.1 * S);
+        ctx.stroke();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    } else if (st.lightsOn && sea) {
       // 集魚灯：灯りのまわりと、甲板が明るくなる
       const R = 1.5 * S;
       const g = ctx.createRadialGradient(lampP[0], lampP[1], 0, lampP[0], lampP[1], R);
