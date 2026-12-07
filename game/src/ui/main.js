@@ -377,6 +377,8 @@ function enterSea(v) {
   app.notice = '';
   app.paused = false;
   app.lastFeed = '';
+  app.seaRealS = 0; // real seconds spent at sea, unpaused (PLAN_R19 段1: to check the ~20 min day)
+  app.seaFromT = v.world.time;
   show('sea');
   snapCamera = true;
 }
@@ -425,6 +427,7 @@ function arriveAndSettle() {
   app.settling = true;
   app.markDecide = null; // (the marks of this voyage have not been sorted yet)
   app.markDecided = false;
+  app.seaPlay = { realMin: Math.round((app.seaRealS || 0) / 60), fromT: app.seaFromT != null ? app.seaFromT : null, toT: app.voyage.world.time };
   app.summary = summarizeVoyage(app.voyage);
   const res = settleVoyage(app.profile, app.summary);
   if (!res.ok) {
@@ -3970,7 +3973,7 @@ function perfSample(jsMs, realDt, now) {
   perfStat.long = perfStat.long.filter(([s]) => now - s < 10000);
   const worst = perfStat.long.reduce((a, [, d]) => Math.max(a, d), 0);
   const info = scene && scene.info ? scene.info() : null;
-  $('perfBox').textContent = `${(1000 / avgDt).toFixed(0)}fps  処理${avgJs.toFixed(1)}ms(最大${maxJs.toFixed(0)})\n解像度×${PIXEL_STEPS[pixelStep]}  上限${minFrameMs > 20 ? 30 : 60}fps  質:${app.perf.quality}\n長い処理 10秒に${perfStat.long.length}回(最大${worst.toFixed(0)}ms)${info ? `\n景色 ${info.ms.toFixed(1)}ms 描${info.drawn}／省${info.skipped}・${info.width}x${info.height}` : ''}\n${perfPartsLines(now)}`;
+  $('perfBox').textContent = `${(1000 / avgDt).toFixed(0)}fps  処理${avgJs.toFixed(1)}ms(最大${maxJs.toFixed(0)})  時計×${(app.clockRate || 0).toFixed(0)}（予定×${app.clockTarget || 0}）\n解像度×${PIXEL_STEPS[pixelStep]}  上限${minFrameMs > 20 ? 30 : 60}fps  質:${app.perf.quality}\n長い処理 10秒に${perfStat.long.length}回(最大${worst.toFixed(0)}ms)${info ? `\n景色 ${info.ms.toFixed(1)}ms 描${info.drawn}／省${info.skipped}・${info.width}x${info.height}` : ''}\n${perfPartsLines(now)}`;
 }
 
 // Frame pacing: a 90/120 Hz screen asks for a frame every 8-11 ms, twice the work for no gain (the picture is slow water and a
@@ -4106,7 +4109,8 @@ function frame(now) {
       lastRudderInput = rIn;
     }
     if (!app.paused && $('modal').hidden) {
-      const sit = v.autopilot ? 'auto' : isOperating(v) ? 'operate' : 'sail';
+      app.seaRealS += realDt;
+      const sit = v.autopilot ? 'auto' : isTrolling(v) || (isLonglining(v) && v.op.kind === 'set') ? 'troll' : isOperating(v) ? 'operate' : 'sail';
       const scale = TIME.SCALE[sit] * TIME.USER_MULT[app.speedIdx];
       v.viewScale = TIME.SCALE[sit]; // (the sonar's turn: 15 s of the screen at ×1; the speed-up makes it quicker)
       v.alarmOn = app.fishAlarm;
@@ -4114,9 +4118,12 @@ function frame(now) {
       // little slower than the clock instead of freezing the screen. What is not done stays owed, but never more than a few frames' worth.
       lap(SEC.other);
       const budgetEnd = performance.now() + (minFrameMs > 20 ? 22 : 11);
+      const t0 = v.world.time;
       app.carry = advanceVoyage(v, realDt * scale, app.carry, SIM.MAX_STEPS_PER_ADVANCE, () => performance.now() > budgetEnd);
       lap(SEC.sim);
       app.carry = Math.min(app.carry, Math.max(1, realDt * scale * 4));
+      if (realDt > 0) app.clockRate = (app.clockRate || 0) * 0.95 + ((v.world.time - t0) / realDt) * 0.05;
+      app.clockTarget = scale;
     }
     const n = consumeEvents(v);
     if (n) newLandings = landedNow.slice(0, 12);

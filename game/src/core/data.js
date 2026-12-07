@@ -17,7 +17,9 @@ export const TIME = {
   NIGHT: { DEPART: 16 * 3600, WARN: 22 * 3600, END: 23 * 3600 },
   // game seconds per real second, by situation. Changing scale never changes
   // results for the same elapsed game time (fixed-step simulation).
-  SCALE: { sail: 6, operate: 15, auto: 18 },
+  // PLAN_R19 段1（C405）: a day at ×2 is about 20 minutes. 'troll' = trolling and laying a longline (the boat is under way while
+  // fishing, so it keeps the old pace: faster was too quick to watch, C325); drifting methods run faster (the boat hardly moves).
+  SCALE: { sail: 8, operate: 22, troll: 15, auto: 24 },
   // 速さの3段（ユーザー、2026-12-05）: ×1 = the real pace of SCALE, ×2 = the standard the game starts in, ×4 = fast.
   // (For a day the base ran at ×4 — PACE 4, C325 — but the boat then moved too fast to watch while trolling.)
   USER_MULT: [1, 2, 4],

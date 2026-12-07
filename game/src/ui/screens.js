@@ -705,7 +705,7 @@ export function receiptScreen(app) {
       ${r.costs.waived ? '<p class="note">資金が足りない分の経費は免除されます（不漁でも次の出港ができるように）。</p>' : ''}</div>
     <div class="card"><h2>経験</h2>${xpBlocks || '<p class="note">操業していないので経験はありません。</p>'}</div>
     <div class="card full"><h2>この航海の操業</h2>${ops ? `<div class="table-wrap"><table class="data"><tr><th>#</th><th>開始</th><th>漁法</th><th>場所</th><th class="num">時間</th><th class="num">漁獲</th></tr>${ops}</table></div>` : '<p class="note">操業していません。</p>'}
-      <p class="note">航行 ${(r.distanceM / 1000).toFixed(1)}km・操業 ${Math.round(r.opSeconds / 60)}分</p></div>
+      <p class="note">航行 ${(r.distanceM / 1000).toFixed(1)}km・操業 ${Math.round(r.opSeconds / 60)}分${app.seaPlay ? `・遊んだ時間 約${app.seaPlay.realMin}分${app.seaPlay.fromT != null ? `（ゲームの ${fmtClock(app.seaPlay.fromT)}〜${fmtClockNight(app.seaPlay.toT)}）` : ''}` : ''}</p></div>
   </div>
   <p class="note">${saveLine(app.saveStatus)}</p>
   <div class="actions"><button type="button" class="btn primary" data-act="toPort">港に戻る（翌朝の話を聞く）</button><button type="button" class="btn" data-act="equip">装備・船</button><button type="button" class="btn" data-act="log">操業日誌</button><button type="button" class="btn" data-act="ledger">収支</button></div></div>`;
