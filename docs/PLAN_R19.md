@@ -241,7 +241,37 @@
 
 ---
 
+## 段2b（Sonnet・medium）：段2 の未決事項への決定（計画役、2026-12-07）
+
+1. **操業の窓が収まらない → 畳みを 1 段足す（f8）**。f8 では大きい数字の列（`.op-big`）を消し、代わりに釣果の1行の末尾に魚倉を出す。
+   - `foldOpPanel()` の `7` を 3 か所とも `8` にする（`for (let i = 1; i <= 8; i++)`、`while (lvl < 8 && …)`）。
+   - `catchLine(op)` を `catchLine(v, op)` にし（呼ぶ所も `catchLine(v, op)`）、どの場合も最後に `<span class="c1-hold">魚倉 ${v.hold.kg.toFixed(0)}/${v.capacityKg}kg</span>` を付ける（「まだ釣れていません」の行にも）。
+   - `game/styles.css`（`.op-catch1` の規則の次）：
+     ```css
+     .hud-op .op-catch1 .c1-hold { display: none; margin-left: 8px; color: var(--sub); }
+     .hud-op.f8 .op-big { display: none; }
+     .hud-op.f8 .op-catch1 .c1-hold { display: inline; }
+     .hud-op.f8 .op-catch1 { margin: 2px 0; padding: 2px 6px; }
+     ```
+   - `tests/e2e/mobile.cjs` の縦持ちの確かめ「操業の窓に高さがある（…畳み${pf.vh >= 800 ? 5 : 7}以下）」の 7 を 8 にする（名前の中と条件の両方。800px 以上の 5 は変えない）。
+   - f8 の窓に魚倉が出ていることを確かめる 1 件を足す：窓の `dataset.fold === '8'` のときだけ、`.op-catch1 .c1-hold` が見えている（`offsetParent !== null`）。fold が 8 でない機種では確かめを通す（`true`）。
+2. **横持ちで帯が区画を覆う → 横持ち（`landInst`）では帯を右の列（速さのレバーの所）に縦に出す**。レバーは配置変更中は使わない。
+   - `startPhoneEdit(kind)` で、`kind === 'landInst'` のとき `bar.className = 'edit-bar phone land'`。
+   - `drawPhoneEdit()` の最後（`layer.innerHTML = html;` の後）に：横持ちで帯があるとき、区画の右端の最大値 `r`（`layer.querySelectorAll('.slot-edit')` の `getBoundingClientRect().right` の最大）を取り、`bar.style.left = `${Math.round(r + 6)}px``。
+   - `game/styles.css`（`.edit-bar.phone .btn` の行の次）：
+     ```css
+     .edit-bar.phone.land { right: calc(4px + env(safe-area-inset-right, 0px)); width: auto; top: calc(4px + env(safe-area-inset-top, 0px)); bottom: 4px; flex-direction: column; align-items: stretch; justify-content: flex-start; padding: 6px; gap: 6px; overflow-y: auto; }
+     .edit-bar.phone.land .note { flex: 0 0 auto; white-space: normal; font-size: 10px; line-height: 1.3; }
+     .edit-bar.phone.land .btn { width: 100%; min-height: 34px; padding: 4px 6px; }
+     ```
+   - `tests/e2e/mobile.cjs`、配置変更を開いた直後の確かめに 1 件足す：「配置変更の帯が区画に重ならない」— `#editBar` の四角と、どの `.slot-edit` の四角も 2px より多く重ならない（縦・横とも）。
+3. **案内の高さを控える直し（`phoneEdit.gdH`）は認める**。計画の一部とする。
+
+この段のあと、段3 に進む。
+
 ## 未決事項
+
+（段2 の 3 件は段2b で決めた。下は記録として残す。）
 
 - **段2・横持ち／小さい縦持ちで操業の窓が収まらない**（Sonnet、2026-12-07）。計画どおり `.op-catch1` を畳みの規則に入れずに足したところ、`mobile.cjs` の「操業の窓がスクロールなしで読める（畳んで収める）」が 2 件落ちた：iPhone 13 横持ち（畳み7で sh 176 > ch 150）と iPhone SE 縦持ち（畳み7で sh 158 > ch 150）。計画前（段1まで）は全部通っていたので、釣果の1行（約 26〜29px）が原因。畳みは f7 が最後で、これ以上畳む行がない。決めてほしいこと：(a) f6・f7 で釣果の1行を詰める（余白0・1行の字を小さく）か、(b) f7 でほかの行（例：大きい数字の列 `.op-big`、または流され方 `.op-drift` はすでに f7 で消えている）を消すか、(c) 横持ち・小さい縦持ちでは釣果の1行の代わりに `.op-big` の「この流し」の数字だけにするか。
 - **段2・横持ちで配置変更の帯が区画の上を覆う**：横持ちでは区画が帯の下から始まる前提（上端 y=29）なので、1行の帯（高さ約 55px）が区画の見出しと上の操作を覆う（`iPhone-13-landscape-7-layout-edit.png`）。縦持ちは区画の上端が帯の下なので覆わない。帯の分だけ編集中は区画を下げるか、横持ちだけ帯を別の場所に置くか決めてほしい。
