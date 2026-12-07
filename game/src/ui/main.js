@@ -377,6 +377,7 @@ function enterSea(v) {
   app.notice = '';
   app.paused = false;
   app.lastFeed = '';
+  app.feedAt = 0;
   app.seaRealS = 0; // real seconds spent at sea, unpaused (PLAN_R19 段1: to check the ~20 min day)
   app.seaFromT = v.world.time;
   show('sea');
@@ -2729,7 +2730,7 @@ function layoutPortraitFish(appR, ctl) {
   top.style.right = `${gap}px`;
   const topH = top.getBoundingClientRect().height;
   const gd = $('guide');
-  const gdH = gd.hidden ? 0 : gd.getBoundingClientRect().height + gap;
+  const gdH = phoneEdit && phoneEdit.gdH != null ? phoneEdit.gdH : gd.hidden ? 0 : gd.getBoundingClientRect().height + gap; // (while editing the guide is hidden, but its room stays so the slots match the saved layout)
   const y0 = gap + topH + gap;
   const H = Math.max(120, ctl.top - appR.top - gap - y0 - gdH);
   const W = appR.width - gap * 2;
@@ -2830,12 +2831,14 @@ function phoneKindNow() {
 
 function startPhoneEdit(kind) {
   phoneEdit = { kind, lay: loadPhoneLayout(kind), wasPaused: app.paused };
+  { const g = $('guide'); phoneEdit.gdH = g.hidden ? 0 : g.getBoundingClientRect().height + 4; }
   app.paused = true;
   $('hud').classList.add('phone-editing');
+  document.body.classList.add('phone-edit-on');
   const bar = document.createElement('div');
   bar.id = 'editBar';
   bar.className = 'edit-bar phone';
-  bar.innerHTML = `<b>配置を変える</b><span class="note">区画の選択で入れ替え・仕切りをドラッグ。海は止まっています。</span>
+  bar.innerHTML = `<b>配置を変える</b><span class="note">仕切りをドラッグ／区画の名前で入れ替え（海は止まっています）</span>
     <button type="button" class="btn small primary" data-act="layoutSave">保存</button><button type="button" class="btn small" data-act="layoutReset">既定に戻す</button><button type="button" class="btn small" data-act="layoutCancel">やめる</button>`;
   document.body.appendChild(bar);
   layoutDirty = true;
@@ -2848,6 +2851,7 @@ function endPhoneEdit() {
   phoneEdit = null;
   phoneDrag = null;
   $('hud').classList.remove('phone-editing');
+  document.body.classList.remove('phone-edit-on');
   const bar = $('editBar');
   if (bar) bar.remove();
   const layer = $('phoneEditLayer');
@@ -2878,8 +2882,8 @@ function drawPhoneEdit() {
     html += `<div class="slot-edit" style="left:${sl.l}px;top:${sl.t}px;width:${sl.w}px;height:${sl.h}px"><div class="slot-pick">${sl.h >= 110 ? '<span>この区画に出す</span>' : ''}<div class="slot-opts">${opts}</div></div></div>`;
   }
   for (const d of phoneSpec.dividers) {
-    if (d.axis === 'y') html += `<div class="slot-div y" data-id="${d.id}" style="left:${d.l}px;top:${d.pos - 12}px;width:${d.w}px;height:24px"><i></i></div>`;
-    else html += `<div class="slot-div x" data-id="${d.id}" style="left:${d.pos - 12}px;top:${d.t}px;width:24px;height:${d.h}px"><i></i></div>`;
+    if (d.axis === 'y') html += `<div class="slot-div y" data-id="${d.id}" style="left:${d.l}px;top:${d.pos - 18}px;width:${d.w}px;height:36px"><i></i></div>`;
+    else html += `<div class="slot-div x" data-id="${d.id}" style="left:${d.pos - 18}px;top:${d.t}px;width:36px;height:${d.h}px"><i></i></div>`;
   }
   layer.innerHTML = html;
   void g;
@@ -3258,7 +3262,7 @@ function layoutInstruments(appR, ctl) {
   const topH = top.getBoundingClientRect().height;
   const y0 = gap + topH + gap;
   const gdEl = $('guide');
-  const gdH = gdEl.hidden ? 0 : gdEl.getBoundingClientRect().height + gap; // (the first-time guide has its own strip above the controls)
+  const gdH = phoneEdit && phoneEdit.gdH != null ? phoneEdit.gdH : gdEl.hidden ? 0 : gdEl.getBoundingClientRect().height + gap; // (the first-time guide has its own strip above the controls; while editing it is hidden but keeps its room)
   const H = Math.max(80, ctlTop - y0 - gap - gdH);
   const W = right - gap;
   const sonar = !$('sonarPanel').hidden;
@@ -3388,6 +3392,15 @@ function holdBreakdown(v) {
       return `<li>${S.esc(SPECIES[r.sp].name)} <b>${r.n}${SPECIES[r.sp].unit}</b>${best ? `・最大${best.w.toFixed(2)}kg` : ''}${big ? ' <span class="hit">大物</span>' : ''}</li>`;
     });
   return `<ul class="op-hold">${rows.length ? rows.join('') : '<li class="note">まだ魚倉は空です。</li>'}</ul>`;
+}
+
+/** 釣果の1行（PLAN_R19 段2）: the last landing and this drift's count by species — never folded away, so a phone always shows it. */
+function catchLine(op) {
+  const last = app.lastFeed ? app.lastFeed.replace(' 取り込み：', ' ') : '';
+  const by = Object.entries(op.landedBy || {}).map(([sp, c]) => `${SPECIES[sp].name}${c.s + c.m + c.l}`).join('・');
+  if (!last && !by) return '<div class="op-catch1 none">まだ釣れていません</div>';
+  const fresh = app.feedAt && performance.now() - app.feedAt < 2500;
+  return `<div class="op-catch1${fresh ? ' new' : ''}">${last ? `<b>${S.esc(last)}</b>` : ''}${by ? `<span>この流し ${S.esc(by)}</span>` : ''}</div>`;
 }
 
 /** The last three fish landed, newest first (a big one in gold). */
@@ -3564,10 +3577,10 @@ function updateHud(now) {
       : `タナ ${line.tana != null ? `${line.tana.toFixed(0)}m（${line.tanaSource === 'echo' ? '魚探の反応に合わせる' : '底から少し上'}）` : '—'}・${drifting}`;
     dyn.innerHTML = `<div class="op-head"><span>${METHODS[op.methodId].name} <b>Lv${op.level}</b></span><span class="op-clock">${clock(v.world.time - op.startT)}</span></div>
       ${op.lines.map((l, i) => stepRow(op.methodId === 'otoshikomi' ? 'otoshikomi' : ika ? 'ika' : jig ? 'jigging' : oyo ? 'oyogase' : neg ? 'negyo' : 'handline', l, l.label || (i === 0 ? '右舷' : '左舷'), linePhaseLabel(l))).join('')}
+      ${catchLine(op)}
       ${bigNums([['この流し', op.landedCount, SPECIES[op.species].unit, `${op.landedKg.toFixed(1)}kg`], ['ペース', `${pace.perMin.toFixed(1)}${paceArrow ? ` ${paceArrow.a}` : ''}`, `${SPECIES[op.species].unit}/分`, paceArrow ? `前 ${paceArrow.prev}` : `直近10分 ${pace.n}${SPECIES[op.species].unit}`, paceArrow ? `pace-${paceArrow.cls}` : ''], holdNum])}
       <div class="op-drift">流され方 ${sog > 0.03 ? `${compass8(b.vx, b.vy)}へ${(sog * 1.944).toFixed(1)}kt ${arrowOf(b.vx, b.vy)}` : 'ほぼ流れない'}${line.tana != null ? `・棚 ${line.tana.toFixed(0)}m${last && last.fishZ != null ? `／反応 ${last.fishZ.toFixed(0)}m` : ''}` : ''}</div>
-      ${app.holdDetail ? holdBreakdown(v) : `${lastCatches(v)}<div class="op-note">${note}</div>`}${lineNote}
-      <div class="feed">${S.esc(app.lastFeed)}</div>`;
+      ${app.holdDetail ? holdBreakdown(v) : `${lastCatches(v)}<div class="op-note">${note}</div>`}${lineNote}`;
   } else if (liveBaitSteps(v)) {
     // 泳がせ・ジギング: what is ready and what to do next (from what the boat has and has seen)
     const g = liveBaitSteps(v);
@@ -3805,6 +3818,7 @@ function consumeEvents(v) {
         by[name] = (by[name] || 0) + 1;
       }
       app.lastFeed = `${fmtClock(ev.t)} 取り込み：${Object.entries(by).map(([k, n]) => `${k}×${n}`).join('・')}`;
+      app.feedAt = performance.now();
     }
   }
   return landed;

@@ -682,6 +682,11 @@ table.market td.down { color: #7fd3ff; }
 .hud-op.f3 .feed { display: none; }
 /* (f4 used to hide the 棚 row; the 棚 is an operation, so it is never folded away: R12 後の修正) */
 .hud-op.f5 .op-catches, .hud-op.f5 .op-big .s { display: none; }
+.hud-op .op-catch1 { margin: 3px 0; padding: 3px 7px; border-radius: 6px; background: rgba(143, 220, 138, .13); color: var(--good); font-size: 12px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-op .op-catch1 b { color: var(--ink); font-weight: 700; margin-right: 8px; }
+.hud-op .op-catch1.none { background: none; color: var(--sub); }
+.hud-op .op-catch1.new { animation: catchFlash 1.2s ease-out; }
+@keyframes catchFlash { 0% { background: rgba(143, 220, 138, .55); } 100% { background: rgba(143, 220, 138, .13); } }
 
 .hud-op.f6 .op-head, .hud-op.f6 .op-big .k, .hud-op.f6 .op-big small { display: none; }
 .hud-op.f6 .op-big b { font-size: 16px; }
@@ -783,8 +788,12 @@ table.market td.down { color: #7fd3ff; }
 .slot-div.x i { height: 100%; width: 4px; }
 .slot-div::after { content: ''; position: absolute; width: 36px; height: 14px; border-radius: 7px; background: var(--accent); opacity: .9; }
 .slot-div.x::after { width: 14px; height: 36px; }
-.edit-bar.phone { left: 4px; right: 4px; top: auto; bottom: 4px; width: auto; max-width: none; margin: 0; transform: none; padding: 6px 8px; gap: 6px; } /* (at the bottom, over the controls: they are not needed while editing, and the slots stay clear) */
-.edit-bar.phone .note { flex: 1 1 100%; font-size: 11px; }
+.edit-bar.phone { left: 4px; right: 4px; top: calc(4px + env(safe-area-inset-top, 0px)); bottom: auto; width: auto; max-width: none; margin: 0; transform: none; padding: 4px 6px; gap: 6px; flex-wrap: nowrap; } /* (PLAN_R19 段2: at the top, over the status chips, one line — the slots and their dividers stay clear) */
+.edit-bar.phone b { white-space: nowrap; font-size: 13px; }
+.edit-bar.phone .note { flex: 1 1 auto; min-width: 0; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.edit-bar.phone .btn { white-space: nowrap; min-height: 32px; padding: 4px 9px; }
+#hud.phone-editing #guide, #hud.phone-editing #msgs { display: none; } /* (the guide and the messages sat over the slots) */
+body.phone-edit-on .toast { display: none; }
 
 /* ---- 港を1画面に（スマホ）（PLAN_R11 段3）: 説明文は2行まで、候補の根拠は閉じて始め、仲間の話は欄の中でスクロール ---- */
 @media (max-width: 900px), (max-height: 520px) {
