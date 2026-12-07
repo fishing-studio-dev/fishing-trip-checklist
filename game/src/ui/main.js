@@ -2837,7 +2837,7 @@ function startPhoneEdit(kind) {
   document.body.classList.add('phone-edit-on');
   const bar = document.createElement('div');
   bar.id = 'editBar';
-  bar.className = 'edit-bar phone';
+  bar.className = kind === 'landInst' ? 'edit-bar phone land' : 'edit-bar phone';
   bar.innerHTML = `<b>配置を変える</b><span class="note">仕切りをドラッグ／区画の名前で入れ替え（海は止まっています）</span>
     <button type="button" class="btn small primary" data-act="layoutSave">保存</button><button type="button" class="btn small" data-act="layoutReset">既定に戻す</button><button type="button" class="btn small" data-act="layoutCancel">やめる</button>`;
   document.body.appendChild(bar);
@@ -2886,6 +2886,11 @@ function drawPhoneEdit() {
     else html += `<div class="slot-div x" data-id="${d.id}" style="left:${d.pos - 18}px;top:${d.t}px;width:36px;height:${d.h}px"><i></i></div>`;
   }
   layer.innerHTML = html;
+  const eb = $('editBar');
+  if (eb && eb.classList.contains('land')) {
+    const r = Math.max(0, ...[...layer.querySelectorAll('.slot-edit')].map((e) => e.getBoundingClientRect().right));
+    eb.style.left = `${Math.round(r + 6)}px`;
+  }
   void g;
 }
 
@@ -3370,10 +3375,10 @@ function foldOpPanel() {
   if (panel.hidden) return;
   let lvl = 0;
   const set = (n) => {
-    for (let i = 1; i <= 7; i++) panel.classList.toggle(`f${i}`, i <= n);
+    for (let i = 1; i <= 8; i++) panel.classList.toggle(`f${i}`, i <= n);
   };
   set(0);
-  while (lvl < 7 && panel.scrollHeight > panel.clientHeight + 1) set(++lvl);
+  while (lvl < 8 && panel.scrollHeight > panel.clientHeight + 1) set(++lvl);
   panel.dataset.fold = String(lvl);
 }
 if (typeof window.ResizeObserver !== 'undefined') new window.ResizeObserver(() => foldOpPanel()).observe($('opPanel'));
@@ -3395,12 +3400,13 @@ function holdBreakdown(v) {
 }
 
 /** 釣果の1行（PLAN_R19 段2）: the last landing and this drift's count by species — never folded away, so a phone always shows it. */
-function catchLine(op) {
+function catchLine(v, op) {
   const last = app.lastFeed ? app.lastFeed.replace(' 取り込み：', ' ') : '';
   const by = Object.entries(op.landedBy || {}).map(([sp, c]) => `${SPECIES[sp].name}${c.s + c.m + c.l}`).join('・');
-  if (!last && !by) return '<div class="op-catch1 none">まだ釣れていません</div>';
+  const hold = `<span class="c1-hold">魚倉 ${v.hold.kg.toFixed(0)}/${v.capacityKg}kg</span>`;
+  if (!last && !by) return `<div class="op-catch1 none">まだ釣れていません${hold}</div>`;
   const fresh = app.feedAt && performance.now() - app.feedAt < 2500;
-  return `<div class="op-catch1${fresh ? ' new' : ''}">${last ? `<b>${S.esc(last)}</b>` : ''}${by ? `<span>この流し ${S.esc(by)}</span>` : ''}</div>`;
+  return `<div class="op-catch1${fresh ? ' new' : ''}">${last ? `<b>${S.esc(last)}</b>` : ''}${by ? `<span>この流し ${S.esc(by)}</span>` : ''}${hold}</div>`;
 }
 
 /** The last three fish landed, newest first (a big one in gold). */
@@ -3577,7 +3583,7 @@ function updateHud(now) {
       : `タナ ${line.tana != null ? `${line.tana.toFixed(0)}m（${line.tanaSource === 'echo' ? '魚探の反応に合わせる' : '底から少し上'}）` : '—'}・${drifting}`;
     dyn.innerHTML = `<div class="op-head"><span>${METHODS[op.methodId].name} <b>Lv${op.level}</b></span><span class="op-clock">${clock(v.world.time - op.startT)}</span></div>
       ${op.lines.map((l, i) => stepRow(op.methodId === 'otoshikomi' ? 'otoshikomi' : ika ? 'ika' : jig ? 'jigging' : oyo ? 'oyogase' : neg ? 'negyo' : 'handline', l, l.label || (i === 0 ? '右舷' : '左舷'), linePhaseLabel(l))).join('')}
-      ${catchLine(op)}
+      ${catchLine(v, op)}
       ${bigNums([['この流し', op.landedCount, SPECIES[op.species].unit, `${op.landedKg.toFixed(1)}kg`], ['ペース', `${pace.perMin.toFixed(1)}${paceArrow ? ` ${paceArrow.a}` : ''}`, `${SPECIES[op.species].unit}/分`, paceArrow ? `前 ${paceArrow.prev}` : `直近10分 ${pace.n}${SPECIES[op.species].unit}`, paceArrow ? `pace-${paceArrow.cls}` : ''], holdNum])}
       <div class="op-drift">流され方 ${sog > 0.03 ? `${compass8(b.vx, b.vy)}へ${(sog * 1.944).toFixed(1)}kt ${arrowOf(b.vx, b.vy)}` : 'ほぼ流れない'}${line.tana != null ? `・棚 ${line.tana.toFixed(0)}m${last && last.fishZ != null ? `／反応 ${last.fishZ.toFixed(0)}m` : ''}` : ''}</div>
       ${app.holdDetail ? holdBreakdown(v) : `${lastCatches(v)}<div class="op-note">${note}</div>`}${lineNote}`;

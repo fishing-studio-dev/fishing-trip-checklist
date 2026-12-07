@@ -270,7 +270,9 @@ async function layout(page) {
         if (pf.port) {
           const ov = (a, b) => a && b && a.left < b.right - 2 && b.left < a.right - 2 && a.top < b.bottom - 2 && b.top < a.bottom - 2;
           const minH = pf.vh >= 800 ? 130 : pf.vh >= 600 ? 180 : 120;
-          check(`${name}: 縦持ちの操業中は操業の窓に高さがある（${minH}px 以上・畳み${pf.vh >= 800 ? 5 : 7}以下）で、魚探・海図・操作に重ならない`, pf.cls && pf.op && pf.op.h >= minH && pf.fold <= (pf.vh >= 800 ? 5 : 7) && !ov(pf.op, pf.sounder) && !ov(pf.op, pf.chart) && !ov(pf.sounder, pf.chart) && !ov(pf.chart, pf.sonar) && pf.op.bottom <= pf.controls.top + 1, JSON.stringify(pf));
+          check(`${name}: 縦持ちの操業中は操業の窓に高さがある（${minH}px 以上・畳み${pf.vh >= 800 ? 5 : 8}以下）で、魚探・海図・操作に重ならない`, pf.cls && pf.op && pf.op.h >= minH && pf.fold <= (pf.vh >= 800 ? 5 : 8) && !ov(pf.op, pf.sounder) && !ov(pf.op, pf.chart) && !ov(pf.sounder, pf.chart) && !ov(pf.chart, pf.sonar) && pf.op.bottom <= pf.controls.top + 1, JSON.stringify(pf));
+          const h8 = await page.evaluate(() => { const p = document.getElementById('opPanel'); if (p.dataset.fold !== '8') return { ok: true, fold: p.dataset.fold }; const h = p.querySelector('.op-catch1 .c1-hold'); return { ok: !!h && h.offsetParent !== null, fold: p.dataset.fold }; });
+          check(`${name}: 畳み8のときは釣果の1行に魚倉が出ている`, h8.ok, JSON.stringify(h8));
           const c1 = await page.evaluate(() => { const l = document.querySelector('#opPanel .op-catch1'); const p = document.getElementById('opPanel'); if (!l || l.offsetParent === null) return { ok: false }; const a = l.getBoundingClientRect(); const b = p.getBoundingClientRect(); return { ok: a.top >= b.top - 1 && a.bottom <= b.bottom + 1 && a.left >= b.left - 1 && a.right <= b.right + 1, a: [a.top, a.bottom], b: [b.top, b.bottom] }; });
           check(`${name}: 縦持ちの操業中も、釣果の1行が操業の窓に見えている`, c1.ok, JSON.stringify(c1));
           const opRow = await page.evaluate(() => { const t = [...document.querySelectorAll('#controls .cmds .ctl, #btnMore')].filter((b) => b.offsetParent !== null).map((b) => Math.round(b.getBoundingClientRect().top)); return { tops: t, h: Math.round(document.getElementById('controls').getBoundingClientRect().height) }; });
@@ -319,6 +321,8 @@ async function layout(page) {
         const ed = await page.evaluate(() => ({ bar: !!document.getElementById('editBar'), paused: window.__ryoshi.app.paused, slots: document.querySelectorAll('.slot-edit').length, divs: document.querySelectorAll('.slot-div').length }));
         check(`${name}: 配置を変える（スマホ）：海が止まり、区画の選択と仕切りが出る`, ed.bar && ed.paused && ed.slots >= 3 && ed.divs >= 2, JSON.stringify(ed));
         {
+          const eo = await page.evaluate(() => { const bar = document.getElementById('editBar').getBoundingClientRect(); return [...document.querySelectorAll('.slot-edit')].map((e) => { const r = e.getBoundingClientRect(); return !(r.left < bar.right - 2 && bar.left < r.right - 2 && r.top < bar.bottom - 2 && bar.top < r.bottom - 2); }); });
+          check(`${name}: 配置変更の帯が区画に重ならない`, eo.length >= 3 && eo.every(Boolean), JSON.stringify(eo));
           const hid = await page.evaluate(() => { const g = document.getElementById('guide'); const t = document.querySelector('.toast'); return { guide: g ? window.getComputedStyle(g).display : 'none', toast: t ? window.getComputedStyle(t).display : 'none' }; });
           check(`${name}: 配置変更中は案内と通知が隠れる`, hid.guide === 'none' && hid.toast === 'none', JSON.stringify(hid));
           const top = await page.evaluate(() => [...document.querySelectorAll('.slot-div')].map((d) => { const b = d.getBoundingClientRect(); const e = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return { id: d.dataset.id, ok: !!(e && e.closest('.slot-div') === d) }; }));
