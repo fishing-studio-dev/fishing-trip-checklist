@@ -269,6 +269,29 @@
 
 この段のあと、段3 に進む。
 
+## 段2c（Sonnet・medium）：畳みの順番を直す（計画役が確かめた、2026-12-07）
+
+段2b のあと、iPhone 13 縦持ちの操業の窓は下に約 60px の空きがあるのに、大きい数字の見出し（この流し・ペース・魚倉）と単位まで消えていた（数字が「0 0.0 0」だけ）。f6 では 3px だけはみ出し、f7 で棚の列を詰めると一気に 30px 空くため。棚の列を詰めるのを先にし、単位は消さない。計画役が注入した CSS で測った（`scrollHeight/clientHeight`）：
+
+| 機種 | 今 | 直したあと |
+|---|---|---|
+| iPhone 13 縦 | f7（見出し・単位・流され方なし） | **f5**（見出し・単位・流され方あり） |
+| iPhone SE 縦 | f8（数字の列なし） | f7（数字と単位あり、見出しなし） |
+| iPhone 13 横 | f8 | f8（変わらない） |
+| Pixel 7 | f1 | f1 |
+
+### 変更（`game/styles.css` だけ＋テスト）
+
+1. `.hud-op.f7 #tanaBox …` の 4 行（`#tanaBox`・`.tana-row`・`.tana-k`・`.tana-v`）の `.hud-op.f7` を `.hud-op.f4` に変える。その上のコメントは `/* f4: the 棚 row is never folded away (it is an operation), only put on one line: the mode buttons, then −1/+1, the value shortened */` にし、`/* (f4 used to hide the 棚 row; …) */` の行は消す。
+2. `.hud-op.f6 .op-head, .hud-op.f6 .op-big .k, .hud-op.f6 .op-big small { display: none; }` から `, .hud-op.f6 .op-big small` を除く（単位は残す）。
+3. 足す：
+   ```css
+   .hud-op.f5 .op-big { margin: 3px 0; }
+   .hud-op.f6 .op-big b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+   ```
+4. `tests/e2e/mobile.cjs`、縦持ちの操業中の確かめに 1 件足す：「縦持ち（高さ 800px 以上）の操業中は大きい数字の見出し（この流し・ペース・魚倉）が見える」— `innerHeight >= 800` のときだけ、`#opPanel .op-big .k` が 3 つとも見えている（`offsetParent !== null`）。800px 未満は通す。
+5. 記録：`docs/DECISIONS.md` に C409 は計画役が書いた。`docs/STATUS.md`・`docs/VALIDATION.md`（上の表）。
+
 ## 未決事項
 
 （なし）
