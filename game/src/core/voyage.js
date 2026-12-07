@@ -416,12 +416,13 @@ function gatherSquid(v) {
   const dark = Math.max(0, Math.min(1, (w.time / 3600 - 17.3) / 1.2));
   const power = v.equip.lights ? v.equip.lights.power : 0;
   if (dark <= 0 || power <= 0) return;
+  v.lightsLitS = (v.lightsLitS || 0) + 10; // (called every 10 game s while the squid op runs: the lamp's lit time, for its fuel)
   if (!v.op.gatherAcc) v.op.gatherAcc = {};
   for (let i = 0; i < w.schools.length; i++) {
     const s = w.schools[i];
     if (s.light || SPECIES[s.species].habit !== 'squid' || schoolTotal(s) <= 0) continue;
     const c = schoolCenter(s, w.time);
-    const reach = s.sigmaH + m.gatherReach;
+    const reach = s.sigmaH + ((v.equip.lights && v.equip.lights.reach) || m.gatherReach);
     const d = Math.hypot(c.x - v.boat.x, c.y - v.boat.y);
     const wgt = Math.exp(-(d * d) / (2 * reach * reach));
     if (wgt < 0.01) continue;
@@ -1459,6 +1460,8 @@ export function summarizeVoyage(v) {
     big: v.bigCatches ? v.bigCatches.map((b) => ({ ...b })) : [],
     jigPrice: EQUIPMENT.rod_jg1.rod.jigPrice,
     night: !!v.night,
+    lightsLitS: Math.round(v.lightsLitS || 0),
+    lightsFuelPerHour: (v.equip.lights && v.equip.lights.fuelPerHour) || 0,
     bathyCells: v.bathy && v.equip.sounder.mapping ? v.bathy.cells : {}, // (a sounder that cannot map keeps the depths for the day only)
     marks: v.obs.marks.map((m) => ({ ...m })),
     opSeconds: Math.round(v.opSeconds),

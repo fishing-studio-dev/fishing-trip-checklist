@@ -580,7 +580,7 @@ export const METHODS = {
     echoThreshold: 0.3,
     lights: true,
     gatherRate: 0.00006, // squid drawn in per squid in the area per second under full darkness
-    gatherReach: 250, // m added to a school's spread: how far the light reaches
+    gatherReach: 250, // m added to a school's spread: how far the light reaches (when the lamp gives no reach)
     maxStartSpeed: 0.6,
     gearType: 'lights',
     drift: true,
@@ -892,7 +892,18 @@ export const EQUIPMENT = {
     name: 'LED集魚灯 LD-1',
     price: 90000,
     desc: '屋根に付ける集魚灯。夕方から夜に点けると、まわりのイカが船の下に寄ってくる。これがあると港で「夕方から出る（イカ釣り）」を選べ、日没の少し前に出て夜中（1〜3時ごろ）まで漁ができる。',
-    lights: { power: 1 },
+    lights: { power: 1, reach: 250, fuelPerHour: 0 },
+  },
+  // メタハラ集魚灯（PLAN_R19 段3・C408）: metal-halide bulbs hung in a row from a wire over the boat — brighter and further-reaching
+  // than the LED lamp (squid come in from further away and sooner), but the generator runs while it is lit: fuel for every hour.
+  lights_mh1: {
+    id: 'lights_mh1',
+    type: 'lights',
+    mount: 'lights',
+    name: 'メタハラ集魚灯 MH-4',
+    price: 150000,
+    desc: '船の上に張った線から、かさ付きのメタルハライド電球を並べて下げる集魚灯。LED集魚灯 LD-1 より明るく、光の届く範囲が広い（まわりのイカが遠くから早く寄る）。点けている間は発電機を回すので、1時間ごとに燃料代がかかる。「夕方から出る（イカ釣り）」を選べるのは LD-1 と同じ。',
+    lights: { power: 1.8, reach: 380, fuelPerHour: 1000 },
   },
   // 自動釣り機（本作設定・第3期）: a machine on a bow rod holder of the medium boat
   // that drops, works, winds up and takes the fish off by itself — no hands
@@ -996,6 +1007,18 @@ export const GUIDES = {
       '寄ったイカは魚探に船の真下の反応として映る。反応が薄ければ場所を変える判断になる。',
     ],
     note: 'まだ明るいうちは灯が効きにくい（日没後に効く）。',
+  },
+  lights_mh1: {
+    changes: [
+      'LD-1 と同じく、港で「夕方から出る（イカ釣り）」を選べ、漁法に「イカ釣り」が加わる。',
+      '灯の明るさが LD-1 の1.8倍、届く範囲が約250m → 約380m（群れの広がりに足す）。群れの真ん中から外れていても、イカが寄ってくる。',
+      '暗くなってから操業している間、1時間ごとに燃料代（ふつうで1,000）がかかる。精算に「集魚灯の発電」として出る。',
+    ],
+    inPlay: [
+      '寄るのが早いので、魚倉が先に満杯になりやすい。満杯になったら早めに帰港できる。',
+      '和船は魚倉が小さく（120kg・イカ約480杯）、LD-1 でも満杯になる夜が多い。差が出るのは中型漁船（320kg）で、群れの真ん中を外したとき。',
+    ],
+    note: 'まだ明るいうちは効かない（日没後に効く）のは LD-1 と同じ。',
   },
   hauler_lh1: {
     changes: ['揚げ縄を機械で巻き上げる（毎秒1.3m、腕前によらない）。魚を外すのは手作業のまま。'],

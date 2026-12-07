@@ -699,7 +699,7 @@ export function receiptScreen(app) {
     <div class="card full"><h2>売上</h2><div class="table-wrap"><table class="data"><tr><th>区分</th><th class="num">数</th><th class="num">重量</th><th class="num">単価</th><th class="num">金額</th></tr>${rows}
       <tr><th colspan="4">売上合計</th><th class="num">${money(r.sales)}</th></tr></table></div>${baitNote(r.baitUsed)}
       <p class="note">値段はその日の相場（旬で多い魚は安く、少ない魚・時化の翌日は高め）。</p>${recs ? `<h3>記録</h3><ul>${recs}</ul>` : ''}
-      <dl class="kv" style="margin-top:8px"><dt>氷・餌（定額）</dt><dd>−${money(r.costs.base)}</dd><dt>燃料（${(r.distanceM / 1000).toFixed(1)}km）</dt><dd>−${money(r.costs.fuel)}</dd>${r.costs.crew ? `<dt>${esc(CREW.label)}の日当</dt><dd>−${money(r.costs.crew)}</dd>` : ''}${r.costs.jigs ? `<dt>失くしたジグ（${r.costs.jigsLost}個）</dt><dd>−${money(r.costs.jigs)}</dd>` : ''}
+      <dl class="kv" style="margin-top:8px"><dt>氷・餌（定額）</dt><dd>−${money(r.costs.base)}</dd><dt>燃料（${(r.distanceM / 1000).toFixed(1)}km）</dt><dd>−${money(r.costs.fuel)}</dd>${r.costs.crew ? `<dt>${esc(CREW.label)}の日当</dt><dd>−${money(r.costs.crew)}</dd>` : ''}${r.costs.lights ? `<dt>集魚灯の発電（${r.costs.litH}時間）</dt><dd>−${money(r.costs.lights)}</dd>` : ''}${r.costs.jigs ? `<dt>失くしたジグ（${r.costs.jigsLost}個）</dt><dd>−${money(r.costs.jigs)}</dd>` : ''}
       ${r.costs.waived ? `<dt>経費の免除</dt><dd>+${money(r.costs.waived)}</dd>` : ''}
       <dt>差引</dt><dd><b>${r.net >= 0 ? '+' : '−'}${money(Math.abs(r.net))}</b></dd><dt>資金</dt><dd>${money(r.fundsBefore)} → <b>${money(r.fundsAfter)}</b></dd></dl>
       ${r.costs.waived ? '<p class="note">資金が足りない分の経費は免除されます（不漁でも次の出港ができるように）。</p>' : ''}</div>
@@ -1285,7 +1285,7 @@ export function ledgerScreen(app) {
     .slice()
     .reverse()
     .slice(0, 30)
-    .map((l) => `<tr><td>${l.day}日目${l.night ? '<span class="tag">夕方</span>' : ''}</td><td>${esc(Object.keys(l.byMethod || {}).map((m) => (METHODS[m] ? METHODS[m].name : m)).join('・') || '—')}</td><td class="num">${money(l.sales)}</td><td class="num">${money(l.costs.fuel)}</td><td class="num">${money(l.costs.base + l.costs.crew)}</td><td class="num ${l.net < 0 ? 'neg' : ''}">${money(l.net)}</td></tr>`)
+    .map((l) => `<tr><td>${l.day}日目${l.night ? '<span class="tag">夕方</span>' : ''}</td><td>${esc(Object.keys(l.byMethod || {}).map((m) => (METHODS[m] ? METHODS[m].name : m)).join('・') || '—')}</td><td class="num">${money(l.sales)}</td><td class="num">${money(l.costs.fuel + (l.costs.lights || 0))}</td><td class="num">${money(l.costs.base + l.costs.crew)}</td><td class="num ${l.net < 0 ? 'neg' : ''}">${money(l.net)}</td></tr>`)
     .join('');
   const lastYear = Math.floor((p.day - 1) / YEAR_DAYS) + 1;
   const years = Array.from({ length: lastYear }, (_, i) => i + 1).filter((y) => lines.some((l) => Math.floor((l.day - 1) / YEAR_DAYS) + 1 === y));

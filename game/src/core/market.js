@@ -34,9 +34,9 @@ export function jigPrice(profile) {
   return round100(EQUIPMENT.rod_jg1.rod.jigPrice * difficultyOf(profile).gear);
 }
 /** The day's fixed costs at the save's difficulty: ice and bait, fuel per km, the deckhand. */
-export function costsOf(profile, fuelPerKm) {
+export function costsOf(profile, fuelPerKm, lampPerHour = 0) {
   const k = difficultyOf(profile).cost;
-  return { base: round100(ECONOMY.tripBaseCost * k), fuelPerKm: Math.round(fuelPerKm * k), wage: round100(CREW.wage * k) };
+  return { base: round100(ECONOMY.tripBaseCost * k), fuelPerKm: Math.round(fuelPerKm * k), wage: round100(CREW.wage * k), lampPerHour: Math.round(lampPerHour * k) };
 }
 
 /**

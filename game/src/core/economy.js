@@ -185,11 +185,12 @@ export function settleVoyage(profile, summary) {
   // 注文（R02）: the accepted orders are filled first from what was landed, at a bonus
   const orderLines = fillOrders(p, lines, summary.day);
   const sales = lines.reduce((a, l) => a + l.amount, 0) + orderLines.reduce((a, o) => a + o.bonusAmount, 0);
-  const costs = costsOf(p, summary.fuelPerKm || ECONOMY.fuelPerKm);
+  const costs = costsOf(p, summary.fuelPerKm || ECONOMY.fuelPerKm, summary.lightsFuelPerHour || 0);
   const fuel = Math.round((summary.distanceM / 1000) * costs.fuelPerKm);
   const crew = summary.crew ? costs.wage : 0;
   const jigs = (summary.jigsLost || 0) * jigPrice(p);
-  const costTotal = costs.base + fuel + crew + jigs;
+  const lights = Math.round(((summary.lightsLitS || 0) / 3600) * costs.lampPerHour);
+  const costTotal = costs.base + fuel + crew + jigs + lights;
   // never leave the player unable to go out again (A13): unpaid cost is waived
   const payable = Math.min(costTotal, p.funds + sales);
   const waived = costTotal - payable;
@@ -243,7 +244,7 @@ export function settleVoyage(profile, summary) {
     day: summary.day,
     night: !!summary.night,
     sales,
-    costs: { base: costs.base, fuel, crew, jigs, total: costTotal },
+    costs: { base: costs.base, fuel, crew, jigs, lights, total: costTotal },
     net: sales - payable,
     paid: payable,
     byMethod,
@@ -257,7 +258,7 @@ export function settleVoyage(profile, summary) {
     day: summary.day,
     lines,
     sales,
-    costs: { base: costs.base, fuel, crew, jigs, jigsLost: summary.jigsLost || 0, total: costTotal, paid: payable, waived },
+    costs: { base: costs.base, fuel, crew, jigs, jigsLost: summary.jigsLost || 0, lights, litH: Math.round((summary.lightsLitS || 0) / 360) / 10, total: costTotal, paid: payable, waived },
     orders: orderLines,
     newRecords,
     net: sales - payable,

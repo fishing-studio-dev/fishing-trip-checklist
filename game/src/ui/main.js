@@ -4309,6 +4309,7 @@ function frame(now) {
         windSpeed: atSea ? v.world.cond.windSpeed : 3,
         boatModel: atSea ? v.modelId : app.profile ? app.profile.boat.model : 'skiff_1',
         reels,
+        lightsId: atSea ? v.equip.lightsId : Object.values(slots).map((x) => x && x.itemId).find((id) => id && EQUIPMENT[id].type === 'lights') || null,
         trollId: atSea ? v.equip.trollId : Object.values(slots).map((x) => x && x.itemId).find((id) => id && EQUIPMENT[id].type === 'troll') || null,
         hlLines: hl ? hl.map((l) => ({ station: stationOfLine(l), active: ['drop', 'fish', 'adjust', 'retrieve', 'fight', 'jig', 'sabiki', 'snag'].includes(l.phase), depth: l.depth, phase: l.phase, hooked: l.hooks ? l.hooks.filter((h) => h.fish).length : 0 })) : null,
         trollLines: tl ? tl.map((l) => ({ active: l.phase === 'tow' || l.phase === 'fight' || (l.phase === 'haul'), offset: l.offset != null ? l.offset : l.side * 3, len: l.phase === 'haul' ? l.haulLeft : 40, phase: l.phase })) : null,
