@@ -271,6 +271,8 @@ async function layout(page) {
           const ov = (a, b) => a && b && a.left < b.right - 2 && b.left < a.right - 2 && a.top < b.bottom - 2 && b.top < a.bottom - 2;
           const minH = pf.vh >= 800 ? 130 : pf.vh >= 600 ? 180 : 120;
           check(`${name}: 縦持ちの操業中は操業の窓に高さがある（${minH}px 以上・畳み${pf.vh >= 800 ? 5 : 8}以下）で、魚探・海図・操作に重ならない`, pf.cls && pf.op && pf.op.h >= minH && pf.fold <= (pf.vh >= 800 ? 5 : 8) && !ov(pf.op, pf.sounder) && !ov(pf.op, pf.chart) && !ov(pf.sounder, pf.chart) && !ov(pf.chart, pf.sonar) && pf.op.bottom <= pf.controls.top + 1, JSON.stringify(pf));
+          const ks = await page.evaluate(() => { const k = [...document.querySelectorAll('#opPanel .op-big .k')]; return { tall: window.innerHeight >= 800, n: k.length, vis: k.filter((e) => e.offsetParent !== null).length }; });
+          check(`${name}: 縦持ち（高さ 800px 以上）の操業中は大きい数字の見出しが見える`, !ks.tall || (ks.n >= 3 && ks.vis === ks.n), JSON.stringify(ks));
           const h8 = await page.evaluate(() => { const p = document.getElementById('opPanel'); if (p.dataset.fold !== '8') return { ok: true, fold: p.dataset.fold }; const h = p.querySelector('.op-catch1 .c1-hold'); return { ok: !!h && h.offsetParent !== null, fold: p.dataset.fold }; });
           check(`${name}: 畳み8のときは釣果の1行に魚倉が出ている`, h8.ok, JSON.stringify(h8));
           const c1 = await page.evaluate(() => { const l = document.querySelector('#opPanel .op-catch1'); const p = document.getElementById('opPanel'); if (!l || l.offsetParent === null) return { ok: false }; const a = l.getBoundingClientRect(); const b = p.getBoundingClientRect(); return { ok: a.top >= b.top - 1 && a.bottom <= b.bottom + 1 && a.left >= b.left - 1 && a.right <= b.right + 1, a: [a.top, a.bottom], b: [b.top, b.bottom] }; });

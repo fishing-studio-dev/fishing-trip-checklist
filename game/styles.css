@@ -680,7 +680,6 @@ table.market td.down { color: #7fd3ff; }
 .hud-op.f2 .op-rig { grid-template-columns: auto auto 1fr; margin: 2px 0; }
 .hud-op.f2 .rig-detail { grid-column: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hud-op.f3 .feed { display: none; }
-/* (f4 used to hide the 棚 row; the 棚 is an operation, so it is never folded away: R12 後の修正) */
 .hud-op.f5 .op-catches, .hud-op.f5 .op-big .s { display: none; }
 .hud-op .op-catch1 { margin: 3px 0; padding: 3px 7px; border-radius: 6px; background: rgba(143, 220, 138, .13); color: var(--good); font-size: 12px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hud-op .op-catch1 b { color: var(--ink); font-weight: 700; margin-right: 8px; }
@@ -692,14 +691,16 @@ table.market td.down { color: #7fd3ff; }
 .hud-op .op-catch1.new { animation: catchFlash 1.2s ease-out; }
 @keyframes catchFlash { 0% { background: rgba(143, 220, 138, .55); } 100% { background: rgba(143, 220, 138, .13); } }
 
-.hud-op.f6 .op-head, .hud-op.f6 .op-big .k, .hud-op.f6 .op-big small { display: none; }
+.hud-op.f6 .op-head, .hud-op.f6 .op-big .k { display: none; }
 .hud-op.f6 .op-big b { font-size: 16px; }
+.hud-op.f5 .op-big { margin: 3px 0; }
+.hud-op.f6 .op-big b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hud-op.f7 .op-drift { display: none; }
-/* the narrowest fold keeps the 棚 buttons on one line (the mode buttons, then −1/+1; the value shortened) */
-.hud-op.f7 #tanaBox { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
-.hud-op.f7 #tanaBox .tana-row { display: contents; }
-.hud-op.f7 #tanaBox .tana-k { display: none; }
-.hud-op.f7 #tanaBox .tana-v { order: 9; flex: 1 1 60px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+/* f4: the 棚 row is never folded away (it is an operation), only put on one line: the mode buttons, then −1/+1, the value shortened */
+.hud-op.f4 #tanaBox { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+.hud-op.f4 #tanaBox .tana-row { display: contents; }
+.hud-op.f4 #tanaBox .tana-k { display: none; }
+.hud-op.f4 #tanaBox .tana-v { order: 9; flex: 1 1 60px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
 
 /* ---- 港のページ（R9 段7）: 上のタブで1ページずつ。見せないページは隠れて残る */
 .port-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-bottom: 8px; }
