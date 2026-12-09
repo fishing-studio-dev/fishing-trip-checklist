@@ -519,7 +519,8 @@ export const METHODS = {
     targets: ['aji', 'isaki', 'masaba'], // whatever stands at the tana: アジ, イサキ over the reef tops, サバ in mid water
     hooks: 3,
     hookSpacing: 1.5, // m between hooks above the sinker
-    biteRateMax: 0.1, // bites / s / hook at saturation (before activity)
+    biteRateMax: 0.067, // bites / s / hook at saturation, × activity^actPow (PLAN_R20 段1, C410: was 0.1 × activity)
+    actPow: 2, // 時合: at activity 1.5 the bite is as before (0.15); a dull hour (0.6) bites 4 tenths of before
     densityHalf: 0.004, // fish / m^3 for half-saturation
     oiWait: 10, // s waited after the first bite for more bites (追い食い)
     retuneAfter: 30, // s without bites before the tana is re-read from the sounder
@@ -571,7 +572,7 @@ export const METHODS = {
     targets: ['kensaki', 'yari'],
     hooks: 5,
     hookSpacing: 1.2,
-    biteRateMax: 0.035,
+    biteRateMax: 0.008, // PLAN_R20 段1（C410）: a usual night fills a small boat's hold 3–7 tenths (was 0.035: full every night)
     densityHalf: 0.003,
     oiWait: 20,
     retuneAfter: 60,
@@ -579,7 +580,7 @@ export const METHODS = {
     defaultFrac: 0.4, // with no echo the jigs work at 40% of the depth (the squid's night layer)
     echoThreshold: 0.3,
     lights: true,
-    gatherRate: 0.00006, // squid drawn in per squid in the area per second under full darkness
+    gatherRate: 0.000015, // squid drawn in per squid in the area per second under full darkness (PLAN_R20 段1, was 0.00006)
     gatherReach: 250, // m added to a school's spread: how far the light reaches (when the lamp gives no reach)
     maxStartSpeed: 0.6,
     gearType: 'lights',
