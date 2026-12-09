@@ -792,7 +792,7 @@ export const EQUIPMENT = {
     type: 'sounder',
     mount: 'sounder',
     name: '二周波魚探 ES-1W',
-    price: 35000,
+    price: 46000,
     desc: '小型の操舵席にも付く二周波。高周波（200kHz・幅15°）で真下を細かく、低周波（50kHz・幅46°）で広く拾い、左右に並べて見られる。',
     sounder: { halfAngleDeg: 7.5, binSize: 0.5, maxRange: 200, noise: 0.1, gainK: 450, low: { halfAngleDeg: 23, binSize: 0.5, maxRange: 200, noise: 0.1, gainK: 450 }, freq: { main: '高 200k', low: '低 50k' } },
   },
@@ -801,7 +801,7 @@ export const EQUIPMENT = {
     type: 'sounder',
     mount: 'sounder_l',
     name: 'プロッタ魚探 ES-2',
-    price: 70000,
+    price: 91000,
     desc: '高周波（200kHz・幅12°）と低周波（50kHz・幅46°）の二周波。高周波は真下を細かく、低周波は広く拾う。左右に並べて見られる。反応の深さを数字で出し、底質（泥・砂・礫・岩）を帯で示す。走った線の水深から自作海底図を作る。海図の等深線が 5m ごとになる。大型の操舵室に付ける。',
     sounder: { halfAngleDeg: 6, binSize: 0.25, maxRange: 250, noise: 0.05, gainK: 850, readout: true, bottomId: true, chartStep: 5, low: { halfAngleDeg: 23, binSize: 0.5, maxRange: 250, noise: 0.08, gainK: 850 }, freq: { main: '高 200k', low: '低 50k' }, mapping: 'line' },
   },
@@ -810,7 +810,7 @@ export const EQUIPMENT = {
     type: 'sounder',
     mount: 'sounder_l',
     name: 'サイドビュー魚探 SV-1',
-    price: 180000,
+    price: 234000,
     desc: 'ES-2と同じ二周波の魚探（高周波200kHz・幅12°と低周波50kHz・幅46°、左右に並べて見られる）に加え、船の左右それぞれ60mの海底と底近くの魚を帯状に映す。測った水深を10mごとに記録し、自分だけの細かい海図（自作海底図）を作る。自作海底図は、左右それぞれ水深と同じ幅まで一度に測れる（水深 30m なら幅 60m）。浅い所ほど細かく走る。大型の操舵室に付ける。',
     sounder: { halfAngleDeg: 6, binSize: 0.25, maxRange: 250, noise: 0.05, gainK: 850, readout: true, bottomId: true, chartStep: 5, low: { halfAngleDeg: 23, binSize: 0.5, maxRange: 250, noise: 0.08, gainK: 850 }, freq: { main: '高 200k', low: '低 50k' }, side: { range: 60, res: 5 }, mapping: 'swath' },
   },
@@ -828,7 +828,7 @@ export const EQUIPMENT = {
     type: 'reel',
     mount: 'reel',
     name: '電動リール DR-1',
-    price: 22000,
+    price: 29000,
     desc: 'モーターで巻き上げる。巻いている間も手が空く。深いタナほど回収時間の短縮が大きい。対応水深150m。',
     reel: { retrieve: 2.6, maxDepth: 150, model: 'electric' },
   },
@@ -837,7 +837,7 @@ export const EQUIPMENT = {
     type: 'troll',
     mount: 'troll',
     name: '曳縄具 TR-1',
-    price: 15000,
+    price: 20000,
     desc: '船尾に竿2本と潜行板付きの仕掛け。曳縄（サワラ狙い）ができるようになる。航路を決めれば航行と仕掛けの作業は自動。',
     troll: { lines: 2, lineLength: 40, lureDepths: [3, 7], spread: [3, 3], towSpeed: 2.6 },
   },
@@ -846,7 +846,7 @@ export const EQUIPMENT = {
     type: 'troll',
     mount: 'troll_l',
     name: '曳縄具 TR-2（アウトリガー）',
-    price: 55000,
+    price: 72000,
     desc: '両舷に張り出すアウトリガーで仕掛けを4本、幅広く曳く。取り込みは一人なので、同時に掛かると順番になる。中型の船尾に付ける。',
     troll: { lines: 4, lineLength: 40, lureDepths: [3, 7, 2, 5], spread: [3, 3, 10, 10], towSpeed: 2.6 },
   },
@@ -855,7 +855,7 @@ export const EQUIPMENT = {
     type: 'longline',
     mount: 'longline',
     name: '延縄具 LL-1（針100本）',
-    price: 18000,
+    price: 24000,
     desc: '餌付きの針100本を6m間隔に並べた縄（約600m）と、両端のブイ。海底に張って浸け、あとで揚げる。小型和船では船尾に付けるので、曳縄具とは付け替えになる。',
     longline: { hooks: 100, spacing: 6, maxDepth: 120 },
   },
@@ -864,7 +864,7 @@ export const EQUIPMENT = {
     type: 'sonar',
     mount: 'sonar',
     name: 'サーチライトソナー CS-1',
-    price: 300000,
+    price: 390000,
     desc: '船底から細い音のビームを1本出し、少しずつ回して船のまわり75〜600mを見回す。俯角（ビームを下げる角度）で見る深さの層を選ぶ。群れは色のかたまり、海底は輪で映る。中型漁船の船底に付ける。',
     sonar: { ranges: [75, 150, 225, 300, 450, 600], range0: 3, steps: [6, 12, 24], step0: 12, beamH: 8, beamV: 10, tvgR: 350 }, // the turn takes (sector ÷ step) × (2 × range ÷ 1500 + 0.05) s on the screen at ×1 (faster when the game is sped up)
   },
@@ -873,7 +873,7 @@ export const EQUIPMENT = {
     type: 'hauler',
     mount: 'hauler',
     name: '揚げ縄機 LH-1',
-    price: 40000,
+    price: 52000,
     desc: '延縄を機械で巻き上げる。揚げ縄の速さが腕前によらず毎秒1.3mになる（手で揚げるとLv1で0.45、Lv10で0.9m）。魚を外すのは手作業のまま。延縄具がないと使い道はない。',
     hauler: { haul: 1.3 },
   },
@@ -882,7 +882,7 @@ export const EQUIPMENT = {
     type: 'rod',
     mount: 'rod',
     name: 'ジギングロッド JG-1（ジグ付き）',
-    price: 18000,
+    price: 24000,
     desc: 'ジギング用の竿と手巻きリール、メタルジグ一式。竿立てに置き、漁法「ジギング」ができるようになる。根掛かりで失くしたジグは帰港時に買い足す（1個あたりの代金がかかる）。対応水深120m。',
     rod: { reel: { retrieve: null, maxDepth: 120, model: 'hand' }, jigPrice: 1200 },
   },
@@ -891,7 +891,7 @@ export const EQUIPMENT = {
     type: 'lights',
     mount: 'lights',
     name: 'LED集魚灯 LD-1',
-    price: 90000,
+    price: 117000,
     desc: '屋根に付ける集魚灯。夕方から夜に点けると、まわりのイカが船の下に寄ってくる。これがあると港で「夕方から出る（イカ釣り）」を選べ、日没の少し前に出て夜中（1〜3時ごろ）まで漁ができる。',
     lights: { power: 1, reach: 250, fuelPerHour: 0 },
   },
@@ -902,7 +902,7 @@ export const EQUIPMENT = {
     type: 'lights',
     mount: 'lights',
     name: 'メタハラ集魚灯 MH-4',
-    price: 150000,
+    price: 195000,
     desc: '船の上に張った線から、かさ付きのメタルハライド電球を並べて下げる集魚灯。LED集魚灯 LD-1 より明るく、光の届く範囲が広い（まわりのイカが遠くから早く寄る）。点けている間は発電機を回すので、1時間ごとに燃料代がかかる。「夕方から出る（イカ釣り）」を選べるのは LD-1 と同じ。',
     lights: { power: 1.8, reach: 380, fuelPerHour: 1000 },
   },
@@ -915,7 +915,7 @@ export const EQUIPMENT = {
     type: 'machine',
     mount: 'machine',
     name: '自動釣り機 AF-1',
-    price: 45000,
+    price: 59000,
     desc: '中型漁船の船首の竿受けに付ける機械。仕掛けの上げ下げ・しゃくり・取り込みを人の手を使わずにする（手の作業より遅い）。餌の要らない一本釣り（サビキ）とイカ釣りで動く。対応水深150m。',
     reel: { retrieve: 2.0, maxDepth: 150, model: 'machine' },
     machine: { prep: 14, unhook: 7, methods: ['handline', 'ika'] },
@@ -1051,8 +1051,8 @@ export const BOATS = {
     accel: 0.4,
     maxTurn: 0.2, // rad/s at full rudder
     windage: 0.025, // drift fraction of wind speed
-    fuelPerKm: 60,
-    tradeIn: 40000,
+    fuelPerKm: 100, // PLAN_R20 段3（C413）
+    tradeIn: 80000, // PLAN_R20 段3（C413）
     range: { maxY: 9300, label: '岸から約9km まで（二級小型船舶の区域）。岸沿いは東西どこへでも' }, // 航行区域 (game setting; PLAN_R15 段4)
     slots: [
       { id: 'helm_sounder', label: '操舵席（魚探）', accepts: ['sounder'] },
@@ -1075,8 +1075,8 @@ export const BOATS = {
     accel: 0.32,
     maxTurn: 0.17,
     windage: 0.018, // heavier hull: the wind pushes it less
-    fuelPerKm: 110,
-    tradeIn: 180000,
+    fuelPerKm: 200, // PLAN_R20 段3（C413）
+    tradeIn: 360000, // PLAN_R20 段3（C413）
     range: { maxY: null, label: '岸から9kmより沖も、海域のどこでも（七つ曽根まで全速で片道45分ほど）' },
     slots: [
       { id: 'helm_sounder', label: '操舵室（魚探・大型可）', accepts: ['sounder', 'sounder_l'] },
@@ -1100,11 +1100,11 @@ export const BOATS = {
 // (a basic sounder is fitted if none of yours fits). Used: cheaper, comes with
 // the previous owner's gear already fitted. No hidden faults either way.
 export const BOAT_OFFERS = [
-  { id: 'new_cruiser', kind: 'new', model: 'cruiser_2', price: 420000, title: '新艇 中型漁船', note: '取付位置はすべて空き。今の装備を移し、好きな構成にできる。', included: {} },
-  { id: 'used_cruiser_a', kind: 'used', model: 'cruiser_2', price: 230000, title: '中古 中型漁船（元「第三浜丸」・船齢12年）', note: '一本釣り向けの装備付き。', included: { helm_sounder: 'sounder_es1', starboard_reel: 'reel_hand', port_reel: 'reel_hand' } },
-  { id: 'used_cruiser_b', kind: 'used', model: 'cruiser_2', price: 320000, title: '中古 中型漁船（元「千代丸」・船齢8年）', note: '大型魚探と電動リール、曳縄具付き。', included: { helm_sounder: 'sounder_es2', starboard_reel: 'reel_electric', stern_troll: 'troll_tr1' } },
-  { id: 'new_skiff', kind: 'new', model: 'skiff_1', price: 120000, title: '新艇 小型和船', note: '小回りが利き、燃料が少なくて済む。', included: {} },
-  { id: 'used_skiff', kind: 'used', model: 'skiff_1', price: 70000, title: '中古 小型和船（船齢15年）', note: '最低限の装備付き。', included: { helm_sounder: 'sounder_es1', starboard_reel: 'reel_hand' } },
+  { id: 'new_cruiser', kind: 'new', model: 'cruiser_2', price: 840000, title: '新艇 中型漁船', note: '取付位置はすべて空き。今の装備を移し、好きな構成にできる。', included: {} },
+  { id: 'used_cruiser_a', kind: 'used', model: 'cruiser_2', price: 460000, title: '中古 中型漁船（元「第三浜丸」・船齢12年）', note: '一本釣り向けの装備付き。', included: { helm_sounder: 'sounder_es1', starboard_reel: 'reel_hand', port_reel: 'reel_hand' } },
+  { id: 'used_cruiser_b', kind: 'used', model: 'cruiser_2', price: 640000, title: '中古 中型漁船（元「千代丸」・船齢8年）', note: '大型魚探と電動リール、曳縄具付き。', included: { helm_sounder: 'sounder_es2', starboard_reel: 'reel_electric', stern_troll: 'troll_tr1' } },
+  { id: 'new_skiff', kind: 'new', model: 'skiff_1', price: 240000, title: '新艇 小型和船', note: '小回りが利き、燃料が少なくて済む。', included: {} },
+  { id: 'used_skiff', kind: 'used', model: 'skiff_1', price: 140000, title: '中古 小型和船（船齢15年）', note: '最低限の装備付き。', included: { helm_sounder: 'sounder_es1', starboard_reel: 'reel_hand' } },
 ];
 
 // ---- Crew (乗組員) ----
@@ -1113,13 +1113,13 @@ export const BOAT_OFFERS = [
 // while the fisher keeps hauling. He works at the fisher's own pace (same
 // handling skill). Optional: everything works without him (handover §4.1).
 export const CREW = {
-  wage: 8000, // G per voyage, paid at settlement with the other costs (仮設定)
+  wage: 12000, // G per voyage, paid at settlement with the other costs (仮設定) — PLAN_R20 段3（C413）
   label: '甲板員',
 };
 
 // 延縄の縄（R07）: one comes with the longline gear; up to two more can be
 // bought, each laid on its own (separate places, separate soaks).
-export const LONGLINE_LINES = { max: 3, extraPrice: 15000 };
+export const LONGLINE_LINES = { max: 3, extraPrice: 20000 }; // PLAN_R20 段3（C413）
 
 // ---- 難易度（R05）: chosen when a new game starts and fixed for that save. ----
 // Mostly the money changes (and, since R9, how much of the drift is shown) — the sea, the fish, their bite and the weather are
@@ -1163,8 +1163,8 @@ export const ORDERS = {
 export const ECONOMY = {
   startFunds: 10000, // the 「ふつう」 start (DIFFICULTY.normal.startFunds)
   currency: 'G',
-  tripBaseCost: 1500, // 氷・餌など1航海の定額
-  fuelPerKm: 60, // under power (default; boats set their own)
+  tripBaseCost: 3000, // 氷・餌など1航海の定額（PLAN_R20 段3（C413））
+  fuelPerKm: 100, // under power (default; boats set their own) — PLAN_R20 段3（C413）
   playtestFunds: 1500000, // the playtest save's funds (tests/e2e/fixtures/make-rich-save.mjs)
 };
 

@@ -25,9 +25,9 @@ function atEast(dx, sounder = 'sounder_es2', seconds = 20) {
   return { dep, v };
 }
 
-test('ES-1W fits the small boat\'s helm and the cruiser\'s, costs 35,000 and is a two-frequency sounder', () => {
+test('ES-1W fits the small boat\'s helm and the cruiser\'s, costs 46,000 and is a two-frequency sounder', () => {
   const it = EQUIPMENT.sounder_es1w;
-  assert.equal(it.price, 35000);
+  assert.equal(it.price, 46000);
   const helm = (m) => BOATS[m].slots.find((s) => s.id === 'helm_sounder');
   assert.ok(fits(it, helm('skiff_1')));
   assert.ok(fits(it, helm('cruiser_2')));

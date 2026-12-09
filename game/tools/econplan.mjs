@@ -6,12 +6,13 @@
 //   lv1s / lv5s: the bot's sales a day on the small boat at Lv1 / Lv5;
 //   lv5c: on the medium boat with a deckhand and two electric reels
 //   (measure them with tools/econone.mjs); fish: a price change since the measurement.
+// PLAN_R20：目安は、ふつう（human 0.5、売上 5万/6万/12万）で中古の中型船が 20 日目ごろ、全部そろうのが 60 日目ごろ
 const D = await import(new URL('../src/core/data.js', import.meta.url).href);
 const P = JSON.parse(process.argv[2] || '{}');
 const human = P.human ?? 0.5, fish = P.fish ?? 1;
 const E = D.EQUIPMENT, B = D.BOATS, O = Object.fromEntries(D.BOAT_OFFERS.map((o) => [o.id, o.price]));
 const base = D.ECONOMY.tripBaseCost, wage = D.CREW.wage;
-const kmS = P.kmS ?? 7, kmC = P.kmC ?? 9;
+const kmS = P.kmS ?? 7, kmC = P.kmC ?? 14;
 const items = [
   ['電動リール DR-1', E.reel_electric.price, 'reel'],
   ['曳縄具 TR-1', E.troll_tr1.price],
@@ -23,10 +24,12 @@ const items = [
   ['揚げ縄機 LH-1', E.hauler_lh1.price],
   ['曳縄具 TR-2', E.troll_tr2.price],
   ['LED集魚灯 LD-1', E.lights_ld1.price],
+  ['メタハラ集魚灯 MH-4', E.lights_mh1.price],
   ['サイドビュー SV-1', E.sounder_sv1.price],
   ['延縄2本目', D.LONGLINE_LINES.extraPrice],
   ['延縄3本目', D.LONGLINE_LINES.extraPrice],
   ['ソナー CS-1', E.sonar_cs1.price],
+  ['自動釣り機 AF-1', E.machine_af1.price],
   ['新艇の中型漁船（下取り後）', O.new_cruiser - B.cruiser_2.tradeIn],
 ];
 let funds = D.DIFFICULTY.normal.startFunds;
