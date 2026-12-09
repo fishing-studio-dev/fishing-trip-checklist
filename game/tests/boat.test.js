@@ -159,7 +159,7 @@ test('the bigger hold and the boat\'s own fuel use apply to the next voyage', ()
 });
 
 test('two reel stations land more; one fisher means hand reels share hands, electric reels free them', () => {
-  const run = (reels, level = 1) => fishFor(voyageOf(cruiserProfile({ reels, level }), { schools: [denseSchool()], start: { x: 1500, y: 1500, heading: 0 } }), 600).count;
+  const run = (reels, level = 1) => fishFor(voyageOf(cruiserProfile({ reels, level }), { schools: [denseSchool()], start: { x: 1500, y: 1500, heading: 0 } }), 1800).count;
   const one = run(['reel_hand']);
   const twoHand = run(['reel_hand', 'reel_hand']);
   const twoElec = run(['reel_electric', 'reel_electric']);

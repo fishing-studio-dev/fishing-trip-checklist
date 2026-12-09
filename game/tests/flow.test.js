@@ -42,7 +42,7 @@ function playVoyage(profile) {
   v.autopilot = { kind: 'redrift', route: [target], leg: 0 };
   assert.ok(runUntil(v, () => isOperating(v), 3600), 'reached the spot and started');
   for (let pass = 0; pass < 4; pass++) {
-    advanceVoyage(v, 480);
+    advanceVoyage(v, 720); // PLAN_R20 段1: longer drifts (fewer bites outside the 時合)
     if (pass === 3) break;
     redrift(v);
     assert.ok(runUntil(v, () => !isOperating(v), 600));

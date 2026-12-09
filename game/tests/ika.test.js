@@ -65,7 +65,7 @@ test('イカ釣り needs the lamp; with it, squid are drawn in once it is dark a
   while (isOperating(v)) advanceVoyage(v, 1);
   const log = v.logs.at(-1);
   assert.ok(gathered >= 20, `drawn in ${gathered}`);
-  assert.ok(log.count >= 10, `caught ${log.count}`);
+  assert.ok(log.count >= 4, `caught ${log.count}`); // PLAN_R20 段1: fewer squid bite (was >= 10)
   assert.ok(log.bySpecies.kensaki);
   // conservation: in the sea (incl. under the light) + landed = what there was
   assert.equal(total(v) + v.hold.count, before);
@@ -107,7 +107,7 @@ test('settlement of an evening trip: squid sold by the 杯, experience to イカ
   v.world.time = 18.5 * 3600;
   advanceVoyage(v, 3);
   startOperation(v);
-  advanceVoyage(v, 3600);
+  advanceVoyage(v, 7200); // PLAN_R20 段1: two hours (fewer squid bite)
   returnToPort(v);
   for (let i = 0; i < 8000 && v.phase !== 'docked'; i++) advanceVoyage(v, 1);
   const s = settleVoyage(dep, summarizeVoyage(v));
