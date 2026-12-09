@@ -519,7 +519,8 @@ const HIT_FISH = {
 function hitRumor(seed, d) {
   const od = d - 1;
   if (od < 1 || hashFloat(seed, d, 591) > 0.8) return null; // not every morning does he hear one
-  const list = hitGrounds().filter(({ g }) => hitOf(seed, od, g) > 1);
+  // only a 当たり that began on od (told once, the morning after it starts; it usually lasts two more days) (C415)
+  const list = hitGrounds().filter(({ g }) => hitOf(seed, od, g) > 1 && hitOf(seed, od - 1, g) === 1);
   if (!list.length) return null;
   const w = worldFor(seed, od);
   const start = Math.floor(hashFloat(seed, d, 592) * list.length);
