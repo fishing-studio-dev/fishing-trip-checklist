@@ -1601,7 +1601,7 @@ export function drawBriefingChart(canvas, staticMap, { candidates = [], reports 
   placed.push([hx - 8, hy - 12, hx + 8, hy + 4]);
   let shown = 0;
   const maxLabels = small ? 7 : 16;
-  const FIRST = ['黒瀬', '西の漁礁', '二子瀬', '東の砂場', '東の深み', '烏帽子瀬', '松原沖', '南西の浅瀬'];
+  const FIRST = ['黒瀬', '西の漁礁', '二子瀬', '東の砂場', '東の深み', '烏帽子瀬', '松原沖', '辰の瀬', '沖の大型魚礁', '南西の浅瀬'];
   const labels = [...FIRST.map((n) => CHART_LABELS.find((l) => l.name === n)).filter(Boolean), ...CHART_LABELS.filter((l) => !FIRST.includes(l.name))];
   for (const l of labels) {
     if (shown >= maxLabels) break;

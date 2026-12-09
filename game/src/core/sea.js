@@ -30,6 +30,8 @@ export const FEATURES = {
   higashiSuna: { name: '東の砂場', x: 4600, y: 950 },
   higashiFukami: { name: '東の深み', x: 5600, y: 2800 },
   matsubara: { name: '松原沖', x: 9700, y: 2350 },
+  // PLAN_R20 段2: a big artificial reef group off the port (name and place only; the blocks are STRUCTURES og1..og8)
+  okiGyosho: { name: '沖の大型魚礁', x: -400, y: 5200 },
 };
 
 // 七つ曽根's seven peaks along the ridge axis: [u (m along the axis), v (m across), radius, height]
@@ -158,6 +160,19 @@ export const STRUCTURES = [
   { id: 'cx2', kind: 'ne', x: -800, y: 2600, r: 42, h: 18 },
   { id: 'cx3', kind: 'koboreze', x: 3750, y: 1500, r: 28, h: 8 },
   { id: 'cx4', kind: 'ne', x: 5900, y: 1700, r: 45, h: 20 },
+  // PLAN_R20 段2: 沖の大型魚礁 (big blocks on 80 m sand) and the rocks around 辰の瀬 (appended)
+  { id: 'og1', kind: 'gyosho', x: -560, y: 5060, r: 26, h: 12 },
+  { id: 'og2', kind: 'gyosho', x: -380, y: 5020, r: 24, h: 11 },
+  { id: 'og3', kind: 'gyosho', x: -220, y: 5110, r: 28, h: 13 },
+  { id: 'og4', kind: 'gyosho', x: -600, y: 5250, r: 24, h: 10 },
+  { id: 'og5', kind: 'gyosho', x: -420, y: 5230, r: 30, h: 14 },
+  { id: 'og6', kind: 'gyosho', x: -240, y: 5300, r: 24, h: 11 },
+  { id: 'og7', kind: 'gyosho', x: -520, y: 5400, r: 26, h: 12 },
+  { id: 'og8', kind: 'gyosho', x: -330, y: 5420, r: 24, h: 10 },
+  { id: 'tn1', kind: 'ne', x: 6050, y: 4850, r: 45, h: 14 },
+  { id: 'tn2', kind: 'ne', x: 6380, y: 5150, r: 40, h: 12 },
+  { id: 'tk1', kind: 'koboreze', x: 5950, y: 5250, r: 30, h: 8 },
+  { id: 'tk2', kind: 'koboreze', x: 6450, y: 4800, r: 28, h: 7 },
 ];
 export const STRUCTURE_LABEL = { koboreze: 'こぼれ瀬', ne: '大きな根', gyosho: '漁礁' };
 
@@ -364,6 +379,8 @@ export const BANKS = [
   { id: 'kurose', name: '黒瀬', x: -3250, y: 2450, rx: 380, ry: 200, axisDeg: -35, h: 22 },
   { id: 'futago', name: '二子瀬', x: 4650, y: 2350, rx: 420, ry: 260, axisDeg: -26, h: 28 },
   { id: 'eboshi', name: '烏帽子瀬', x: 6850, y: 2150, rx: 220, ry: 180, axisDeg: 30, h: 24 },
+  // PLAN_R20 段2: a tall reef off the north-east of the port, inside the small boat's line (appended)
+  { id: 'tatsu', name: '辰の瀬', x: 6200, y: 5000, rx: 300, ry: 220, axisDeg: 40, h: 50 },
 ];
 function bankRelief(x, y, b) {
   const dx = x - b.x;
@@ -522,6 +539,7 @@ export function areaNameAt(x, y) {
   if (Math.hypot(x - SETO.kitaseto.x, y - SETO.kitaseto.y) < SETO.kitaseto.r) return '北瀬戸';
   for (const b of BANKS) if (Math.hypot(x - b.x, y - b.y) < 1.6 * b.rx) return b.name;
   if (Math.hypot(x - FEATURES.nishiGyosho.x, y - FEATURES.nishiGyosho.y) < 450) return '西の漁礁';
+  if (Math.hypot(x - FEATURES.okiGyosho.x, y - FEATURES.okiGyosho.y) < 500) return '沖の大型魚礁';
   if (Math.hypot(x - FEATURES.higashiSuna.x, y - FEATURES.higashiSuna.y) < 520) return '東の砂場';
   if (Math.hypot(x - FEATURES.higashiFukami.x, y - FEATURES.higashiFukami.y) < 450) return '東の深み';
   if (Math.hypot(x - FEATURES.matsubara.x, y - FEATURES.matsubara.y) < 1100) return '松原沖';
@@ -579,6 +597,7 @@ export const CHART_LABELS = [
   { name: '東の砂場', x: 4600, y: 950 },
   { name: '東の深み', x: 5600, y: 2800 },
   { name: '松原沖', x: 9700, y: 2350 },
+  { name: '沖の大型魚礁', x: -400, y: 5200 },
   // 第5期
   { name: '大瀬戸', x: -7900, y: 12600 },
   { name: '北瀬戸', x: -6700, y: 19000 },

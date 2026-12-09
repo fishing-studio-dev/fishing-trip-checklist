@@ -6,7 +6,7 @@
 // from observations (handover §7.2).
 import { PEERS, SPECIES, BRIEFING_T, METHODS, PEER_CATCH } from './data.js';
 import { createWorld, schoolPose, schoolTotal, activityAt, offBottomAt, tidePhase } from './world.js';
-import { HABITATS, SAWARA_ZONES, MADAI_GROUNDS, zoneLuck } from './season.js';
+import { HABITATS, SAWARA_ZONES, MADAI_GROUNDS, zoneLuck, hitGrounds, hitOf } from './season.js';
 import { dayTimes, daylightAt, calendarDays } from './calendar.js';
 import { areaNameAt, fmtClock, makeDayConditions, forecastOf, tideClass, compass8, CHART_LABELS, weatherOf, currentAt } from './sea.js';
 import { hashFloat } from './rng.js';
@@ -508,6 +508,41 @@ function arakiFarTrip(seed, od, t, idBase) {
   });
 }
 
+// PLAN_R20 段2（C412）: 源さんが知り合いから聞いた、前の日の当たり（観測は od の世界、知るのは翌朝）
+const HIT_FISH = {
+  aji: { species: ['aji'], methodId: 'handline', unit: '尾', div: 12, lo: 20, hi: 90, t: 8 * 3600 },
+  isaki: { species: ['isaki'], methodId: 'handline', unit: '尾', div: 10, lo: 15, hi: 60, t: 8 * 3600 },
+  madai: { species: ['madai'], methodId: 'longline', unit: '枚', div: 10, lo: 5, hi: 25, t: 10 * 3600 },
+  blue: { species: ['buri', 'hiramasa', 'kanpachi'], methodId: 'oyogase', unit: '本', div: 5, lo: 2, hi: 10, t: 7 * 3600 },
+  squid: { species: ['kensaki', 'yari'], methodId: 'ika', unit: '杯', div: 20, lo: 30, hi: 150, t: 22 * 3600 },
+};
+function hitRumor(seed, d) {
+  const od = d - 1;
+  if (od < 1 || hashFloat(seed, d, 591) > 0.8) return null; // not every morning does he hear one
+  const list = hitGrounds().filter(({ g }) => hitOf(seed, od, g) > 1);
+  if (!list.length) return null;
+  const w = worldFor(seed, od);
+  const start = Math.floor(hashFloat(seed, d, 592) * list.length);
+  for (let k = 0; k < list.length; k++) {
+    const { g, kind } = list[(start + k) % list.length];
+    const f = HIT_FISH[kind];
+    const s = w.schools.find((x) => x.habitat === g.id && f.species.includes(x.species) && schoolTotal(x) > 0);
+    if (!s) continue;
+    const pose = schoolPose(s, f.t, w);
+    const count = Math.max(f.lo, Math.min(f.hi, Math.round(schoolTotal(s) / f.div)));
+    const place = placeLabel(pose.x, pose.y);
+    const name = SPECIES[s.species].name;
+    return report({
+      originId: `O${od}-hit-${g.id}`, speaker: 'gen', kind: 'catch', species: s.species, methodId: f.methodId,
+      area: s.area || areaNameAt(pose.x, pose.y), place, spot: roundPt(pose), obsDay: od, obsT: round10min(f.t), count,
+      layer: layerText(s, f.t, pose, w), sizeLabel: sizeLabel(s),
+      text: `知り合いの船が、昨日${place}で${name}を${count}${f.unit}揚げたそうだ。「湧いとる」と言うとった。`,
+      opinion: '当たりは何日か続くことがある。行くなら早いほうがいい。', opinionKind: '見立て',
+    });
+  }
+  return null;
+}
+
 /** Rules of thumb (経験則): tied to today's forecast, never to hidden fish. */
 function rules(seed, d, hadSawara) {
   const fc = forecastOf(makeDayConditions(seed, d));
@@ -598,6 +633,8 @@ export function briefingReports(seed, d) {
   const z = SAWARA_ZONES[0];
   out.push(morningPass(seed, d, 'hamada', z.x, z.y, round10min(BRIEFING_T - 1800 + hashFloat(seed, d, 305) * 900), '東の駆け上がりの沖', 'm'));
   const hadSawara = out.some((r) => r.species === 'sawara' && (r.kind === 'catch' || r.kind === 'sighting'));
+  const rumor = hitRumor(seed, d);
+  if (rumor) out.push(rumor);
   out.push(...rules(seed, d, hadSawara));
   // a relay: one peer passes on the other's report (same origin = not independent evidence)
   const ham = out.find((r) => r.speaker === 'hamada' && r.kind === 'catch');

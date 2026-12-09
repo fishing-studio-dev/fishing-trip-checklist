@@ -101,7 +101,7 @@ test('クエ: in the holes of the big rocks; takes a live アジ (泳がせ) and
   for (let d = 1; d <= 60; d++) for (const s of reefSchools(77, d).filter((x) => x.species === 'kue')) {
     seen++;
     assert.ok(s.counts.s + s.counts.m + s.counts.l <= 3, 'a few at most');
-    assert.ok(/ne|n\d|okise|kita|oose|sone|shima|nana|s4-|s5-|goto|ooshima|chuo|cx\d|fn\d|futago|eboshi/.test(s.habitat), s.habitat);
+    assert.ok(/ne|n\d|okise|kita|oose|sone|shima|nana|s4-|s5-|goto|ooshima|chuo|cx\d|fn\d|futago|eboshi|tatsu_rock|okigyo_rock/.test(s.habitat), s.habitat);
   }
   assert.ok(seen > 10, `${seen} クエ in a year`);
   assert.ok(METHODS.oyogase.targets.includes('kue') && METHODS.negyo.targets.includes('kue'));

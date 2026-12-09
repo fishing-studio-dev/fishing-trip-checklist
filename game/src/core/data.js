@@ -1282,6 +1282,11 @@ export const SEASON_SCRIPT = {
   6: { cond: { windSpeed: 3.4, windDirDeg: 60, waterTemp: 15.9 }, aji: [['kita_s', 420, 0.3], ['nishi', 400, 0.25], ['higashi_n', 320, 0.2]], sawara: [['oki', 40]] },
 };
 
+// PLAN_R20 段2（C412）: 当たり日 of the grounds a small boat reaches (仮設定). The days are cut into blocks of `blockDays`; in a season
+// a ground lists in its `hit`, a block is a 当たり with probability p: the ground's fish are k times as many, a few more of them
+// large (bigAdd), and they are always there (an episode that is absent, or the ground's day off, does not apply).
+export const COAST_HIT = { blockDays: 3, p: 0.3, k: 2.2, bigAdd: 0.1 };
+
 /**
  * 子群れ（本作設定）: a school seldom stands alone — smaller groups of the same fish keep a few hundred metres off it and
  * move with it. Near the port they are split off the main school (the fish are not more); out at sea (w → 1) there are more

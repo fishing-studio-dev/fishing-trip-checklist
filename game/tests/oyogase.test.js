@@ -44,7 +44,8 @@ test('青物 follow the bait: a school under a bait school moves with it, a few 
   let checked = 0;
   for (let d = 1; d <= 30 && checked < 3; d++) {
     const w = createWorld(77, d, 9 * 3600);
-    for (const s of w.schools.filter((x) => x.baitDepth)) {
+    // (PLAN_R20 段2: 辰の瀬's bait sits on a steep face where the school is held off the rocks, so it is left out of this check)
+    for (const s of w.schools.filter((x) => x.baitDepth && !/^tatsu/.test(x.habitat))) {
       const bait = w.schools.find((x) => x.id === s.follows);
       for (const t of [7 * 3600, 9 * 3600, 13 * 3600]) {
         const cb = schoolCenter(bait, t);
